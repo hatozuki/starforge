@@ -221,8 +221,12 @@ function renderShipTab(body: HTMLElement) {
     list.append(el('div', { class: 'setrow' + (on ? ' on' : '') }, el('b', {}, String(i + 1)),
       el('div', {}, el('div', {}, name, on ? el('span', { class: 'badge' }, '乗っている機体') : null, !on && !parts.length ? el('span', { class: 'note' }, '　（空）') : null), icons),
       el('div', { class: 'acts2' },
-        on ? null : btn('乗り換える', () => st('loadSet', { n: i }), 'pri'),
+        on ? el('span', { class: 'onmark' }, '搭乗中') : btn('乗り換える', () => st('loadSet', { n: i }), 'pri'),
         btn('名前', () => namePrompt(name, nm => st('nameSet', { n: i, name: nm }), `セット${i + 1}の名前`)))));
+    // スマホは名前を長押しで変える
+    const row = list.lastElementChild as HTMLElement; let tm = 0;
+    row.onpointerdown = () => { tm = window.setTimeout(() => namePrompt(name, nm => st('nameSet', { n: i, name: nm }), `セット${i + 1}の名前`), 600); };
+    row.onpointerup = row.onpointerleave = row.onpointercancel = () => clearTimeout(tm);
   }
   right.append(el('section', { class: 'hp' }, el('div', { class: 'phd' }, el('span', {}, '機体のセット'), el('span', { class: 'note' }, `${LOADOUT_SLOTS}枠`)),
     el('div', { class: 'pbx' }, el('p', { class: 'note' }, '乗り換えると、今付けている部品はそのままこのセットにしまわれ、選んだセットの部品が付きます（保管庫や倉庫は使いません）。空のセットに乗り換えると部品なしの機体になり、そこに付けた部品がそのセットになります。'), list)));
