@@ -337,7 +337,8 @@ class Space extends Phaser.Scene {
     }
     for (const [k, a] of this.propObjs) if (!keep.has(k)) { for (const o of a) o.destroy(); this.propObjs.delete(k); }
   }
-  fitZoom() { this.cameras.main.setZoom(Math.sqrt((this.scale.width * this.scale.height) / (1400 * 880))); }
+  /** 画面の広さに合わせて拡大率を決める。スマホは小さくなりすぎないように下限を付ける（機体が豆粒にならない） */
+  fitZoom() { this.cameras.main.setZoom(Math.min(1.25, Math.max(TOUCH ? 0.7 : 0.55, Math.sqrt((this.scale.width * this.scale.height) / (1400 * 880))))); }
   makeTextures() {
     const mk = (key: string, w: number, h: number, draw: (g: Phaser.GameObjects.Graphics) => void) => { const g = this.make.graphics({}, false); draw(g); g.generateTexture(key, w, h); g.destroy(); };
     mk('station', 240, 240, g => { g.fillStyle(0x2a3a52).fillCircle(120, 120, 100).lineStyle(10, 0x7f93ad).strokeCircle(120, 120, 100).fillStyle(0x5be37d, .8).fillCircle(120, 120, 26).lineStyle(6, 0x7f93ad);

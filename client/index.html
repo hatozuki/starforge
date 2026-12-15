@@ -186,7 +186,18 @@ button.ghost{background:transparent}
 #fsBtn{position:fixed;z-index:6;left:calc(8px + env(safe-area-inset-left));bottom:calc(8px + env(safe-area-inset-bottom));min-height:34px;padding:4px 10px;font-size:12px}
 .hint{position:fixed;bottom:calc(10px + env(safe-area-inset-bottom));font-size:11px;color:var(--mut);pointer-events:none;z-index:5}
 #rotate{position:fixed;inset:0;z-index:30;display:grid;place-items:center;text-align:center;background:#050816;padding:24px;font-size:18px}
-@media (max-height:500px){#radar{width:96px}#feed{right:112px}#hudL{width:min(230px,40vw)}#hudL .p{padding:6px 8px}#tbtns{bottom:calc(128px + env(safe-area-inset-bottom));grid-template-columns:repeat(2,52px)}#tbtns button{width:52px;height:52px}}
+#hudB button.pri{background:var(--acc);color:#201300}
+/* スマホ横向き: 左上の表示を小さく、施設のボタンを目立たせる、下のボタンの説明は重ならないように */
+@media (max-height:500px){
+  #hudL{width:min(190px,30vw)}#hudL .p{padding:5px 7px;font-size:11px;border-radius:9px}#hudL .bar{height:5px;margin:2px 0}
+  .lbl2{grid-template-columns:42px 1fr;font-size:10px;white-space:nowrap}.zone{font-size:10px;padding:0 6px}#wpn,#spd,#combat,#pos{font-size:10px}
+  #hudL .row{font-size:10px}#wpn kbd{font-size:9px}
+  #hudB{gap:6px}#hudB button{min-height:36px;padding:0 12px;font-size:13px}
+  #hintL,#hintR{display:none}
+  .mrow{flex-wrap:nowrap}.mrow .desc{display:none}.mrow b{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .cside .cbtns{position:sticky;bottom:0;background:#0a1024;padding-top:4px;z-index:2}
+}
+@media (max-height:500px){#radar{width:96px}#feed{right:112px}#tbtns{bottom:calc(128px + env(safe-area-inset-bottom));grid-template-columns:repeat(2,52px)}#tbtns button{width:52px;height:52px}}
 </style>
 <div id="hudL" class="hud hide"><div class="p">
   <div class="row"><span id="zone" class="zone safe">セーフティ</span><span><span id="cr" style="color:var(--acc)"></span>　<span id="ping">--ms</span></span></div>
