@@ -27,6 +27,8 @@ interface Chest { kind: 7; id: number; x: number; y: number; opened: boolean; lo
 export interface Box { kind: 8; id: number; acc: number; x: number; y: number; v: number; rot: number; exposedAt: number | null; n: number; }
 type Entity = Player | Enemy | Wreck | Mine | Missile | Chest | Box;
 const BOX_R = 46;
+/** 保管箱の番号はDBの番号なので、ほかの実体の番号と重ならないようにずらして送る */
+const BOX_ENT = 1_000_000_000;
 interface Match { mode: '1v1' | '2v2'; teams: Player[][]; score: [number, number]; endAt: number; goal: number; over: boolean; }
 
 /** バリアを付けている方向（1前 2右 4後ろ 8左）。ほかのプレイヤーにも見える */
@@ -128,6 +130,7 @@ export class World {
     const [cmd, a, b] = m.slice(1).split(/\s+/);
     if (cmd === 'tp' && p.room === this.space) { const d = [...DUNGEONS].sort((x, y) => d2(p, x) - d2(p, y))[0]; Object.assign(p, { x: d.x - 200, y: d.y, vx: 0, vy: 0 }); this.toast(p, `${DUNGEON_LABEL[d.kind]} Lv${d.level} の前へ移動`); }
     else if (cmd === 'goto' && p.room === this.space) Object.assign(p, { x: Number(a) * 100, y: Number(b) * 100, vx: 0, vy: 0 });
+    else if (cmd === 'expose') { const b = [...this.boxes.values()].sort((x, y) => d2(p, x) - d2(p, y))[0]; if (b) { b.exposedAt = Date.now() - (a === 'open' ? 6 * 60_000 : 0); this.store.setBoxExposed(b.id, b.exposedAt); } }
     else if (cmd === 'give' && ITEMS[a]) { this.store.tx(() => (this.store as any).add(p.acc, a, 'storage', Number(b) || 1, 'dev')); this.sendProf(p); this.toast(p, `${itemName(a)}×${Number(b) || 1}を倉庫へ`); }
     else this.toast(p, '開発用コマンド: /tp（近くのダンジョンへ） /give アイテムID 個数', false);
   }
@@ -217,16 +220,17 @@ export class World {
     const locs = ['storage', 'cargo', 'safe', 'ammo', 'box'];
     if (!ITEMS[def] || !locs.includes(from) || !locs.includes(to) || from === to) throw new Refuse('移せません');
     if ((from === 'storage' || to === 'storage') && p.fac !== 'storage') throw new Refuse('物資保管倉庫は、拠点の「物資保管倉庫」でだけ使えます');
-    let boxLoc = '';
+    let boxLoc = '', boxOwner = p.acc, theBox: Box | undefined;
     if (from === 'box' || to === 'box') {
-      const b = this.boxes.get(p.openBox);
-      if (!b || b.acc !== p.acc || p.room !== this.space || d2(p, b) > (INTERACT_RADIUS + 80) ** 2) throw new Refuse('保管箱から離れています');
-      boxLoc = 'box:' + b.id;
+      const b = theBox = this.boxes.get(p.openBox);
+      if (!b || !this.canOpenBox(p, b) || p.room !== this.space || d2(p, b) > (INTERACT_RADIUS + 80) ** 2) throw new Refuse('チェストから離れています');
+      boxLoc = 'box:' + b.id; boxOwner = b.acc;
+      if (b.acc !== p.acc && to === 'box') throw new Refuse('ほかの人のチェストには入れられません（持っていくだけ）');
     }
     const realFrom = from === 'box' ? boxLoc : from, realTo = to === 'box' ? boxLoc : to;
     if ((to === 'ammo' || from === 'ammo') && !isAmmo(def)) throw new Refuse('貯蔵タンクには弾薬だけ入ります');
     const mem: Record<string, Cargo> = { cargo: p.cargo, safe: p.safe, ammo: p.ammo };
-    const have = from === 'storage' || from === 'box' ? (this.store.get(p.acc, realFrom)[def] ?? 0) : (mem[from][def] ?? 0);
+    const have = from === 'storage' || from === 'box' ? (this.store.get(from === 'box' ? boxOwner : p.acc, realFrom)[def] ?? 0) : (mem[from][def] ?? 0);
     let n = Math.min(Math.floor(want), have);
     if (n <= 0) throw new Refuse('移せる物がありません');
     if (to === 'cargo') n = canFit(p.cargo, def, n, p.st.cargoSlots, p.st.cargoCap);
@@ -238,11 +242,24 @@ export class World {
       : to === 'storage' ? `物資保管倉庫がいっぱいです（${CHEST_SLOTS}マス）。多い物はハザードの保管箱へ` : to === 'box' ? `保管箱がいっぱいです（${BOX_SLOTS}マス）` : '戦利品・物資保管庫に空きがありません');
     this.store.tx(() => {
       this.store.setLoc(p.acc, 'cargo', p.cargo); this.store.setLoc(p.acc, 'safe', p.safe); this.store.setLoc(p.acc, 'ammo', p.ammo);
-      this.store.transfer(p.acc, def, realFrom, realTo, n);
+      if (boxOwner !== p.acc) this.store.takeFromBox(boxOwner, theBox!.id, def, n, p.acc, realTo);
+      else this.store.transfer(p.acc, def, realFrom, realTo, n);
     });
     p.cargo = this.store.get(p.acc, 'cargo'); p.safe = this.store.get(p.acc, 'safe'); p.ammo = this.store.get(p.acc, 'ammo');
     this.recalc(p);
-    if (boxLoc) this.sendBox(p);
+    if (theBox) {
+      if (boxOwner !== p.acc) {
+        const owner = this.byAccount.get(boxOwner);
+        if (owner) this.toast(owner, `保管箱（座標 ${Math.round(theBox.x / 100)}, ${Math.round(theBox.y / 100)}）から ${p.name} が ${itemName(def)}×${n} を持っていった`, false);
+        if (!slotsUsed(this.store.get(boxOwner, boxLoc))) {            // 空になったチェストは消える
+          this.store.removeBox(boxOwner, theBox.id, 'box-emptied'); this.boxes.delete(theBox.id);
+          for (const q of this.players.values()) if (q.openBox === theBox.id) { q.openBox = 0; q.conn?.send({ t: 'box', id: 0, items: {} }); }
+          if (owner) this.sendProf(owner);
+          return n;
+        }
+      }
+      for (const q of this.players.values()) if (q.openBox === theBox.id) this.sendBox(q);   // 同じチェストを見ている人の画面も更新
+    }
     return n;
   }
   /** 戦利品・物資保管庫にある部品を装備する（外れた部品は保管庫へ）。枠を省くと空いている合う枠に付ける */
@@ -313,40 +330,32 @@ export class World {
       return;
     }
     const b = this.boxes.get(Number(m.id));
-    if (!b || b.acc !== p.acc) throw new Refuse('自分の保管箱ではありません');
-    if (p.room !== this.space || d2(p, b) > (INTERACT_RADIUS + 80) ** 2) throw new Refuse('保管箱から離れています');
+    if (!b || !this.canOpenBox(p, b)) throw new Refuse('開けられません');
+    if (p.room !== this.space || d2(p, b) > (INTERACT_RADIUS + 80) ** 2) throw new Refuse('チェストから離れています');
     if (m.k === 'openBox') { p.openBox = b.id; this.sendBox(p); return; }
+    if (b.acc !== p.acc) throw new Refuse('自分の保管箱ではありません');
     if (m.k === 'packBox') {
       if (slotsUsed(this.store.get(p.acc, 'box:' + b.id))) throw new Refuse('中身を空にすると片付けられます');
       this.store.removeBox(p.acc, b.id, 'pack'); this.boxes.delete(b.id); p.openBox = 0; p.conn?.send({ t: 'box', id: 0, items: {} });
       this.toast(p, '保管箱を片付けた');
     }
   }
+  /** 持ち主はいつでも。ほかの人は、偽装が解けて5分たった（ただのチェストになった）ら */
+  private canOpenBox(p: Player, b: Box) { return b.acc === p.acc || (!!b.exposedAt && Date.now() >= b.exposedAt + BOX_REVEAL_MIN * 60_000); }
   private sendBox(p: Player) {
     const b = this.boxes.get(p.openBox);
     if (!b) { p.conn?.send({ t: 'box', id: 0, items: {} }); return; }
-    const items = this.store.get(p.acc, 'box:' + b.id); b.n = slotsUsed(items);
-    p.conn?.send({ t: 'box', id: b.id, items });
+    const items = this.store.get(b.acc, 'box:' + b.id); b.n = slotsUsed(items);
+    p.conn?.send({ t: 'box', id: b.id, items, mine: b.acc === p.acc ? 1 : 0 });
   }
   /** 他のプレイヤーの攻撃が当たった → 偽装が解ける */
   private exposeBox(b: Box, by: Player) {
     if (b.exposedAt || by.acc === b.acc) return;
     b.exposedAt = Date.now(); this.store.setBoxExposed(b.id, b.exposedAt);
-    this.near(this.space, b, { k: 'msg', m: `残骸の偽装が解けた！ ${BOX_REVEAL_MIN}分後に中身を回収できる` });
+    this.near(this.space, b, { k: 'msg', m: `残骸の偽装が解けてチェストが現れた！ ${BOX_REVEAL_MIN}分後に開けられる` });
     const owner = this.byAccount.get(b.acc);
-    if (owner) { this.toast(owner, `保管箱（座標 ${Math.round(b.x / 100)}, ${Math.round(b.y / 100)}）が攻撃された！ ${BOX_REVEAL_MIN}分後に中身が奪われます`, false); this.sendProf(owner); }
+    if (owner) { this.toast(owner, `保管箱（座標 ${Math.round(b.x / 100)}, ${Math.round(b.y / 100)}）が攻撃された！ ${BOX_REVEAL_MIN}分後にだれでも開けられるチェストになります`, false); this.sendProf(owner); }
   }
-  private stepBoxes(now: number) {
-    for (const b of this.boxes.values()) {
-      if (!b.exposedAt || now - b.exposedAt < BOX_REVEAL_MIN * 60_000) continue;
-      const items = this.store.removeBox(b.acc, b.id, 'box-broken'); this.boxes.delete(b.id);
-      this.dropWreck(this.space, b.x, b.y, items, rules.playerDropSec);
-      this.near(this.space, b, { k: 'boom', x: Math.round(b.x), y: Math.round(b.y), big: 1 });
-      const owner = this.byAccount.get(b.acc);
-      if (owner) { if (owner.openBox === b.id) { owner.openBox = 0; owner.conn?.send({ t: 'box', id: 0, items: {} }); } this.toast(owner, '保管箱が壊され、中身が宇宙に散らばった', false); this.sendProf(owner); }
-    }
-  }
-
   // ======================= 拠点での操作 =======================
   station(p: Player, m: CStation) {
     if (m.k === 'code') { const c = this.store.makeTransferCode(p.acc); p.conn?.send({ t: 'code', ...c }); return; }   // 引き継ぎコードはどこでも
@@ -476,7 +485,6 @@ export class World {
       for (const m of [room.enemies, room.wrecks, room.mines, room.missiles, room.chests]) for (const e of m.values()) room.grid.add(e as Entity);
     }
     for (const b of this.boxes.values()) this.space.grid.add(b);
-    this.stepBoxes(now);
     for (const p of [...this.players.values()]) { try { this.stepPlayer(p, now); } catch (e) { console.error('stepPlayer', p.name, e); } }
     this.wakeSpace(now);
     for (const room of [...this.rooms.values()]) try {
@@ -778,7 +786,7 @@ export class World {
   }
   private nearHint(p: Player): string {
     const room = p.room;
-    if (room === this.space) for (const o of room.grid.near(p.x, p.y, INTERACT_RADIUS)) if (o.kind === 8 && o.acc === p.acc && d2(p, o) < INTERACT_RADIUS ** 2) return `box:${o.id}`;
+    if (room === this.space) for (const o of room.grid.near(p.x, p.y, INTERACT_RADIUS)) if (o.kind === 8 && this.canOpenBox(p, o) && d2(p, o) < INTERACT_RADIUS ** 2) return `box:${o.id}`;
     if (room === this.space) { for (const d of DUNGEONS) if (Math.abs(d.x - p.x) < INTERACT_RADIUS && Math.abs(d.y - p.y) < INTERACT_RADIUS && d2(p, d) < INTERACT_RADIUS ** 2) return `enter:${d.id}`; }
     else if (room.layout.exit && d2(p, room.layout.exit) < INTERACT_RADIUS ** 2) return 'exit';
     for (const o of room.grid.near(p.x, p.y, INTERACT_RADIUS)) if (o.kind === 7 && !o.opened && d2(p, o) < INTERACT_RADIUS ** 2) return `open:${o.id}`;
@@ -805,7 +813,7 @@ export class World {
           else if (o.kind === 7) e.push([o.id, 7, X, Y, o.opened ? 1 : 0]);
           else if (o.kind === 8) {
             const left = o.exposedAt ? Math.max(0, Math.round((o.exposedAt + BOX_REVEAL_MIN * 60_000 - Date.now()) / 1000)) : 0;
-            e.push([o.id, 8, X, Y, o.v, +o.rot.toFixed(2), o.exposedAt ? 1 : 0, o.acc === p.acc ? 1 : 0, left]);
+            e.push([BOX_ENT + o.id, 8, X, Y, o.v, +o.rot.toFixed(2), o.exposedAt ? 1 : 0, o.acc === p.acc ? 1 : 0, left]);
           }
         }
         const now = new Set<number>(), g: number[] = [];

@@ -25,7 +25,7 @@ export interface SRoom { t: 'room'; layout: RoomLayout; dungeon?: number; team?:
 /** boxes = 自分の保管箱 [id, x, y, 中身の数, 偽装が解けていれば回収可能になるまでの秒(なければ-1)] */
 export interface SProf { t: 'prof'; credits: number; storage: Cargo; equip: Equip; wins: number; losses: number; queued: string; fuelLoad: number; boxes: [number, number, number, number, number][]; shopDay: number; }
 /** 開いている保管箱の中身（id=0 で閉じた） */
-export interface SBox { t: 'box'; id: number; items: Cargo; }
+export interface SBox { t: 'box'; id: number; items: Cargo; /** 自分の保管箱か（ほかの人のチェストは持っていくだけ） */ mine?: 0 | 1; }
 export interface YouState {
   x: number; y: number; vx: number; vy: number; a: number; en: number; fuel: number; hp: number;
   alive: 0 | 1; rs: number; safe: 0 | 1; docked: 0 | 1; inv: number; cb: number; stun: number; /** 武器ボタンごとの残りの待ち時間(秒) */ wcd: number[];
@@ -35,7 +35,7 @@ export interface YouState {
  *  1 プレイヤー: [id,1,x,y,a,hp%,bst,バリアの向き(1前 2右 4後ろ 8左),team]（初めて見えたときだけ末尾に 'frame',color,name）
  *  2 弾: [id,2,x,y,vx,vy,owner]  ※発射時に1回だけ。以後は各自が直進させる
  *  3 敵: [id,3,x,y,a,hp%,種類(0ドローン 1狙撃 2重装 3ボス)]
- *  8 保管箱: [id,8,x,y,見た目,向き,偽装が解けた?(0/1),自分の?(0/1),回収できるまでの秒]（ほかの人には宇宙施設の残骸に見える）
+ *  8 保管箱: [id,8,x,y,見た目,向き,偽装が解けた?(0/1),自分の?(0/1),開けられるまでの秒]（偽装中はほかの人には宇宙施設の残骸、解けたらチェストに見える）
  *  4 残骸コンテナ: [id,4,x,y,個数]   5 地雷: [id,5,x,y,owner]   6 ミサイル: [id,6,x,y,a,owner]   7 宝箱: [id,7,x,y,開いた?] */
 export type Ent = (number | string)[];
 export type GameEvent =

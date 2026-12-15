@@ -162,6 +162,10 @@ export class Store {
   addBox(acc: number, x: number, y: number, v: number, rot: number) {
     return Number(this.db.prepare('INSERT INTO boxes(account_id,x,y,v,rot,created_at) VALUES(?,?,?,?,?,?)').run(acc, x, y, v, rot, Date.now()).lastInsertRowid);
   }
+  /** 偽装が解けて開けられるようになった保管箱から、ほかのプレイヤーが持っていく */
+  takeFromBox(owner: number, id: number, def: string, n: number, taker: number, to: string) {
+    this.tx(() => { this.take(owner, def, 'box:' + id, n); this.add(taker, def, to, n, 'box-loot', `box:${id}@${owner}`); });
+  }
   setBoxExposed(id: number, at: number) { this.db.prepare('UPDATE boxes SET exposed_at=? WHERE id=?').run(at, id); }
   /** 箱を消す。中身があれば返して、DBからも消す（壊れたときは残骸になる） */
   removeBox(acc: number, id: number, reason: string): Cargo {

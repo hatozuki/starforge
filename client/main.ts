@@ -102,7 +102,7 @@ function onMsg(m: ServerMsg) {
       break;
     case 'prof': S.prof = m; renderMenu(); renderInv(); renderChest(); drawMap(); break;
     case 'box':
-      if (m.id) { S.box = { id: m.id, items: m.items }; if (!chestIsBox()) openChest('box'); else renderChest(); }
+      if (m.id) { S.box = { id: m.id, items: m.items, mine: !!m.mine }; if (!chestIsBox()) openChest('box'); else renderChest(); }
       else { S.box = null; if (chestIsBox()) closeChest(); }
       break;
     case 'snap': onSnap(m); break;
@@ -467,8 +467,11 @@ class Space extends Phaser.Scene {
       if (type === 7) v.spr.setTexture(eb[4] ? 'chestOpen' : 'chest');
       if (type === 8) {          // 保管箱: 持ち主には印、偽装が解けたら全員に見える
         const mine = !!eb[7], exposed = !!eb[6], left = Number(eb[8]) || 0;
-        v.ring!.clear(); if (mine || exposed) v.ring!.lineStyle(3, exposed ? 0xff5d5d : 0xffb547, 0.85).strokeCircle(x, yy, 58);
-        v.label!.setPosition(x, yy - 74).setScale(1 / cam.zoom).setText(exposed ? `偽装解除　回収まで ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : mine ? '自分の保管箱' : '').setColor(exposed ? '#ff8a8a' : '#ffd9a0');
+        // 偽装が解けたら、だれにでも普通のチェストに見える
+        if (exposed) v.spr.setTexture('chest').setScale(1.5).setRotation(0); else v.spr.setTexture(`wreck${eb[4]}`).setScale(92 / 128).setRotation(Number(eb[5]));
+        v.ring!.clear(); if (mine && !exposed) v.ring!.lineStyle(3, 0xffb547, 0.85).strokeCircle(x, yy, 58);
+        v.label!.setPosition(x, yy - 62).setScale(1 / cam.zoom).setColor(exposed ? '#ffd36a' : '#ffd9a0')
+          .setText(exposed ? (left > 0 ? `チェスト　あと ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} で開けられる` : 'チェスト（開けられる）') + (mine ? '・自分の' : '') : mine ? '自分の保管箱' : '');
       }
       if (type === 5) v.spr.setAlpha(0.5 + 0.5 * Math.sin(performance.now() / 150));
       if (type === 1) {
@@ -560,7 +563,7 @@ setInterval(() => {
   if (n.startsWith('enter:')) { const d = DUNGEONS.find(x => x.id === Number(n.slice(6))); ab.textContent = `${d ? DUNGEON_LABEL[d.kind] : ''}に入る${TOUCH ? '' : '（F）'}`; }
   else if (n === 'exit') ab.textContent = `宇宙へ出る${TOUCH ? '' : '（F）'}`;
   else if (n.startsWith('open:')) ab.textContent = `宝箱を開ける${TOUCH ? '' : '（F）'}`;
-  else if (n.startsWith('box:')) ab.textContent = `保管箱を開ける${TOUCH ? '' : '（F）'}`;
+  else if (n.startsWith('box:')) ab.textContent = `チェストを開ける${TOUCH ? '' : '（F）'}`;
   const fb = $('#facBtn'), fk = y.fac as FacKind | '';
   fb.classList.toggle('hide', !fk || fk === 'dock');
   if (fk && fk !== 'dock') fb.textContent = `${FAC_LABEL[fk]}${TOUCH ? '' : '（C）'}`;

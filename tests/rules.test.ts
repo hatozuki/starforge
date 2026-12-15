@@ -175,14 +175,23 @@ wipe(A);
   // ほかのプレイヤーにはただの残骸。撃たれると偽装が解ける
   for (const p of [B]) { if (!p.alive) run(16); }
   place(B, box.x - 300, box.y); B.a = 0; B.combat = 0; B.inv = 0; hold(B); w.step();
-  const ent = last('b', 'snap').e.find((x: any[]) => x[0] === box.id); assert.deepEqual(ent.slice(1, 2).concat(ent.slice(6, 8)), [8, 0, 0]); ok('ほかの人には自分のものでない残骸（偽装中）として届く');
+  const ent = last('b', 'snap').e.find((x: any[]) => x[0] === 1e9 + box.id); assert.deepEqual(ent.slice(1, 2).concat(ent.slice(6, 8)), [8, 0, 0]); ok('ほかの人には自分のものでない残骸（偽装中）として届く');
   w.act(B, { t: 'act', k: 'openBox', id: box.id }); assert.equal(last('b', 'toast').ok, false); ok('ほかの人は開けない');
   for (let i = 0; i < 40 && !box.exposedAt; i++) { hold(B, { a: 0, w: 1 }); w.step(); }
   assert.ok(box.exposedAt); assert.equal(last('a', 'toast').ok, false); ok('ほかのプレイヤーが撃つと偽装が解け、持ち主に知らせが届く');
-  box.exposedAt! -= 5 * 60_000 + 1000; w.step();
-  assert.ok(!w.boxes.has(box.id)); const spill = [...w.space.wrecks.values()].find(x => x.cargo.circuit === 30)!;
-  assert.ok(spill && spill.cargo.flare === 13); assert.deepEqual(store.get(A.acc, 'box:' + box.id), {}); ok('5分たつと中身が残骸になって誰でも回収できる');
-  w.space.wrecks.delete(spill.id);
+  assert.equal(last('b', 'snap').e.find((x: any[]) => x[0] === 1e9 + box.id)?.[6] ?? 1, 1);
+  w.act(B, { t: 'act', k: 'openBox', id: box.id }); assert.equal(last('b', 'toast').ok, false); ok('偽装が解けてチェストになる。5分たつまでは開けられない');
+  box.exposedAt! -= 5 * 60_000 + 1000; place(B, box.x + 60, box.y); hold(B); w.step();
+  assert.ok(w.boxes.has(box.id) && store.get(A.acc, 'box:' + box.id).circuit === 30); ok('中身はばらけず、チェストに入ったまま');
+  assert.equal((w as any).nearHint(B), `box:${box.id}`);
+  w.act(B, { t: 'act', k: 'openBox', id: box.id }); assert.equal(last('b', 'box').id, box.id); assert.equal(last('b', 'box').mine, 0);
+  B.cargo = {}; (w as any).recalc(B);
+  w.act(B, { t: 'act', k: 'move', def: 'circuit', from: 'box', to: 'cargo', n: 30 }); assert.equal(B.cargo.circuit, 30); assert.equal(store.get(B.acc, 'cargo').circuit, 30);
+  assert.ok(/持っていった/.test(last('a', 'toast').m)); ok('5分たつとだれでも開けて持っていける（持ち主に知らせ）');
+  w.act(B, { t: 'act', k: 'move', def: 'ore_iron', from: 'cargo', to: 'box', n: 1 }); assert.equal(last('b', 'toast').ok, false); ok('ほかの人のチェストには入れられない');
+  w.act(B, { t: 'act', k: 'move', def: 'flare', from: 'box', to: 'cargo', n: 13 });
+  assert.ok(!w.boxes.has(box.id)); assert.deepEqual(store.get(A.acc, 'box:' + box.id), {}); ok('空になったチェストは消える');
+  B.cargo = {}; store.setLoc(B.acc, 'cargo', {}); (w as any).recalc(B);
   // 片付け
   place(A, bx + 2000, by); w.act(A, { t: 'act', k: 'placeBox' }); const b2 = [...w.boxes.values()].find(b => b.acc === A.acc)!;
   place(A, b2.x + 50, b2.y); w.act(A, { t: 'act', k: 'packBox', id: b2.id }); assert.ok(!w.boxes.has(b2.id)); ok('空の保管箱は片付けられる');

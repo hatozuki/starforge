@@ -164,14 +164,15 @@ export function renderChest() {
   const y = S.you, P = S.prof; if (!y) return;
   const isBox = chestMode === 'box';
   if (isBox && !S.box) return closeChest();
+  const others = isBox && !S.box!.mine;          // ほかの人のチェスト（偽装が解けた保管箱）は持っていくだけ
   const s = shipStats(P.equip), store = isBox ? S.box!.items : P.storage, loc = isBox ? 'box' : 'storage', cap = isBox ? BOX_SLOTS : CHEST_SLOTS;
-  const name = isBox ? '保管箱' : '物資保管倉庫';
-  $('#chestTitle').textContent = isBox ? `ハザードの保管箱 #${S.box!.id}` : '物資保管倉庫';
+  const name = others ? 'チェスト' : isBox ? '保管箱' : '物資保管倉庫';
+  $('#chestTitle').textContent = others ? 'チェスト（ほかのプレイヤーの保管箱）' : isBox ? `ハザードの保管箱 #${S.box!.id}` : '物資保管倉庫';
   const body = $('#chestBody'); body.textContent = '';
   // タップ = そのアイテムを全部向こう側へ（マイクラのシフトクリック）。長押し・右クリック = 数や行き先を選ぶ
   const toShip = (d: string) => isAmmo(d) ? 'ammo' : 'cargo';
   const over = slotsUsed(store) > cap;
-  const chest = el('section', { class: 'hp grow' }, el('div', { class: 'phd' }, el('span', {}, isBox ? '保管箱（ほかの人には残骸に見える）' : '物資保管倉庫（少量だけ安全に保管）'),
+  const chest = el('section', { class: 'hp grow' }, el('div', { class: 'phd' }, el('span', {}, others ? 'チェスト（タップで持っていく）' : isBox ? '保管箱（偽装中はほかの人には残骸に見える）' : '物資保管倉庫（少量だけ安全に保管）'),
       el('span', { class: 'kgbar' + (over ? ' over' : '') }, `${slotsUsed(store)}/${cap}マス`)),
     el('div', { class: 'pbx' }, grid(store, cap, (d, n) => move(d, loc, toShip(d), n), (d, n) => {
       const it = ITEMS[d], acts: { label: string; run: (k: number) => void; cls?: string }[] = [
@@ -179,16 +180,17 @@ export function renderChest() {
       if (isAmmo(d)) acts.unshift({ label: '貯蔵タンクへ', run: k => move(d, loc, 'ammo', k), cls: 'pri' });
       sheet(it.name, `${it.desc ?? ''}　1個 ${it.weight}kg　${name}に${n}個`, acts, n);
     }, 'big'),
-    isBox ? el('p', { class: 'note' }, 'ほかのプレイヤーに撃たれると偽装が解け、5分後に中身が宇宙に散らばります。サーバーから離れても残ります。') : el('p', { class: 'note' }, `たくさんの物は、ハザードエリアに置く保管箱（${BOX_SLOTS}マス・最大${MAX_BOXES}個）へ。持ち物欄から置けます。`)));
+    others ? el('p', { class: 'note' }, '偽装が解けた保管箱です。中身を持っていけます（空になると消えます）。') : isBox ? el('p', { class: 'note' }, 'ほかのプレイヤーに撃たれると偽装が解けてチェストになり、5分後にだれでも開けられるようになります。サーバーから離れても残ります。') : el('p', { class: 'note' }, `たくさんの物は、ハザードエリアに置く保管箱（${BOX_SLOTS}マス・最大${MAX_BOXES}個）へ。持ち物欄から置けます。`)));
+  const put = (d: string, from: string, n: number) => { if (!others) move(d, from, loc, n); };
   const tank = el('section', { class: 'hp' }, head('貯蔵タンク', kg(y.ammo) + fuelKg(P.fuelLoad), s.tankCap),
-    el('div', { class: 'pbx' }, grid(y.ammo, TANK_SLOTS, (d, n) => move(d, 'ammo', loc, n), (d, n) => sheet(itemName(d), '', [{ label: `${name}へ`, run: k => move(d, 'ammo', loc, k) }], n), 'tank2')));
+    el('div', { class: 'pbx' }, grid(y.ammo, TANK_SLOTS, (d, n) => put(d, 'ammo', n), (d, n) => sheet(itemName(d), '', [{ label: `${name}へ`, run: k => move(d, 'ammo', loc, k) }], n), 'tank2')));
   const bank = el('section', { class: 'hp' }, head('メモリーバンク', kg(y.safeHold), s.bankCap, [slotsUsed(y.safeHold), s.bankSlots]),
-    el('div', { class: 'pbx' }, grid(y.safeHold, s.bankSlots, (d, n) => move(d, 'safe', loc, n), (d, n) => sheet(itemName(d), '', [{ label: `${name}へ`, run: k => move(d, 'safe', loc, k) }, { label: '保管庫へ', run: k => move(d, 'safe', 'cargo', k) }], n))));
+    el('div', { class: 'pbx' }, grid(y.safeHold, s.bankSlots, (d, n) => put(d, 'safe', n), (d, n) => sheet(itemName(d), '', [{ label: `${name}へ`, run: k => move(d, 'safe', loc, k) }, { label: '保管庫へ', run: k => move(d, 'safe', 'cargo', k) }], n))));
   const hold = el('section', { class: 'hp grow' }, head('戦利品・物資保管庫', kg(y.cargo), s.cargoCap, [slotsUsed(y.cargo), s.cargoSlots]),
-    el('div', { class: 'pbx' }, grid(y.cargo, s.cargoSlots, (d, n) => move(d, 'cargo', loc, n), (d, n) => sheet(itemName(d), '', [
+    el('div', { class: 'pbx' }, grid(y.cargo, s.cargoSlots, (d, n) => put(d, 'cargo', n), (d, n) => sheet(itemName(d), '', [
       { label: `${name}へ`, run: k => move(d, 'cargo', loc, k), cls: 'pri' }, { label: 'メモリーバンクへ', run: k => move(d, 'cargo', 'safe', k) },
       ...(ITEMS[d].part ? [{ label: '装備する', run: () => act('equip', { def: d }) }] : [])], n))));
-  const btns = isBox
+  const btns = others ? [] : isBox
     ? [el('button', { class: 'pri', onclick: () => { for (const [d, q] of Object.entries(y.cargo)) move(d, 'cargo', 'box', q); } }, '保管庫の中身を全部しまう'),
        el('button', { onclick: () => act('packBox', { id: S.box!.id }), disabled: slotsUsed(store) > 0 ? true : undefined }, '保管箱を片付ける（空のとき）')]
     : [el('button', { class: 'pri', onclick: () => st('depositAll') }, '保管庫の中身を全部しまう'), el('button', { onclick: () => st('restock') }, '弾薬を補充')];
