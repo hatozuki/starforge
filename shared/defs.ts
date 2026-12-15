@@ -1,29 +1,48 @@
 // 機体・装備・アイテム・レシピ・ショップのデータ。数値調整はこのファイルだけで済むようにしてある。
 
-export type Slot = 'primary' | 'secondary' | 'utility' | 'engine' | 'booster' | 'chip' | 'chip2';
-export const SLOTS: Slot[] = ['primary', 'secondary', 'utility', 'engine', 'booster', 'chip', 'chip2'];
-export const SLOT_JA: Record<Slot, string> = { primary: 'メイン武器', secondary: 'サブ武器', utility: '補助装備', engine: 'エンジン', booster: 'ブースター', chip: '拡張チップ1', chip2: '拡張チップ2' };
-/** アイテムが入れる枠（拡張チップは2枠のどちらにも入る） */
-export const fitsSlot = (itemSlot: Slot | undefined, slot: Slot) => !!itemSlot && (itemSlot === slot || (itemSlot === 'chip' && slot === 'chip2'));
-
-/** 重さはすべて kg。maxLoad = 重量限界（装備＋貯蔵タンク＋メモリーバンク＋戦利品の合計）。区画ごとにも上限がある */
-export interface HullDef { id: string; name: string; hp: number; maxLoad: number; cargoKg: number; tankKg: number; bankKg: number; cargoSlots: number; bankSlots: number; speed: number; turn: number; desc: string; }
-export const HULLDEFS: Record<string, HullDef> = {
-  arrow: { id: 'arrow', name: 'アロー', hp: 90, maxLoad: 32, cargoKg: 18, tankKg: 5, bankKg: 5, cargoSlots: 12, bankSlots: 4, speed: 335, turn: 11, desc: '速くて身軽。積荷は少なめ' },
-  heavy: { id: 'heavy', name: 'ブルワーク', hp: 150, maxLoad: 60, cargoKg: 35, tankKg: 8, bankKg: 5, cargoSlots: 24, bankSlots: 4, speed: 255, turn: 6, desc: '頑丈で大量に積める。重い' },
-  twin: { id: 'twin', name: 'ツイン', hp: 115, maxLoad: 48, cargoKg: 25, tankKg: 6, bankKg: 5, cargoSlots: 18, bankSlots: 4, speed: 295, turn: 8, desc: '装備をたくさん積める万能型' },
-  seeker: { id: 'seeker', name: 'シーカー', hp: 100, maxLoad: 40, cargoKg: 22, tankKg: 5, bankKg: 5, cargoSlots: 15, bankSlots: 4, speed: 315, turn: 13, desc: '旋回が速く撃ち合いに強い' },
+/** 機体は全員共通。左の翼・中央・右の翼の3ブロックに枠がある（図のとおり）
+ *  先端: 攻撃と防御が1つずつ ×3、左右の翼の胴: カスタム ×2、中央の下: エンジン・ブースター・後部防御 */
+export type Slot = 'atkL' | 'atkC' | 'atkR' | 'defL' | 'defC' | 'defR' | 'defB' | 'cusL' | 'cusR' | 'engine' | 'booster';
+export const SLOTS: Slot[] = ['atkL', 'atkC', 'atkR', 'defL', 'defC', 'defR', 'defB', 'cusL', 'cusR', 'engine', 'booster'];
+export type PartKind = 'atk' | 'def' | 'cus' | 'engine' | 'booster';
+export const KIND_OF: Record<Slot, PartKind> = { atkL: 'atk', atkC: 'atk', atkR: 'atk', defL: 'def', defC: 'def', defR: 'def', defB: 'def', cusL: 'cus', cusR: 'cus', engine: 'engine', booster: 'booster' };
+export const KIND_JA: Record<PartKind, string> = { atk: '攻撃', def: '防御', cus: 'カスタム', engine: 'エンジン', booster: 'ブースター' };
+export const SLOT_JA: Record<Slot, string> = {
+  atkL: '左翼の攻撃', atkC: '機首の攻撃', atkR: '右翼の攻撃', defL: '左翼の防御', defC: '機首の防御', defR: '右翼の防御', defB: '後部の防御',
+  cusL: '左翼のカスタム', cusR: '右翼のカスタム', engine: 'エンジン', booster: 'ブースター',
 };
+/** アイテムがその枠に付けられるか。フレアは後部の防御枠だけ */
+export const fitsSlot = (def: string | undefined, slot: Slot) => {
+  const it = def ? ITEMS[def] : undefined;
+  if (!it?.part || it.part !== KIND_OF[slot]) return false;
+  if (it.rearOnly && slot !== 'defB') return false;
+  return true;
+};
+/** 部品の重さは全部同じ。何を付けるかで個性を出す */
+export const PART_KG = 1.0;
+/** 共通機体の性能（部品なし） */
+export const FRAME = { hp: 120, equipKg: 9, speed: 230, turn: 8, cargoKg: 25, cargoSlots: 18, tankKg: 6, bankKg: 5, bankSlots: 4, boost: 1.25, drain: 45 };
+/** 攻撃枠を武器の種類ごとにまとめる。同じ武器は1つのボタンで一緒に撃つ（ボタンは最大3つ） */
+export function weaponGroups(eq: Equip): { def: string; slots: Slot[] }[] {
+  const out: { def: string; slots: Slot[] }[] = [];
+  for (const s of ['atkC', 'atkL', 'atkR'] as Slot[]) {
+    const d = eq[s]; if (!d) continue;
+    const g = out.find(o => o.def === d); if (g) g.slots.push(s); else out.push({ def: d, slots: [s] });
+  }
+  return out;
+}
+/** 方向（機体から見た被弾の向き）→ その方向を守る防御枠 */
+export const DIR_SLOT: Slot[] = ['defC', 'defR', 'defB', 'defL'];   // 0前 1右 2後ろ 3左
 
 export interface ItemDef {
   id: string; name: string; weight: number; price: number;     // weight = 1個の重さ(kg)、price = 店に売るときの値段（0なら売れない）
-  slot?: Slot; desc?: string; stats?: PartStats; buy?: number;  // buy = 店で買える値段
+  part?: PartKind; rearOnly?: boolean; desc?: string; stats?: PartStats; buy?: number;  // part = 部品の種類、buy = 店で買える値段
 }
 export interface PartStats {
   dmg?: number; cd?: number; speed?: number; spread?: number; life?: number; ammo?: string;
-  kind?: 'bullet' | 'missile' | 'mine' | 'emp' | 'flare' | 'barrier';
+  kind?: 'bullet' | 'missile' | 'mine' | 'emp' | 'flare' | 'barrier'; aim?: boolean; guard?: number;
   addSpeed?: number; boost?: number; drain?: number; shield?: number; radius?: number;
-  addCargo?: number; addBank?: number; addTank?: number; addSlots?: number; addBankSlots?: number; radar?: number;
+  addCargo?: number; addBank?: number; addTank?: number; addSlots?: number; addBankSlots?: number; radar?: number; turnMul?: number; addEquipKg?: number;
 }
 
 export const ITEMS: Record<string, ItemDef> = {
@@ -38,35 +57,40 @@ export const ITEMS: Record<string, ItemDef> = {
   // 弾薬
   ammo_missile: { id: 'ammo_missile', name: '追跡ミサイル弾', weight: 0.25, price: 6, buy: 15 },
   ammo_mine: { id: 'ammo_mine', name: '地雷', weight: 0.35, price: 5, buy: 12 },
-  // メイン武器
-  laser_mk1: { id: 'laser_mk1', name: 'レーザー Mk1', weight: 2.0, price: 20, buy: 60, slot: 'primary', desc: '標準のレーザー',
-    stats: { kind: 'bullet', dmg: 8, cd: 0.12, speed: 900, spread: 0.02, life: 0.9 } },
-  minigun: { id: 'minigun', name: 'ミニガン', weight: 3.5, price: 80, buy: 260, slot: 'primary', desc: '連射が速いが散らばる',
-    stats: { kind: 'bullet', dmg: 4, cd: 0.05, speed: 950, spread: 0.14, life: 0.75 } },
-  laser_mk2: { id: 'laser_mk2', name: 'レーザー Mk2', weight: 2.5, price: 140, slot: 'primary', desc: '威力の高いレーザー（製作のみ）',
-    stats: { kind: 'bullet', dmg: 12, cd: 0.12, speed: 1000, spread: 0.015, life: 0.9 } },
-  // サブ武器
-  missile_launcher: { id: 'missile_launcher', name: '追跡ミサイル', weight: 2.5, price: 120, slot: 'secondary', desc: '近くの敵を追う。追跡ミサイル弾を使う',
+  // 攻撃（左翼・機首・右翼の先端に付ける）
+  laser_mk1: { id: 'laser_mk1', name: 'レーザー', weight: PART_KG, price: 20, buy: 60, part: 'atk', desc: '機首の向きへ撃つ標準の武器',
+    stats: { kind: 'bullet', dmg: 8, cd: 0.14, speed: 900, spread: 0.02, life: 0.9 } },
+  laser_mk2: { id: 'laser_mk2', name: 'レーザー Mk2', weight: PART_KG, price: 140, part: 'atk', desc: '威力の高いレーザー（製作のみ）',
+    stats: { kind: 'bullet', dmg: 12, cd: 0.14, speed: 1000, spread: 0.015, life: 0.9 } },
+  minigun: { id: 'minigun', name: 'ミニガン', weight: PART_KG, price: 80, buy: 260, part: 'atk', desc: '連射が速いが散らばる',
+    stats: { kind: 'bullet', dmg: 4, cd: 0.06, speed: 950, spread: 0.14, life: 0.75 } },
+  cannon: { id: 'cannon', name: '固定砲台', weight: PART_KG, price: 100, buy: 320, part: 'atk', desc: '正面にしか撃てないが一発が重い',
+    stats: { kind: 'bullet', dmg: 24, cd: 0.55, speed: 1150, spread: 0, life: 1.0 } },
+  aim_gun: { id: 'aim_gun', name: '手動照準砲', weight: PART_KG, price: 90, buy: 280, part: 'atk', desc: '機首の向きに関係なく、狙った方向（マウス・右スティック）へ撃つ。威力は弱め',
+    stats: { kind: 'bullet', aim: true, dmg: 6, cd: 0.18, speed: 900, spread: 0.03, life: 0.85 } },
+  missile_launcher: { id: 'missile_launcher', name: '追跡ミサイル', weight: PART_KG, price: 120, part: 'atk', desc: '近くの敵を追う。追跡ミサイル弾を使う',
     stats: { kind: 'missile', dmg: 28, cd: 1.0, speed: 430, life: 2.6, ammo: 'ammo_missile' } },
-  mine_layer: { id: 'mine_layer', name: '地雷投下装置', weight: 2.0, price: 90, slot: 'secondary', desc: '後ろに地雷を置く。1秒後に作動',
+  mine_layer: { id: 'mine_layer', name: '地雷', weight: PART_KG, price: 90, part: 'atk', desc: '後ろに地雷を置く。1秒後に作動。地雷弾を使う',
     stats: { kind: 'mine', dmg: 36, cd: 0.8, radius: 90, life: 60, ammo: 'ammo_mine' } },
-  // 補助装備
-  emp: { id: 'emp', name: 'EMP', weight: 1.5, price: 150, slot: 'utility', desc: '周囲の敵の武器とブーストを2秒止める',
+  emp: { id: 'emp', name: 'EMP', weight: PART_KG, price: 150, part: 'atk', desc: '周りの敵の武器とブーストを2秒止める',
     stats: { kind: 'emp', cd: 12, radius: 380 } },
-  flare: { id: 'flare', name: 'フレア', weight: 1.0, price: 50, buy: 180, slot: 'utility', desc: '追ってくるミサイルを撃ち落とす',
+  // 防御（先端と後部）
+  barrier: { id: 'barrier', name: 'バリア', weight: PART_KG, price: 160, part: 'def', desc: '付けた方向から受けるダメージを45%減らす（機首=前、左翼=左、右翼=右、後部=後ろ）',
+    stats: { kind: 'barrier', guard: 0.45 } },
+  flare: { id: 'flare', name: 'フレア', weight: PART_KG, price: 50, buy: 180, part: 'def', rearOnly: true, desc: '追ってくるミサイルを自動で撃ち落とす（8秒ごと）。後部の防御枠だけ',
     stats: { kind: 'flare', cd: 8, radius: 650 } },
-  barrier: { id: 'barrier', name: 'バリア', weight: 2.0, price: 160, slot: 'utility', desc: '40の盾。3秒被弾しないと回復',
-    stats: { kind: 'barrier', shield: 40 } },
-  // エンジン・ブースター
-  engine_std: { id: 'engine_std', name: '標準エンジン', weight: 1.5, price: 15, buy: 50, slot: 'engine', stats: { addSpeed: 0 } },
-  engine_tuned: { id: 'engine_tuned', name: '強化エンジン', weight: 2.0, price: 120, slot: 'engine', desc: '巡航速度+40', stats: { addSpeed: 40 } },
-  booster_std: { id: 'booster_std', name: '標準ブースター', weight: 1.0, price: 15, buy: 50, slot: 'booster', stats: { boost: 1.7, drain: 40 } },
-  booster_hi: { id: 'booster_hi', name: '高出力ブースター', weight: 1.5, price: 160, slot: 'booster', desc: 'ブースト時の速度が大きい', stats: { boost: 2.05, drain: 50 } },
-  // 拡張チップ
-  chip_safe: { id: 'chip_safe', name: '保存チップ', weight: 0.1, price: 120, slot: 'chip', desc: 'メモリーバンク +2マス・+2.5kg', stats: { addBank: 2.5, addBankSlots: 2 } },
-  chip_cargo: { id: 'chip_cargo', name: '積載拡張チップ', weight: 0.1, price: 90, slot: 'chip', desc: '戦利品・物資保管庫 +6マス・+8kg', stats: { addCargo: 8, addSlots: 6 } },
-  chip_tank: { id: 'chip_tank', name: '増設タンクチップ', weight: 0.1, price: 80, slot: 'chip', desc: '貯蔵タンク +2kg', stats: { addTank: 2 } },
-  chip_radar: { id: 'chip_radar', name: '索敵チップ', weight: 0.1, price: 70, slot: 'chip', desc: 'レーダーの範囲が2倍', stats: { radar: 2 } },
+  // エンジン・ブースター（中央の下）
+  engine_std: { id: 'engine_std', name: '標準エンジン', weight: PART_KG, price: 15, buy: 50, part: 'engine', desc: '巡航速度+60', stats: { addSpeed: 60 } },
+  engine_tuned: { id: 'engine_tuned', name: '強化エンジン', weight: PART_KG, price: 120, part: 'engine', desc: '機動力UP：巡航速度+100', stats: { addSpeed: 100 } },
+  booster_std: { id: 'booster_std', name: '標準ブースター', weight: PART_KG, price: 15, buy: 50, part: 'booster', desc: 'ブースト時の速度×1.7', stats: { boost: 1.7, drain: 40 } },
+  booster_hi: { id: 'booster_hi', name: '高出力ブースター', weight: PART_KG, price: 160, part: 'booster', desc: 'スピードUP：ブースト時の速度×2.05', stats: { boost: 2.05, drain: 50 } },
+  // カスタム（左右の翼の胴）
+  cus_turn: { id: 'cus_turn', name: '旋回モジュール', weight: PART_KG, price: 90, buy: 300, part: 'cus', desc: '旋回UP：機首の向きを変える速さ×1.6', stats: { turnMul: 1.6 } },
+  cus_load: { id: 'cus_load', name: '重量限界拡張', weight: PART_KG, price: 110, buy: 340, part: 'cus', desc: '重量限界UP：装備できる重さ+3kg', stats: { addEquipKg: 3 } },
+  chip_safe: { id: 'chip_safe', name: '保存モジュール', weight: PART_KG, price: 120, part: 'cus', desc: 'メモリーバンク +2マス・+2.5kg', stats: { addBank: 2.5, addBankSlots: 2 } },
+  chip_cargo: { id: 'chip_cargo', name: '積載拡張モジュール', weight: PART_KG, price: 90, part: 'cus', desc: '戦利品・物資保管庫 +6マス・+8kg', stats: { addCargo: 8, addSlots: 6 } },
+  chip_tank: { id: 'chip_tank', name: '増設タンク', weight: PART_KG, price: 80, part: 'cus', desc: '貯蔵タンク +2kg', stats: { addTank: 2 } },
+  chip_radar: { id: 'chip_radar', name: '索敵モジュール', weight: PART_KG, price: 70, part: 'cus', desc: 'レーダーの範囲が2倍', stats: { radar: 2 } },
 };
 
 export interface Recipe { id: string; out: string; n: number; need: Record<string, number>; }
@@ -88,11 +112,15 @@ export const RECIPES: Recipe[] = [
   { id: 'chip_cargo', out: 'chip_cargo', n: 1, need: { alloy: 4, core_chip: 1 } },
   { id: 'chip_radar', out: 'chip_radar', n: 1, need: { circuit: 2, core_chip: 1 } },
   { id: 'chip_tank', out: 'chip_tank', n: 1, need: { alloy: 3, circuit: 1 } },
+  { id: 'cannon', out: 'cannon', n: 1, need: { alloy: 5, circuit: 1 } },
+  { id: 'aim_gun', out: 'aim_gun', n: 1, need: { alloy: 3, circuit: 2 } },
+  { id: 'cus_turn', out: 'cus_turn', n: 1, need: { alloy: 2, circuit: 2 } },
+  { id: 'cus_load', out: 'cus_load', n: 1, need: { alloy: 4, core_chip: 1 } },
 ];
 
 export type Cargo = Record<string, number>;
 export type Equip = Partial<Record<Slot, string>>;
-export const DEFAULT_EQUIP: Equip = { primary: 'laser_mk1', engine: 'engine_std', booster: 'booster_std' };
+export const DEFAULT_EQUIP: Equip = { atkC: 'laser_mk1', engine: 'engine_std', booster: 'booster_std' };
 export const START_CREDITS = 300;
 /** 燃料満タン(100%)の重さ。燃料は貯蔵タンクの下段に入り、弾薬と重さを分け合う */
 export const FUEL_KG = 2.0;
@@ -104,7 +132,7 @@ export const fuelKg = (fuelPct: number) => Math.round(fuelPct * FUEL_KG) / 100;
 export const isAmmo = (def: string) => def.startsWith('ammo_');
 
 /** 1マスに重ねられる数。部品とチップは1個ずつ */
-export const stackOf = (def: string) => (ITEMS[def]?.slot ? 1 : 20);
+export const stackOf = (def: string) => (ITEMS[def]?.part ? 1 : 20);
 /** 使っているマスの数 */
 export const slotsUsed = (c: Cargo) => Object.entries(c).reduce((n, [d, q]) => n + (q > 0 ? Math.ceil(q / stackOf(d)) : 0), 0);
 /** マスの数とkgの両方の上限を見て、あと何個入るか */
@@ -119,25 +147,25 @@ export const CHEST_SLOTS = 54;    // 拠点の倉庫（チェスト）の基本�
 
 export interface ShipStats {
   hp: number; speed: number; boostSpeed: number; drain: number; turn: number;
-  cargoCap: number; tankCap: number; bankCap: number; cargoSlots: number; bankSlots: number; maxLoad: number; equipWeight: number; load: number; radar: number; shield: number;
+  cargoCap: number; tankCap: number; bankCap: number; cargoSlots: number; bankSlots: number;
+  equipKg: number; equipCap: number; radar: number;
+  /** 方向ごとのダメージ軽減（0前 1右 2後ろ 3左） */ guard: number[]; flare: boolean;
 }
-/** 機体と装備と積んでいる物の重さ(kg)から性能を計算する。サーバーと画面の両方で使う。
- *  合計の重さ（装備＋タンク＋メモリーバンク＋戦利品）が重量限界に近いほど遅く、旋回も鈍くなる（最大-27%）。 */
-export function shipStats(hull: string, eq: Equip, loadKg: number): ShipStats {
-  const h = HULLDEFS[hull] ?? HULLDEFS.arrow;
+/** 装備から性能を計算する。サーバーと画面の両方で使う。
+ *  積荷の重さは区画ごとの上限だけで、速さには関係しない。装備の重さは「重量限界」（基本9kg）まで */
+export function shipStats(eq: Equip): ShipStats {
   const part = (s: Slot) => (eq[s] ? ITEMS[eq[s]!] : undefined);
-  const equipWeight = Math.round(SLOTS.reduce((w, s) => w + (part(s)?.weight ?? 0), 0) * 100) / 100;
-  const chips = [part('chip')?.stats ?? {}, part('chip2')?.stats ?? {}];
-  const sum = (k: keyof PartStats) => chips.reduce((a, c) => a + ((c[k] as number) ?? 0), 0);
-  const load = Math.round((equipWeight + loadKg) * 100) / 100;
-  const ratio = Math.min(1.3, load / h.maxLoad);
-  const slow = 1 - 0.27 * ratio;
-  const speed = (h.speed + (part('engine')?.stats?.addSpeed ?? 0)) * slow;
-  const b = part('booster')?.stats ?? { boost: 1.4, drain: 45 };
+  const cus = [part('cusL')?.stats ?? {}, part('cusR')?.stats ?? {}];
+  const sum = (k: keyof PartStats) => cus.reduce((a, c) => a + ((c[k] as number) ?? 0), 0);
+  const equipKg = Math.round(SLOTS.reduce((w, s) => w + (part(s)?.weight ?? 0), 0) * 100) / 100;
+  const speed = FRAME.speed + (part('engine')?.stats?.addSpeed ?? 0);
+  const b = part('booster')?.stats ?? { boost: FRAME.boost, drain: FRAME.drain };
   return {
-    hp: h.hp, speed, boostSpeed: speed * (b.boost ?? 1.4), drain: b.drain ?? 45, turn: h.turn * (1 - 0.3 * ratio),
-    cargoCap: h.cargoKg + sum('addCargo'), tankCap: h.tankKg + sum('addTank'), bankCap: h.bankKg + sum('addBank'), maxLoad: h.maxLoad,
-    cargoSlots: h.cargoSlots + sum('addSlots'), bankSlots: h.bankSlots + sum('addBankSlots'),
-    equipWeight, load, radar: 20000 * Math.max(1, ...chips.map(c => c.radar ?? 1)), shield: part('utility')?.stats?.shield ?? 0,
+    hp: FRAME.hp, speed, boostSpeed: speed * (b.boost ?? FRAME.boost), drain: b.drain ?? FRAME.drain,
+    turn: FRAME.turn * cus.reduce((m, c) => m * (c.turnMul ?? 1), 1),
+    cargoCap: FRAME.cargoKg + sum('addCargo'), tankCap: FRAME.tankKg + sum('addTank'), bankCap: FRAME.bankKg + sum('addBank'),
+    cargoSlots: FRAME.cargoSlots + sum('addSlots'), bankSlots: FRAME.bankSlots + sum('addBankSlots'),
+    equipKg, equipCap: FRAME.equipKg + sum('addEquipKg'), radar: 20000 * Math.max(1, ...cus.map(c => c.radar ?? 1)),
+    guard: DIR_SLOT.map(s => part(s)?.stats?.guard ?? 0), flare: part('defB')?.stats?.kind === 'flare',
   };
 }

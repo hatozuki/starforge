@@ -1,5 +1,5 @@
 // 格納庫（出撃準備）・製作・ショップ・取引所・コロシアム・飛行中の積荷パネル・チャット・お知らせ
-import { FUEL_KG, HULLDEFS, ITEMS, RECIPES, fuelKg, isAmmo, itemName, shipStats } from '../shared/defs';
+import { FUEL_KG, ITEMS, RECIPES, fuelKg, isAmmo, itemName, shipStats } from '../shared/defs';
 import { S, el } from './state';
 
 const $ = (s: string) => document.querySelector(s) as HTMLElement;
@@ -64,7 +64,7 @@ export function sheet(title: string, sub: string, actions: { label: string; run:
 export function closeSheet() { $('#sheet').classList.add('hide'); }
 
 /* ---------- 格納庫と拠点メニュー ---------- */
-const TABS: [string, string][] = [['ship', '機体'], ['craft', '製作'], ['shop', 'ショップ'], ['market', '取引所'], ['arena', 'コロシアム']];
+const TABS: [string, string][] = [['ship', '燃料'], ['craft', '製作'], ['shop', 'ショップ'], ['market', '取引所'], ['arena', 'コロシアム']];
 export function openMenu(t?: string) {
   if (t) tab = t;
   $('#menu').classList.remove('hide');
@@ -109,22 +109,16 @@ export function renderMenu() {
   void owned;
 }
 
-/** 整備 > 機体: 乗り換えと、拠点で補給する燃料の量 */
+/** 整備 > 燃料: 拠点で補給する燃料の量（機体は全員共通なので乗り換えはない） */
 function renderShipTab(body: HTMLElement) {
-  const P = S.prof;
-  body.append(el('p', { class: 'note' }, '機体を乗り換えます（装備はそのまま引き継ぎ）。積んでいる物が新しい機体に入らないときは、先に倉庫へ移してください。'));
-  const hulls = el('div', { class: 'hullgrid' });
-  for (const h of Object.values(HULLDEFS)) hulls.append(el('button', { class: h.id === P.hull ? 'on' : '', onclick: () => st('hull', { def: h.id }) },
-    el('img', { src: `assets/ships/${h.id}_${S.color}_128.png`, alt: '' }), el('b', {}, h.name),
-    el('small', {}, `HP${h.hp}　重量限界${h.maxLoad}kg`), el('small', {}, `保管庫${h.cargoSlots}マス・${h.cargoKg}kg　タンク${h.tankKg}kg`), el('small', {}, h.desc)));
-  body.append(hulls);
-  const s = shipStats(P.hull, P.equip, 0);
+  const P = S.prof, s = shipStats(P.equip);
   const fuel = el('input', { type: 'range', min: '0', max: '100', step: '10', value: String(P.fuelLoad), 'aria-label': '補給する燃料の量' }) as HTMLInputElement;
   const lbl = el('b', {}, `${P.fuelLoad}%（${fuelKg(P.fuelLoad).toFixed(1)}kg）`);
   fuel.oninput = () => { lbl.textContent = `${fuel.value}%（${fuelKg(Number(fuel.value)).toFixed(1)}kg）`; };
   fuel.onchange = () => st('fuel', { n: Number(fuel.value) });
   body.append(el('h3', {}, '燃料の補給量'), el('p', { class: 'note' }, `貯蔵タンク（${s.tankCap}kg）は弾薬と燃料で分け合います。満タン（100%）は${FUEL_KG}kg。燃料を減らすと弾薬を多く積めます。`),
-    el('div', { class: 'fuelset' }, lbl, fuel));
+    el('div', { class: 'fuelset' }, lbl, fuel),
+    el('p', { class: 'note' }, '武器・防御・エンジンなどの部品の付け替えは「持ち物」（どこでも開ける）で行います。'));
 }
 export function listPrompt(def: string, n: number) {
   const s = $('#sheet'), body = $('#sheetBody'); body.textContent = '';

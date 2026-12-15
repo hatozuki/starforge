@@ -6,7 +6,7 @@ import { SPACE } from '../shared/rooms';
 
 export const S = {
   myId: 0, name: '', color: 'blue',
-  prof: { credits: 0, hull: 'arrow', storage: {} as Cargo, equip: {} as Equip, wins: 0, losses: 0, queued: '', fuelLoad: 100 },
+  prof: { credits: 0, storage: {} as Cargo, equip: {} as Equip, wins: 0, losses: 0, queued: '', fuelLoad: 100 },
   /** 発見したダンジョン: id → [入った回数>0?, 攻略した回数] */
   found: new Map<number, { e: number; c: number }>(),
   /** 目的地（マップでタップした場所） */

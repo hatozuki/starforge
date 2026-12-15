@@ -5,7 +5,7 @@ import { Store } from '../server/db';
 import { World, type Player } from '../server/game';
 import { STATIONS, DUNGEONS } from '../shared/world';
 import { COMBAT_FLAG_SEC, DOCK_RADIUS } from '../shared/constants';
-import { ITEMS } from '../shared/defs';
+import { ITEMS, weaponGroups } from '../shared/defs';
 
 const file = '/tmp/sf-test.db'; for (const s of ['', '-wal', '-shm']) rmSync(file + s, { force: true });
 const store = new Store(file), w = new World(store);
@@ -16,7 +16,7 @@ const A = w.join(conn('a'), undefined, undefined, 'アタッカー', 'red', 'arr
 const B = w.join(conn('b'), undefined, undefined, 'キャリアー', 'blue', 'heavy');
 const run = (sec: number) => { for (let i = 0; i < sec * 30; i++) w.step(); };
 let seq = 1;
-const hold = (p: Player, inp: object = {}) => { for (let i = 0; i < 8; i++) w.input(p, { s: seq++, mx: 0, my: 0, a: p.a, f: 0, f2: 0, u: 0, b: 0, ...inp }); };
+const hold = (p: Player, inp: object = {}) => { for (let i = 0; i < 8; i++) w.input(p, { s: seq++, mx: 0, my: 0, a: p.a, w: 0, b: 0, ...inp }); };
 const st = STATIONS[0];
 const place = (p: Player, x: number, y: number) => Object.assign(p, { x, y, vx: 0, vy: 0, inv: 0 });
 const dock = (p: Player) => { place(p, st.x + 50, st.y); hold(p); w.step(); assert.ok(p.docked, `${p.name}が入庫できる場所にいない`); };
@@ -24,12 +24,12 @@ const ok = (m: string) => console.log('✓ ' + m);
 
 // --- セーフティとPvP ---
 place(A, st.x + 1000, st.y); place(B, st.x + 1200, st.y); A.a = 0;
-for (let i = 0; i < 60; i++) { hold(A, { a: 0, f: 1 }); w.step(); }
+for (let i = 0; i < 60; i++) { hold(A, { a: 0, w: 1 }); w.step(); }
 assert.equal(B.hp, B.st.hp); ok('セーフティ内では撃てない・当たらない');
 
 place(A, st.x + 6000, st.y); place(B, st.x + 6200, st.y); A.a = 0;
 B.cargo = { ore_iron: 7, core_chip: 1 }; B.safe = { circuit: 2 }; B.ammo = { ammo_missile: 10 };
-for (let i = 0; i < 400 && B.alive; i++) { hold(A, { a: 0, f: 1 }); hold(B); w.step(); }
+for (let i = 0; i < 400 && B.alive; i++) { hold(A, { a: 0, w: 1 }); hold(B); w.step(); }
 assert.equal(B.alive, false, '撃墜できなかった');
 const wreck = [...w.space.wrecks.values()].find(x => x.cargo.ore_iron === 7)!;
 assert.deepEqual(wreck.cargo, { ore_iron: 7, core_chip: 1, ammo_missile: 5 }); ok('撃墜 → 積荷すべてと弾薬の半分が残骸に落ちた');
@@ -74,24 +74,55 @@ assert.equal(store.get(A.acc, 'storage').alloy, 2); assert.equal(store.get(A.acc
 const c0 = store.account(A.acc).credits;
 w.station(A, { t: 'st', k: 'sell', def: 'alloy', n: 1 });
 assert.equal(store.account(A.acc).credits, c0 + ITEMS.alloy.price); ok('売却でクレジットが増える');
-const speed0 = A.st.speed;
 w.station(A, { t: 'st', k: 'buy', def: 'minigun', n: 1 });
 w.act(A, { t: 'act', k: 'move', def: 'minigun', from: 'storage', to: 'cargo', n: 1 });
-w.act(A, { t: 'act', k: 'equip', def: 'minigun' });
-assert.equal(A.equip.primary, 'minigun'); assert.equal(A.cargo.laser_mk1, 1); assert.equal(store.equip(A.acc).primary, 'minigun');
-w.act(A, { t: 'act', k: 'move', def: 'laser_mk1', from: 'cargo', to: 'storage', n: 1 });
-assert.ok(A.st.speed < speed0, '重い武器で遅くならない'); ok('購入して装備 → 外した装備は倉庫へ、重くなって遅くなる');
+w.act(A, { t: 'act', k: 'equip', def: 'minigun', slot: 'atkC' });
+assert.equal(A.equip.atkC, 'minigun'); assert.equal(A.cargo.laser_mk1, 1); assert.equal(store.equip(A.acc).atkC, 'minigun');
+ok('購入して装備 → 付け替えた部品は保管庫へ');
+w.act(A, { t: 'act', k: 'equip', def: 'laser_mk1' });
+assert.equal(A.equip.atkL, 'laser_mk1'); ok('枠を選ばないと、空いている合う枠（左翼の攻撃）に付く');
+assert.equal(A.st.equipKg, 4); assert.equal(A.st.equipCap, 9); ok('部品はどれも1.0kg、重量限界は9kg');
 w.station(A, { t: 'st', k: 'buy', def: 'minigun', n: 50 });
 assert.equal(last('a', 'toast').ok, false); ok('お金が足りないと買えない');
 
-// --- 拡張チップ2枠 ---
+// --- 枠の種類、フレア、重量限界 ---
+(store as any).tx(() => (store as any).add(A.acc, 'flare', 'cargo', 1, 'test')); A.cargo = store.get(A.acc, 'cargo');
+w.act(A, { t: 'act', k: 'equip', def: 'flare', slot: 'defC' }); assert.equal(A.equip.defC, undefined); ok('フレアは機首の防御枠には付かない');
+w.act(A, { t: 'act', k: 'equip', def: 'flare', slot: 'atkR' }); assert.equal(A.equip.atkR, undefined); ok('攻撃枠に防御部品は付かない');
+w.act(A, { t: 'act', k: 'equip', def: 'flare' }); assert.equal(A.equip.defB, 'flare'); ok('フレアは後部の防御枠に付く');
+(store as any).tx(() => (store as any).add(A.acc, 'barrier', 'cargo', 4, 'test')); A.cargo = store.get(A.acc, 'cargo');
+for (let n = 0; n < 4; n++) w.act(A, { t: 'act', k: 'equip', def: 'barrier' });
+assert.equal(A.st.equipKg, 8); assert.equal(A.cargo.barrier, 1); ok('バリアは先端の防御枠3つに付く（後部はフレアで埋まっている）');
+(store as any).tx(() => (store as any).add(A.acc, 'emp', 'cargo', 1, 'test')); (store as any).tx(() => (store as any).add(A.acc, 'cus_turn', 'cargo', 1, 'test')); A.cargo = store.get(A.acc, 'cargo');
+w.act(A, { t: 'act', k: 'equip', def: 'emp' }); assert.equal(A.st.equipKg, 9);
+w.act(A, { t: 'act', k: 'equip', def: 'cus_turn' }); assert.equal(A.equip.cusL, undefined);
+(store as any).tx(() => (store as any).add(A.acc, 'cus_load', 'cargo', 1, 'test')); A.cargo = store.get(A.acc, 'cargo');
+assert.equal(last('a', 'toast').ok, false); ok('重量限界(9kg)を超える部品は付けられない');
+w.act(A, { t: 'act', k: 'equip', def: 'cus_load' });
+assert.equal(A.equip.cusL, 'cus_load'); assert.equal(A.st.equipCap, 12); ok('重量限界拡張は付けた分も含めて12kgまで');
+w.act(A, { t: 'act', k: 'equip', def: 'cus_turn' });
+assert.equal(A.st.equipKg, 11); assert.ok(A.st.turn > 12); ok('重量限界拡張を付ければ11枠すべて埋められる。旋回モジュールで旋回UP');
+w.act(A, { t: 'act', k: 'unequip', slot: 'cusL' }); assert.equal(A.equip.cusL, 'cus_load'); ok('外すと重量限界を超える場合は外せない');
+assert.deepEqual(weaponGroups(A.equip).map(g => g.def), ['minigun', 'laser_mk1', 'emp']); ok('武器の種類ごとにボタンが分かれる（3種類→3つ）');
+// バリアの向き: 前から撃たれると減り、バリアのない方向からは減らない
+place(A, st.x + 7000, st.y); A.inv = 0; A.a = 0; A.hp = A.st.hp; (w as any).hurtPlayer(w.space, A, 20, null, { x: A.x + 100, y: A.y }); assert.equal(A.hp, A.st.hp - 11);
+A.equip = { ...A.equip, defR: undefined }; (w as any).recalc(A); A.hp = A.st.hp;
+(w as any).hurtPlayer(w.space, A, 20, null, { x: A.x, y: A.y + 100 }); assert.equal(A.hp, A.st.hp - 20);
+A.hp = A.st.hp; (w as any).hurtPlayer(w.space, A, 20, null, { x: A.x, y: A.y - 100 }); assert.equal(A.hp, A.st.hp - 11);
+ok('バリアは付けた方向（機首=前、左翼=左）からのダメージだけ45%減らす');
+A.equip = { ...store.equip(A.acc) }; (w as any).recalc(A); A.hp = A.st.hp;
+for (const s of ['defC', 'defR', 'defL', 'defB', 'atkR', 'cusR', 'atkL']) w.act(A, { t: 'act', k: 'unequip', slot: s });
+w.act(A, { t: 'act', k: 'unequip', slot: 'cusL' }); assert.equal(A.st.equipKg, 3); dock(A);
+w.station(A, { t: 'st', k: 'depositAll' });
+
+// --- カスタム2枠 ---
 (store as any).tx(() => (store as any).add(A.acc, 'chip_cargo', 'storage', 2, 'test'));
 const cap0 = A.st.cargoCap, slots0 = A.st.cargoSlots;
 w.act(A, { t: 'act', k: 'move', def: 'chip_cargo', from: 'storage', to: 'cargo', n: 2 });
 w.act(A, { t: 'act', k: 'equip', def: 'chip_cargo' }); w.act(A, { t: 'act', k: 'equip', def: 'chip_cargo' });
-assert.equal(A.equip.chip, 'chip_cargo'); assert.equal(A.equip.chip2, 'chip_cargo'); assert.equal(A.st.cargoCap, cap0 + 16); assert.equal(A.st.cargoSlots, slots0 + 12);
-ok('拡張チップは2枠。積載拡張チップ2枚で保管庫 +12マス・+16kg');
-w.act(A, { t: 'act', k: 'unequip', slot: 'chip2' }); w.act(A, { t: 'act', k: 'unequip', slot: 'chip' });
+assert.equal(A.equip.cusL, 'chip_cargo'); assert.equal(A.equip.cusR, 'chip_cargo'); assert.equal(A.st.cargoCap, cap0 + 16); assert.equal(A.st.cargoSlots, slots0 + 12);
+ok('カスタムは左右の翼に2枠。積載拡張モジュール2個で保管庫 +12マス・+16kg');
+w.act(A, { t: 'act', k: 'unequip', slot: 'cusR' }); w.act(A, { t: 'act', k: 'unequip', slot: 'cusL' });
 assert.equal(A.cargo.chip_cargo, 2); w.station(A, { t: 'st', k: 'depositAll' });
 
 // --- マス目の上限と、宇宙での装備・捨てる ---
@@ -100,15 +131,16 @@ assert.equal(A.cargo.chip_cargo, 2); w.station(A, { t: 'st', k: 'depositAll' });
   w.act(A, { t: 'act', k: 'move', def: 'flare', from: 'storage', to: 'cargo', n: slots + 3 });
   assert.equal(A.cargo.flare, slots, 'マスの数より多く入った'); ok(`部品は1マスに1個。保管庫は${slots}マスまで`);
   w.station(A, { t: 'st', k: 'depositAll' }); }
-(store as any).tx(() => (store as any).add(A.acc, 'ore_iron', 'storage', 45, 'test'));
+(store as any).tx(() => (store as any).add(A.acc, 'ore_iron', 'storage', 90, 'test'));
 w.act(A, { t: 'act', k: 'move', def: 'ore_iron', from: 'storage', to: 'cargo', n: 45 });
-assert.equal(A.cargo.ore_iron, 36, '18kgの上限を超えた'); ok('素材は1マスに20個まで重なるが、kgの上限（鉄鉱石なら18kgで36個）でも止まる');
+assert.equal(A.cargo.ore_iron, 45); w.act(A, { t: 'act', k: 'move', def: 'ore_iron', from: 'storage', to: 'cargo', n: 45 }); assert.equal(A.cargo.ore_iron, 50, '25kgの上限を超えた');
+ok('素材は1マスに20個まで重なるが、kgの上限（鉄鉱石なら25kgで50個）でも止まる');
 w.station(A, { t: 'st', k: 'depositAll' });
 
 { place(A, st.x + 7000, st.y); A.docked = false; (store as any).tx(() => (store as any).add(A.acc, 'emp', 'cargo', 1, 'test')); A.cargo = store.get(A.acc, 'cargo');
-  w.act(A, { t: 'act', k: 'equip', def: 'emp' }); assert.equal(A.equip.utility, 'emp'); ok('持ち物欄からなら宇宙でも装備を付け替えられる');
+  w.act(A, { t: 'act', k: 'equip', def: 'emp' }); assert.equal(A.equip.atkL, 'emp'); ok('持ち物欄からなら宇宙でも装備を付け替えられる');
   assert.throws(() => (w as any).shipMove(A, 'ore_iron', 'storage', 'cargo', 1)); ok('拠点の外では倉庫は使えない');
-  w.act(A, { t: 'act', k: 'unequip', slot: 'utility' }); w.act(A, { t: 'act', k: 'drop', def: 'emp', n: 1 });
+  w.act(A, { t: 'act', k: 'unequip', slot: 'atkL' }); w.act(A, { t: 'act', k: 'drop', def: 'emp', n: 1 });
   const dropped = [...w.space.wrecks.values()].find(x => x.cargo.emp === 1); assert.ok(dropped && !A.cargo.emp); ok('いらない物は宇宙に捨てられる（残骸になり誰でも拾える）');
   w.space.wrecks.delete(dropped!.id); dock(A); }
 
@@ -159,8 +191,8 @@ A.room.layout.exit && place(A, A.room.layout.exit.x, A.room.layout.exit.y); hold
 place(A, st.x + 9000, st.y); A.a = 0; A.combat = 0;
 w.space.enemies.clear(); w.sectorSeen.clear(); (w as any).spawnEnemy(w.space, st.x + 9400, st.y, 1, 2);
 const tank = [...w.space.enemies.values()].find(e => e.sub === 2 && Math.abs(e.x - (st.x + 9400)) < 50)!;
-A.equip.secondary = 'missile_launcher'; (w as any).recalc(A); A.ammo = { ammo_missile: 3 }; const hp0 = tank.hp;
-A.inputs = []; w.input(A, { s: seq++, mx: 0, my: 0, a: 0, f: 0, f2: 1, u: 0, b: 0 }); w.step(); hold(A, { a: 0 }); run(1.5);
+A.equip.atkL = 'missile_launcher'; (w as any).recalc(A); A.ammo = { ammo_missile: 3 }; const hp0 = tank.hp;
+A.inputs = []; w.input(A, { s: seq++, mx: 0, my: 0, a: 0, w: 2, b: 0 }); w.step(); hold(A, { a: 0 }); run(1.5);
 assert.ok(tank.hp < hp0 || !w.space.enemies.has(tank.id)); assert.equal(A.ammo.ammo_missile, 2); ok('追跡ミサイルが弾を1発使って敵に当たる');
 
 // --- 地雷・EMP・バリア ---
@@ -170,13 +202,13 @@ const dr = [...w.space.enemies.values()][0]; dr.stun = 99;
 const dhp = dr.hp; w.step(); w.step();
 assert.ok(!w.space.mines.has(9e6) && (dr.hp < dhp || !w.space.enemies.has(dr.id))); ok('地雷は敵が近づくと爆発してダメージ');
 (w as any).spawnEnemy(w.space, st.x + 9100, st.y, 1, 0); const dr2 = [...w.space.enemies.values()].at(-1)!;
-A.equip.utility = 'emp'; (w as any).recalc(A); A.cdu = 0; A.inputs = []; place(A, st.x + 9000, st.y);
-w.input(A, { s: seq++, mx: 0, my: 0, a: 0, f: 0, f2: 0, u: 1, b: 0 }); w.step();
+A.equip.atkL = 'emp'; (w as any).recalc(A); A.wcd = {}; A.inputs = []; place(A, st.x + 9000, st.y);
+w.input(A, { s: seq++, mx: 0, my: 0, a: 0, w: 2, b: 0 }); w.step();
 assert.ok(dr2.stun > 2); ok('EMPで周りの敵が止まる');
-A.equip.utility = 'barrier'; (w as any).recalc(A); A.sh = A.st.shield; A.inv = 0; const hpB = A.hp;
-(w as any).hurtPlayer(w.space, A, 30, null);
-assert.equal(A.hp, hpB); assert.equal(A.sh, 10); ok('バリアが先にダメージを受け止める');
-A.equip.utility = undefined; A.equip.secondary = undefined; (w as any).recalc(A); A.hp = A.st.hp; w.space.enemies.clear();
+A.equip.defB = 'flare'; A.equip.atkL = undefined; (w as any).recalc(A); A.flareCd = 0;
+(w.space.missiles as Map<number, any>).set(9e6 + 1, { kind: 6, id: 9e6 + 1, x: A.x - 300, y: A.y, vx: 400, vy: 0, a: 0, life: 2, owner: 999999, dmg: 28, team: 0 });
+w.step(); assert.ok(!w.space.missiles.has(9e6 + 1) && A.flareCd > 7); ok('後部のフレアは近づいたミサイルを自動で撃ち落とす');
+A.equip.defB = undefined; (w as any).recalc(A); A.hp = A.st.hp; w.space.enemies.clear();
 
 // --- コロシアム ---
 for (const p of [A, B]) { if (!p.alive) run(31); p.combat = 0; dock(p); }
@@ -184,7 +216,7 @@ w.station(A, { t: 'st', k: 'queue', mode: '1v1' }); w.station(B, { t: 'st', k: '
 assert.equal(A.room.kind, 'arena'); assert.equal(A.room, B.room); ok('1v1の参加者がそろうとコロシアムが始まる');
 const ar = A.room;
 place(A, 1000, 750); place(B, 1100, 750); A.a = 0; B.cargo = {};
-B.inv = 0; for (let i = 0; i < 400 && ar.match!.score[0] === 0; i++) { hold(A, { a: 0, f: 1 }); hold(B); w.step(); }
+B.inv = 0; for (let i = 0; i < 400 && ar.match!.score[0] === 0; i++) { hold(A, { a: 0, w: 1 }); hold(B); w.step(); }
 assert.equal(ar.match!.score[0], 1); assert.equal([...ar.wrecks.values()].length, 0); ok('コロシアムで撃墜すると得点、何も落とさない');
 ar.match!.score[0] = 5; w.step();
 assert.equal(A.room, w.space); assert.equal(store.account(A.acc).wins, 1); assert.equal(store.account(B.acc).losses, 1); ok('勝敗が記録され、拠点に戻る');
@@ -194,6 +226,6 @@ const tokenB = last('b', 'welcome').token;
 w.disconnect(B, (B as any).conn); const B2 = w.join(conn('b'), tokenB, undefined, 'キャリアー', 'blue', 'heavy');
 assert.equal(B2, B); ok('同じトークンで再接続すると同じ機体に戻る');
 const bx = B.x; B.inv = 0;
-for (let i = 1; i <= 30; i++) { w.input(B, { s: i, mx: 1, my: 0, a: 0, f: 0, f2: 0, u: 0, b: 0 }); w.step(); }
+for (let i = 1; i <= 30; i++) { w.input(B, { s: i, mx: 1, my: 0, a: 0, w: 0, b: 0 }); w.step(); }
 assert.ok(B.x > bx + 50, '再接続後、番号1からの操作が受け付けられていない'); ok('ページを開き直しても（番号が1に戻っても）操作が効く');
 store.close(); console.log('すべて合格');

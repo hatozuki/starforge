@@ -2,7 +2,8 @@ import { SHIP } from './constants';
 import type { ShipStats } from './defs';
 
 export interface ShipState { x: number; y: number; vx: number; vy: number; a: number; en: number; bst: number; fuel: number; }
-export interface Input { s: number; mx: number; my: number; a: number; f: 0 | 1; f2: 0 | 1; u: 0 | 1; b: 0 | 1; }
+/** w = 押している武器ボタン（1つ目=1, 2つ目=2, 3つ目=4） */
+export interface Input { s: number; mx: number; my: number; a: number; w: number; b: 0 | 1; }
 export interface Rect { x: number; y: number; w: number; h: number; }
 /** 移動計算に必要な周りの情報。サーバーと画面で同じものを渡せば、同じ結果になる。 */
 export interface MoveEnv { w: number; h: number; walls: Rect[]; st: ShipStats; burnFuel: boolean; stunned: boolean; }

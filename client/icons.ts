@@ -81,6 +81,26 @@ function booster(g: G, hi: boolean) {
   g.beginPath(); g.roundRect(8, 20, 28, 24, 6); g.fillStyle = grad(g, 20, 44, '#9aa7b8', '#3a4654'); g.fill(); outline(g);
   g.fillStyle = hi ? '#4fb3ff' : '#ffb547'; g.fillRect(12, 28, 20, 8);
 }
+function cannon(g: G) {
+  g.beginPath(); g.roundRect(8, 30, 30, 20, 4); g.fillStyle = grad(g, 30, 50, '#9aa7b8', '#3a4654'); g.fill(); outline(g);
+  g.beginPath(); g.roundRect(30, 30, 28, 10, 3); g.fillStyle = grad(g, 30, 40, '#e4ebf2', '#6d7a88'); g.fill(); outline(g);
+  g.beginPath(); g.roundRect(14, 20, 16, 12, 3); g.fillStyle = '#5a6270'; g.fill(); outline(g, 2); glow(g, 60, 35, 8, 'rgba(255,140,60,.8)');
+}
+function aimGun(g: G) {
+  gun(g, 1, '#8fd0b0', '#5be37d');
+  g.strokeStyle = '#ff5d5d'; g.lineWidth = 2.5; g.beginPath(); g.arc(46, 16, 9, 0, 7); g.stroke();
+  g.beginPath(); g.moveTo(46, 3); g.lineTo(46, 29); g.moveTo(33, 16); g.lineTo(59, 16); g.stroke();
+}
+function turnMod(g: G) {
+  g.beginPath(); g.roundRect(12, 12, 40, 40, 8); g.fillStyle = grad(g, 12, 52, '#5a3a8a', '#1e1a33'); g.fill(); outline(g);
+  g.strokeStyle = '#c9a8ff'; g.lineWidth = 4; g.beginPath(); g.arc(32, 32, 12, -0.3, 4.6); g.stroke();
+  poly(g, [[44, 22], [46, 34], [36, 28]]); g.fillStyle = '#c9a8ff'; g.fill();
+}
+function loadMod(g: G) {
+  g.beginPath(); g.roundRect(12, 12, 40, 40, 8); g.fillStyle = grad(g, 12, 52, '#3a5a8a', '#1a2233'); g.fill(); outline(g);
+  poly(g, [[22, 46], [42, 46], [38, 32], [26, 32]]); g.fillStyle = '#c9d3dc'; g.fill(); outline(g, 1.5);
+  g.fillStyle = '#ffb547'; poly(g, [[32, 14], [40, 24], [35, 24], [35, 30], [29, 30], [29, 24], [24, 24]]); g.fill();
+}
 function frame(g: G) { g.strokeStyle = 'rgba(255,255,255,.08)'; g.lineWidth = 1; g.strokeRect(0.5, 0.5, 63, 63); }
 
 const DRAW: Record<string, (g: G) => void> = {
@@ -105,6 +125,7 @@ const DRAW: Record<string, (g: G) => void> = {
   chip_cargo: g => chipBoard(g, '#4a3a1f', '#ffd36a', 'C', '#ffb547'),
   chip_radar: g => chipBoard(g, '#1f3a4a', '#9fd8ff', 'R', '#4fb3ff'),
   chip_tank: g => chipBoard(g, '#4a1f2a', '#ffb3b3', 'T', '#ff8a8a'),
+  cannon, aim_gun: aimGun, cus_turn: turnMod, cus_load: loadMod,
 };
 
 /** アイテムのアイコン（data URL）。知らないアイテムは頭文字で描く */

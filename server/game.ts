@@ -1,7 +1,7 @@
-import { AOI, BULLET_RADIUS, COLORS, COMBAT_FLAG_SEC, DOCK_RADIUS, DT, HULLS, INTERACT_RADIUS, SECTOR, SHIP, SNAP_EVERY } from '../shared/constants';
+import { AOI, BULLET_RADIUS, COLORS, COMBAT_FLAG_SEC, DOCK_RADIUS, DT, INTERACT_RADIUS, SECTOR, SHIP, SNAP_EVERY } from '../shared/constants';
 import { angDiff, collide, inWall, stepShip, type Input, type MoveEnv, type ShipState } from '../shared/physics';
 import { DUNGEONS, DUNGEON_LABEL, STATIONS, safeAt, sectorOf, type Dungeon } from '../shared/world';
-import { ITEMS, SLOT_JA, TANK_SLOTS, canFit, fitsSlot, fuelKg, isAmmo, itemName, kg, shipStats, slotsUsed, type Cargo, type Equip, type ShipStats, type Slot, SLOTS, HULLDEFS } from '../shared/defs';
+import { DIR_SLOT, ITEMS, KIND_JA, PART_KG, SLOT_JA, TANK_SLOTS, canFit, fitsSlot, fuelKg, isAmmo, itemName, kg, shipStats, slotsUsed, weaponGroups, type Cargo, type Equip, type ShipStats, type Slot, SLOTS } from '../shared/defs';
 import { ARENA, ARENA_SPAWNS, SPACE, dungeonLayout, findDungeon, type RoomLayout } from '../shared/rooms';
 import type { CAct, CStation, Ent, GameEvent, ServerMsg, YouState } from '../shared/protocol';
 import { Grid } from './grid';
@@ -11,8 +11,8 @@ import rules from './rules.json' with { type: 'json' };
 export interface Conn { send(m: ServerMsg): void; close(): void; }
 
 export interface Player extends ShipState {
-  kind: 1; id: number; acc: number; name: string; color: string; hull: string; room: Room;
-  hp: number; sh: number; shT: number; inv: number; alive: boolean; rs: number; cd: number; cd2: number; cdu: number; stun: number;
+  kind: 1; id: number; acc: number; name: string; color: string; room: Room;
+  hp: number; inv: number; alive: boolean; rs: number; wcd: Record<string, number>; flareCd: number; stun: number;
   cargo: Cargo; ammo: Cargo; safe: Cargo; equip: Equip; st: ShipStats; home: number; docked: boolean; fuelLoad: number;
   inputs: Input[]; last: Input; ack: number; combat: number; conn: Conn | null; dcAt: number; ev: GameEvent[];
   knownB: Set<number>; knownP: Set<number>; team: number; saveT: number; chatT: number; warnT: number; lastHitBy: number;
@@ -26,7 +26,9 @@ interface Chest { kind: 7; id: number; x: number; y: number; opened: boolean; lo
 type Entity = Player | Enemy | Wreck | Mine | Missile | Chest;
 interface Match { mode: '1v1' | '2v2'; teams: Player[][]; score: [number, number]; endAt: number; goal: number; over: boolean; }
 
-const IDLE: Input = { s: 0, mx: 0, my: 0, a: 0, f: 0, f2: 0, u: 0, b: 0 };
+/** バリアを付けている方向（1前 2右 4後ろ 8左）。ほかのプレイヤーにも見える */
+const barrierBits = (eq: Equip) => DIR_SLOT.reduce((b, s, i) => b | (eq[s] === 'barrier' ? 1 << i : 0), 0);
+const IDLE: Input = { s: 0, mx: 0, my: 0, a: 0, w: 0, b: 0 };
 const d2 = (a: { x: number; y: number }, b: { x: number; y: number }) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
 const R = Math.random;
 const DUNGEONS_BY_SECTOR = new Map<string, Dungeon[]>();
@@ -70,8 +72,8 @@ export class World {
   join(conn: Conn, token: string | undefined, code: string | undefined, rawName: unknown, rawColor: unknown, rawHull: unknown) {
     const name = String(rawName ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 12) || 'パイロット';
     const color = (COLORS as readonly string[]).includes(String(rawColor)) ? String(rawColor) : 'blue';
-    const hull0 = (HULLS as readonly string[]).includes(String(rawHull)) ? String(rawHull) : 'arrow';
-    const acc = this.store.login(token, code, name, color, hull0);
+    void rawHull;                                       // 機体は全員共通になった（古い画面から来ても無視）
+    const acc = this.store.login(token, code, name, color, 'frame');
     let p = this.byAccount.get(acc.id);
     if (p) {
       if (p.conn && p.conn !== conn) p.conn.close();
@@ -80,10 +82,10 @@ export class World {
     } else {
       const row = this.store.account(acc.id);
       p = {
-        kind: 1, id: this.id(), acc: acc.id, name, color, hull: row.hull, room: this.space, x: 0, y: 0, vx: 0, vy: 0, a: 0, en: SHIP.energy, bst: 0, fuel: row.fuel ?? 100,
-        hp: 1, sh: 0, shT: 99, inv: 3, alive: true, rs: 0, cd: 0, cd2: 0, cdu: 0, stun: 0,
+        kind: 1, id: this.id(), acc: acc.id, name, color, room: this.space, x: 0, y: 0, vx: 0, vy: 0, a: 0, en: SHIP.energy, bst: 0, fuel: row.fuel ?? 100,
+        hp: 1, inv: 3, alive: true, rs: 0, wcd: {}, flareCd: 0, stun: 0,
         cargo: this.store.get(acc.id, 'cargo'), ammo: this.store.get(acc.id, 'ammo'), safe: this.store.get(acc.id, 'safe'), equip: this.store.equip(acc.id),
-        st: shipStats(row.hull, {}, 0), home: row.home, docked: false, fuelLoad: row.fuel_load ?? 100, inputs: [], last: { ...IDLE }, ack: 0, combat: 0, conn, dcAt: 0, ev: [],
+        st: shipStats({}), home: row.home, docked: false, fuelLoad: row.fuel_load ?? 100, inputs: [], last: { ...IDLE }, ack: 0, combat: 0, conn, dcAt: 0, ev: [],
         knownB: new Set(), knownP: new Set(), team: 0, saveT: 0, chatT: 0, warnT: 0, lastHitBy: 0,
       };
       this.recalc(p);
@@ -104,7 +106,7 @@ export class World {
   }
   input(p: Player, m: any) {
     const n = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
-    const i: Input = { s: n(m.s, 0) | 0, mx: n(m.mx, 0), my: n(m.my, 0), a: n(m.a, p.a), f: m.f ? 1 : 0, f2: m.f2 ? 1 : 0, u: m.u ? 1 : 0, b: m.b ? 1 : 0 };
+    const i: Input = { s: n(m.s, 0) | 0, mx: n(m.mx, 0), my: n(m.my, 0), a: n(m.a, p.a), w: n(m.w, 0) & 7, b: m.b ? 1 : 0 };
     if (i.s <= p.ack) return;
     p.inputs.push(i);
     if (p.inputs.length > 8) p.inputs.splice(0, p.inputs.length - 8);
@@ -121,17 +123,15 @@ export class World {
     else if (cmd === 'give' && ITEMS[a]) { this.store.tx(() => (this.store as any).add(p.acc, a, 'storage', Number(b) || 1, 'dev')); this.sendProf(p); this.toast(p, `${itemName(a)}×${Number(b) || 1}を倉庫へ`); }
     else this.toast(p, '開発用コマンド: /tp（近くのダンジョンへ） /give アイテムID 個数', false);
   }
-  /** 積んでいる物の重さ(kg): 戦利品・物資保管庫＋メモリーバンク＋貯蔵タンク（弾薬＋いまの燃料） */
-  private loadKg(p: Player) { return kg(p.cargo) + kg(p.safe) + kg(p.ammo) + fuelKg(p.fuel); }
   private recalc(p: Player) {
-    p.st = shipStats(p.hull, p.equip, this.loadKg(p));
-    p.hp = Math.min(p.hp, p.st.hp); p.sh = Math.min(p.sh, p.st.shield);
+    p.st = shipStats(p.equip);
+    p.hp = Math.min(p.hp, p.st.hp);
   }
   private sendProf(p: Player) {
     if (!p.conn) return;
     const a = this.store.account(p.acc);
     const queued = this.queues['1v1'].includes(p) ? '1v1' : this.queues['2v2'].includes(p) ? '2v2' : '';
-    p.conn.send({ t: 'prof', credits: a.credits, hull: p.hull, storage: this.store.get(p.acc, 'storage'), equip: p.equip, wins: a.wins, losses: a.losses, queued, fuelLoad: p.fuelLoad });
+    p.conn.send({ t: 'prof', credits: a.credits, storage: this.store.get(p.acc, 'storage'), equip: p.equip, wins: a.wins, losses: a.losses, queued, fuelLoad: p.fuelLoad });
   }
   private sendMap(p: Player) { p.conn?.send({ t: 'map', found: this.store.discoveries(p.acc) }); }
   /** 近づいたダンジョンを「発見」として記録する（1800以内） */
@@ -162,7 +162,7 @@ export class World {
     const st = STATIONS.find(s => s.id === p.home) ?? STATIONS[0];
     if (p.room !== this.space) this.moveTo(p, this.space, st.x, st.y);
     const a = R() * Math.PI * 2, r = 200 + R() * 200;
-    Object.assign(p, { x: st.x + Math.cos(a) * r, y: st.y + Math.sin(a) * r, vx: 0, vy: 0, hp: p.st.hp, sh: p.st.shield, en: SHIP.energy, alive: true, rs: 0, fuel: p.fuelLoad, stun: 0, inv: 3 });
+    Object.assign(p, { x: st.x + Math.cos(a) * r, y: st.y + Math.sin(a) * r, vx: 0, vy: 0, hp: p.st.hp, en: SHIP.energy, alive: true, rs: 0, fuel: p.fuelLoad, stun: 0, inv: 3 });
   }
 
   // ======================= その場の行動 =======================
@@ -221,29 +221,37 @@ export class World {
     this.recalc(p);
     return n;
   }
-  /** 戦利品・物資保管庫にある部品を装備する（外れた部品は保管庫へ） */
+  /** 戦利品・物資保管庫にある部品を装備する（外れた部品は保管庫へ）。枠を省くと空いている合う枠に付ける */
   private equipFromCargo(p: Player, def: string, slotIn?: Slot) {
     const it = ITEMS[def];
-    if (!it?.slot) throw new Refuse('装備できないアイテムです');
+    if (!it?.part) throw new Refuse('装備できないアイテムです');
     if (!p.alive) throw new Refuse('撃墜中は装備を変えられません');
     if (!((p.cargo[def] ?? 0) > 0)) throw new Refuse('戦利品・物資保管庫にありません');
-    let slot: Slot = slotIn && SLOTS.includes(slotIn) ? slotIn : it.slot;
-    if (!slotIn && it.slot === 'chip' && p.equip.chip && !p.equip.chip2) slot = 'chip2';
-    if (!fitsSlot(it.slot, slot)) throw new Refuse('その枠には付けられません');
+    let slot: Slot | undefined = slotIn && SLOTS.includes(slotIn) ? slotIn : undefined;
+    if (!slot) {
+      const ok = SLOTS.filter(s => fitsSlot(def, s));
+      slot = ok.find(s => !p.equip[s]) ?? ok[0];
+      if (!slot) throw new Refuse('付けられる枠がありません');
+    }
+    if (!fitsSlot(def, slot)) throw new Refuse(it.rearOnly ? `${it.name}は後部の防御枠にだけ付けられます` : `その枠には${KIND_JA[it.part]}の部品を付けられません`);
     const cur = p.equip[slot];
     const after = { ...p.cargo }; after[def]--; if (!after[def]) delete after[def];
     if (cur && canFit(after, cur, 1, p.st.cargoSlots, p.st.cargoCap + 99) < 1) throw new Refuse('外した部品を入れる空きがありません');
+    const eq = { ...p.equip, [slot]: def }, ns = shipStats(eq);
+    if (ns.equipKg > ns.equipCap + 1e-9) throw new Refuse(`重量限界を超えます（${ns.equipKg}/${ns.equipCap}kg）。先にほかの部品を外してください`);
     if (cur) after[cur] = (after[cur] ?? 0) + 1;
-    p.cargo = after; p.equip = { ...p.equip, [slot]: def };
-    this.store.tx(() => { this.store.setLoc(p.acc, 'cargo', p.cargo); this.store.setEquip(p.acc, slot, def); this.store.log(p.acc, def, 1, 'cargo', 'equip:' + slot, 'equip'); });
-    this.recalc(p); this.toast(p, `${it.name}を${SLOT_JA[slot]}に装備した`);
+    p.cargo = after; p.equip = eq;
+    this.store.tx(() => { this.store.setLoc(p.acc, 'cargo', p.cargo); this.store.setEquip(p.acc, slot!, def); this.store.log(p.acc, def, 1, 'cargo', 'equip:' + slot, 'equip'); });
+    this.recalc(p); this.toast(p, `${it.name}を${SLOT_JA[slot]}に付けた`);
   }
   private unequipToCargo(p: Player, slot: Slot) {
     if (!SLOTS.includes(slot)) throw new Refuse('その枠はありません');
-    if (slot === 'primary') throw new Refuse('メイン武器は外せません（保管庫の武器と付け替えてください）');
     const cur = p.equip[slot]; if (!cur) return;
+    if (!p.alive) throw new Refuse('撃墜中は装備を変えられません');
+    const e = { ...p.equip }; delete e[slot]; const ns = shipStats(e);
+    if (ns.equipKg > ns.equipCap + 1e-9) throw new Refuse(`外すと重量限界を超えます（${ns.equipKg}/${ns.equipCap}kg）。先にほかの部品を外してください`);
     if (canFit(p.cargo, cur, 1, p.st.cargoSlots, p.st.cargoCap + 99) < 1) throw new Refuse('戦利品・物資保管庫に空きがありません');
-    p.cargo = { ...p.cargo, [cur]: (p.cargo[cur] ?? 0) + 1 }; const e = { ...p.equip }; delete e[slot]; p.equip = e;
+    p.cargo = { ...p.cargo, [cur]: (p.cargo[cur] ?? 0) + 1 }; p.equip = e;
     this.store.tx(() => { this.store.setLoc(p.acc, 'cargo', p.cargo); this.store.setEquip(p.acc, slot, null); this.store.log(p.acc, cur, 1, 'equip:' + slot, 'cargo', 'unequip'); });
     this.recalc(p);
   }
@@ -279,14 +287,6 @@ export class World {
           const pct = Math.max(0, Math.min(100, Math.round(Number(m.n) || 0)));
           if (kg(p.ammo) + fuelKg(pct) > p.st.tankCap + 1e-9) throw new Refuse(`貯蔵タンクに入りません（弾薬と燃料で${p.st.tankCap}kgまで）`);
           p.fuelLoad = pct; p.fuel = pct; this.store.setFuelLoad(p.acc, pct); this.recalc(p); break;
-        }
-        case 'hull': {
-          const nh = String(m.def), ns = shipStats(nh, p.equip, 0);
-          if (!HULLDEFS[nh]) throw new Refuse('その機体はありません');
-          if (slotsUsed(p.cargo) > ns.cargoSlots || kg(p.cargo) > ns.cargoCap || slotsUsed(p.safe) > ns.bankSlots || kg(p.safe) > ns.bankCap || kg(p.ammo) + fuelKg(p.fuelLoad) > ns.tankCap)
-            throw new Refuse('積んでいる物が新しい機体に入りません。先に倉庫へ移してください');
-          this.store.setHull(p.acc, nh); p.hull = nh; this.recalc(p); p.hp = p.st.hp;
-          for (const q of p.room.players) q.knownP.delete(p.id); this.toast(p, '機体を乗り換えた'); break;
         }
         case 'craft': { const n = this.store.craft(p.acc, String(m.def), Number(m.n) || 1); this.toast(p, `製作: ${itemName(String(m.def))}×${n}`); break; }
         case 'sell': { const c = this.store.sell(p.acc, String(m.def), Number(m.n) || 1); this.toast(p, `${c}クレジットで売った`); break; }
@@ -324,7 +324,7 @@ export class World {
     room.match = { mode, teams, score: [0, 0], endAt: Date.now() + 180_000, goal: mode === '1v1' ? 5 : 8, over: false };
     teams.forEach((t, ti) => t.forEach((x, i) => {
       x.team = ti + 1; const sp = ARENA_SPAWNS[ti][i % 2];
-      this.moveTo(x, room, sp.x, sp.y); Object.assign(x, { hp: x.st.hp, sh: x.st.shield, alive: true, combat: 0, inv: 2 });
+      this.moveTo(x, room, sp.x, sp.y); Object.assign(x, { hp: x.st.hp, alive: true, combat: 0, inv: 2 });
       this.toast(x, `コロシアム開始！ 先に${room.match!.goal}撃墜したチームの勝ち（持ち物は失いません）`); this.sendProf(x);
     }));
   }
@@ -392,6 +392,33 @@ export class World {
     if (this.tick % SNAP_EVERY === 0) this.sendSnapshots();
   }
 
+  /** 1つの枠から撃つ。左翼・右翼の武器は翼の先から出る。手動照準砲だけは狙った方向へ、ほかは機首の向きへ */
+  private fireSlot(p: Player, slot: Slot, def: string, i: Input, now: number) {
+    const st = ITEMS[def]?.stats; if (!st) return;
+    const room = p.room, side = slot === 'atkL' ? -1 : slot === 'atkR' ? 1 : 0;
+    const c = Math.cos(p.a), s = Math.sin(p.a);
+    const ox = p.x + c * (side ? 14 : 26) - s * side * 22, oy = p.y + s * (side ? 14 : 26) + c * side * 22;   // 翼の先端の位置
+    if (st.ammo) {
+      if ((p.ammo[st.ammo] ?? 0) <= 0) { if (now - p.warnT > 3000) { p.warnT = now; this.toast(p, `${itemName(st.ammo)}がありません（倉庫から貯蔵タンクへ）`, false); } return; }
+      p.ammo[st.ammo]--; if (!p.ammo[st.ammo]) delete p.ammo[st.ammo];
+      this.store.setLoc(p.acc, 'ammo', p.ammo);
+    }
+    p.wcd[slot] = st.cd ?? 0.15;
+    if (st.kind === 'bullet') {
+      const base = st.aim && Number.isFinite(i.a) ? i.a : p.a;
+      const a = base + (R() - 0.5) * 2 * (st.spread ?? 0), ca = Math.cos(a), sa = Math.sin(a), sp = st.speed ?? 900;
+      room.bullets.push({ kind: 2, id: this.id(), x: ox + ca * 6, y: oy + sa * 6, vx: ca * sp + p.vx * 0.3, vy: sa * sp + p.vy * 0.3, life: st.life ?? 0.9, owner: p.id, fromPlayer: true, dmg: st.dmg ?? 8, team: p.team });
+    } else if (st.kind === 'missile') {
+      const id = this.id(); room.missiles.set(id, { kind: 6, id, x: ox, y: oy, vx: c * (st.speed ?? 430), vy: s * (st.speed ?? 430), a: p.a, life: st.life ?? 2.6, owner: p.id, dmg: st.dmg ?? 28, team: p.team });
+    } else if (st.kind === 'mine') {
+      const id = this.id(); room.mines.set(id, { kind: 5, id, x: p.x - c * 34 - s * side * 22, y: p.y - s * 34 + c * side * 22, owner: p.id, arm: 1, life: st.life ?? 60, dmg: st.dmg ?? 36, r: st.radius ?? 90, team: p.team });
+    } else if (st.kind === 'emp') {
+      const r2 = (st.radius ?? 380) ** 2;
+      for (const e of room.enemies.values()) if (d2(p, e) < r2) e.stun = 3;
+      for (const q of room.players) if (q !== p && q.alive && d2(p, q) < r2 && this.canHurt(room, p, q)) { q.stun = 2; this.mark(p, q); }
+      this.near(room, p, { k: 'emp', x: Math.round(p.x), y: Math.round(p.y), r: st.radius ?? 380 });
+    }
+  }
   private env(p: Player): MoveEnv {
     const L = p.room.layout;
     return { w: L.w, h: L.h, walls: L.walls, st: p.st, burnFuel: p.room.kind === 'dungeon' || (p.room.kind === 'space' && !safeAt(p.x, p.y)), stunned: p.stun > 0 };
@@ -404,39 +431,22 @@ export class World {
     const i = p.inputs.shift() ?? p.last; p.last = i; p.ack = Math.max(p.ack, i.s);
     this.recalc(p);                                   // 燃料が減ると軽くなるので毎回計算し直す（画面側の先読みと同じ条件にする）
     stepShip(p, i, DT, this.env(p));
-    // バリアの回復
-    p.shT += DT; if (p.st.shield && p.shT > 3) p.sh = Math.min(p.st.shield, p.sh + 8 * DT);
     const safe = room === this.space ? safeAt(p.x, p.y) : null;
     const canFire = !safe && p.stun <= 0 && !(room.match?.over);
-    p.cd -= DT; p.cd2 = Math.max(0, p.cd2 - DT); p.cdu = Math.max(0, p.cdu - DT);
-    const prim = ITEMS[p.equip.primary ?? 'laser_mk1']?.stats ?? {};
-    if (i.f && p.cd <= 0 && canFire) {
-      p.cd = prim.cd ?? 0.12;
-      const a = p.a + (R() - 0.5) * 2 * (prim.spread ?? 0), c = Math.cos(a), s = Math.sin(a), sp = prim.speed ?? 900;
-      room.bullets.push({ kind: 2, id: this.id(), x: p.x + c * 24, y: p.y + s * 24, vx: c * sp + p.vx * 0.3, vy: s * sp + p.vy * 0.3, life: prim.life ?? 0.9, owner: p.id, fromPlayer: true, dmg: prim.dmg ?? 8, team: p.team });
-    }
-    const sec = p.equip.secondary ? ITEMS[p.equip.secondary].stats! : null;
-    if (i.f2 && sec && p.cd2 <= 0 && canFire) {
-      if ((p.ammo[sec.ammo!] ?? 0) <= 0) { if (now - p.warnT > 3000) { p.warnT = now; this.toast(p, `${itemName(sec.ammo!)}がありません（拠点で補充）`, false); } }
-      else {
-        p.cd2 = sec.cd ?? 1; p.ammo[sec.ammo!]--; if (!p.ammo[sec.ammo!]) delete p.ammo[sec.ammo!];
-        this.store.setLoc(p.acc, 'ammo', p.ammo);
-        const c = Math.cos(p.a), s = Math.sin(p.a);
-        if (sec.kind === 'missile') { const id = this.id(); room.missiles.set(id, { kind: 6, id, x: p.x + c * 26, y: p.y + s * 26, vx: c * (sec.speed ?? 430), vy: s * (sec.speed ?? 430), a: p.a, life: sec.life ?? 2.6, owner: p.id, dmg: sec.dmg ?? 28, team: p.team }); }
-        else if (sec.kind === 'mine') { const id = this.id(); room.mines.set(id, { kind: 5, id, x: p.x - c * 34, y: p.y - s * 34, owner: p.id, arm: 1, life: sec.life ?? 60, dmg: sec.dmg ?? 36, r: sec.radius ?? 90, team: p.team }); }
-      }
-    }
-    const ut = p.equip.utility ? ITEMS[p.equip.utility].stats! : null;
-    if (i.u && ut && p.cdu <= 0 && p.stun <= 0 && ut.kind !== 'barrier' && !safe) {
-      p.cdu = ut.cd ?? 10;
-      if (ut.kind === 'emp') {
-        const r2 = (ut.radius ?? 380) ** 2;
-        for (const e of room.enemies.values()) if (d2(p, e) < r2) e.stun = 3;
-        for (const q of room.players) if (q !== p && q.alive && d2(p, q) < r2 && this.canHurt(room, p, q)) { q.stun = 2; this.mark(p, q); }
-        this.near(room, p, { k: 'emp', x: Math.round(p.x), y: Math.round(p.y), r: ut.radius ?? 380 });
-      } else if (ut.kind === 'flare') {
-        const r2 = (ut.radius ?? 650) ** 2;
-        for (const m of room.missiles.values()) if (m.owner !== p.id && d2(p, m) < r2) { room.missiles.delete(m.id); this.near(room, m, { k: 'boom', x: Math.round(m.x), y: Math.round(m.y) }); }
+    for (const k in p.wcd) p.wcd[k] = Math.max(0, p.wcd[k] - DT);
+    // 武器の種類ごとにボタンが1つ。押されたボタンの武器を、付けている枠からそれぞれ撃つ
+    weaponGroups(p.equip).forEach((g, gi) => {
+      if (!(i.w & (1 << gi)) || !canFire) return;
+      for (const slot of g.slots) if ((p.wcd[slot] ?? 0) <= 0) this.fireSlot(p, slot, g.def, i, now);
+    });
+    // 後部のフレア: 近づいてきたミサイルを自動で撃ち落とす
+    p.flareCd = Math.max(0, p.flareCd - DT);
+    if (p.st.flare && p.flareCd <= 0 && !safe) {
+      const fs = ITEMS.flare.stats!, r2 = (fs.radius ?? 650) ** 2;
+      const threat = [...room.missiles.values()].filter(m => m.owner !== p.id && d2(p, m) < r2 && (m.team === 0 || m.team !== p.team || !p.team));
+      if (threat.length) {
+        p.flareCd = fs.cd ?? 8;
+        for (const m of threat) { room.missiles.delete(m.id); this.near(room, m, { k: 'boom', x: Math.round(m.x), y: Math.round(m.y) }); }
         this.near(room, p, { k: 'flare', x: Math.round(p.x), y: Math.round(p.y) });
       }
     }
@@ -444,7 +454,7 @@ export class World {
     const dockNow = !!safe && p.combat <= 0 && d2(p, safe) < DOCK_RADIUS ** 2;
     if (dockNow && !p.docked) {
       if (p.home !== safe!.id) { p.home = safe!.id; this.store.setHome(p.acc, safe!.id); }
-      p.hp = p.st.hp; p.sh = p.st.shield; p.fuel = p.fuelLoad; this.recalc(p);
+      p.hp = p.st.hp; p.fuel = p.fuelLoad; this.recalc(p);
       if (Object.keys(p.cargo).length) p.ev.push({ k: 'msg', m: '拠点に到着。「倉庫」から戦利品をしまえます' });
       this.sendProf(p);
     }
@@ -478,7 +488,7 @@ export class World {
   }
   private respawn(p: Player) {
     const m = p.room.match;
-    if (m && !m.over) { const sp = ARENA_SPAWNS[p.team - 1][R() < 0.5 ? 0 : 1]; Object.assign(p, { x: sp.x, y: sp.y, vx: 0, vy: 0, hp: p.st.hp, sh: p.st.shield, alive: true, stun: 0, inv: 2 }); return; }
+    if (m && !m.over) { const sp = ARENA_SPAWNS[p.team - 1][R() < 0.5 ? 0 : 1]; Object.assign(p, { x: sp.x, y: sp.y, vx: 0, vy: 0, hp: p.st.hp, alive: true, stun: 0, inv: 2 }); return; }
     this.spawnAtHome(p);
   }
 
@@ -536,12 +546,17 @@ export class World {
     return true;                                     // ダンジョンの中は誰でも撃てる
   }
   private mark(a: Player, v: Player) { if (a.room !== this.space) return; a.combat = COMBAT_FLAG_SEC; v.combat = COMBAT_FLAG_SEC; }
-  private hurtPlayer(room: Room, v: Player, dmg: number, by: Player | Enemy | null) {
+  /** src = 攻撃が飛んできた位置。その方向のバリアがダメージを減らす */
+  private hurtPlayer(room: Room, v: Player, dmg: number, by: Player | Enemy | null, src?: { x: number; y: number }) {
     if (!v.alive || v.inv > 0) return;
     if (by && by.kind === 1) { if (!this.canHurt(room, by, v)) return; this.mark(by, v); v.lastHitBy = by.id; }
     else if (room === this.space && safeAt(v.x, v.y)) return;
-    v.shT = 0;
-    const s = Math.min(v.sh, dmg); v.sh -= s; v.hp -= dmg - s;
+    if (src) {
+      const rel = angDiff(Math.atan2(src.y - v.y, src.x - v.x), v.a);          // 0=前 +π/2=右 ±π=後ろ -π/2=左
+      const dir = Math.abs(rel) < Math.PI / 4 ? 0 : Math.abs(rel) > Math.PI * 3 / 4 ? 2 : rel > 0 ? 1 : 3;
+      const g = v.st.guard[dir]; if (g) { dmg *= 1 - g; this.near(room, v, { k: 'guard', x: Math.round(v.x), y: Math.round(v.y), d: dir, id: v.id }); }
+    }
+    v.hp -= dmg;
     if (v.hp <= 0) this.killPlayer(room, v, by);
   }
   private hurtEnemy(room: Room, e: Enemy, dmg: number) {
@@ -560,7 +575,7 @@ export class World {
     this.near(room, e, { k: 'boom', x: Math.round(e.x), y: Math.round(e.y), big: e.sub === 3 ? 1 : undefined });
   }
   private killPlayer(room: Room, v: Player, by: Player | Enemy | null) {
-    v.alive = false; v.hp = 0; v.sh = 0; v.vx = v.vy = 0; v.stun = 0;
+    v.alive = false; v.hp = 0; v.vx = v.vy = 0; v.stun = 0;
     const byName = !by ? '事故' : by.kind === 1 ? by.name : ENEMY[by.sub].name;
     this.near(room, v, { k: 'boom', x: Math.round(v.x), y: Math.round(v.y), big: 1 });
     this.broadcastRoom(room, { k: 'kill', a: byName, v: v.name, x: Math.round(v.x), y: Math.round(v.y) });
@@ -587,8 +602,8 @@ export class World {
         if (e.id === b.owner) continue;
         if (e.kind === 1) {
           if (!e.alive || d2(b, e) > (SHIP.radius + BULLET_RADIUS) ** 2) continue;
-          if (b.fromPlayer) { const a = this.players.get(b.owner); if (!a || !this.canHurt(room, a, e)) continue; this.hurtPlayer(room, e, b.dmg, a); }
-          else this.hurtPlayer(room, e, b.dmg, room.enemies.get(b.owner) ?? null);
+          if (b.fromPlayer) { const a = this.players.get(b.owner); if (!a || !this.canHurt(room, a, e)) continue; this.hurtPlayer(room, e, b.dmg, a, { x: b.x - b.vx, y: b.y - b.vy }); }
+          else this.hurtPlayer(room, e, b.dmg, room.enemies.get(b.owner) ?? null, { x: b.x - b.vx, y: b.y - b.vy });
           this.near(room, b, { k: 'hit', x: Math.round(b.x), y: Math.round(b.y) }); dead = true; break;
         }
         if (e.kind === 3 && b.fromPlayer) {
@@ -616,7 +631,7 @@ export class World {
         room.missiles.delete(m.id);
         this.near(room, m, { k: 'boom', x: Math.round(m.x), y: Math.round(m.y) });
         if (hit && tg!.kind === 3) this.hurtEnemy(room, tg as Enemy, m.dmg);
-        if (hit && tg!.kind === 1) this.hurtPlayer(room, tg as Player, m.dmg, owner ?? null);
+        if (hit && tg!.kind === 1) this.hurtPlayer(room, tg as Player, m.dmg, owner ?? null, { x: m.x - m.vx, y: m.y - m.vy });
       }
     }
   }
@@ -638,7 +653,7 @@ export class World {
         const d = Math.sqrt(d2(m, o)); if (d > m.r) continue;
         const dmg = Math.round(m.dmg * (1 - d / (m.r * 1.6)));
         if (o.kind === 3) this.hurtEnemy(room, o, dmg);
-        else if (o.kind === 1 && owner && this.canHurt(room, owner, o)) this.hurtPlayer(room, o, dmg, owner);
+        else if (o.kind === 1 && owner && this.canHurt(room, owner, o)) this.hurtPlayer(room, o, dmg, owner, m);
       }
     }
   }
@@ -671,8 +686,8 @@ export class World {
           const X = Math.round(o.x), Y = Math.round(o.y);
           if (o.kind === 1) {
             if (o === p || !o.alive) continue;
-            const ent: Ent = [o.id, 1, X, Y, +o.a.toFixed(2), Math.ceil(100 * o.hp / o.st.hp), o.bst, o.sh > 0 ? 1 : 0, o.team];
-            if (!p.knownP.has(o.id)) ent.push(o.hull, o.color, o.name);
+            const ent: Ent = [o.id, 1, X, Y, +o.a.toFixed(2), Math.ceil(100 * o.hp / o.st.hp), o.bst, barrierBits(o.equip), o.team];
+            if (!p.knownP.has(o.id)) ent.push('frame', o.color, o.name);
             seenP.add(o.id); e.push(ent);
           } else if (o.kind === 3) e.push([o.id, 3, X, Y, +o.a.toFixed(2), Math.ceil(100 * o.hp / o.max), o.sub]);
           else if (o.kind === 4) e.push([o.id, 4, X, Y, Object.values(o.cargo).reduce((a, b) => a + b, 0)]);
@@ -690,8 +705,8 @@ export class World {
         const m = room.match;
         const you: YouState = {
           x: +p.x.toFixed(2), y: +p.y.toFixed(2), vx: +p.vx.toFixed(2), vy: +p.vy.toFixed(2), a: +p.a.toFixed(3), en: +p.en.toFixed(2), fuel: +p.fuel.toFixed(2),
-          hp: Math.ceil(p.hp), sh: Math.ceil(p.sh), alive: p.alive ? 1 : 0, rs: +p.rs.toFixed(1), safe: room === this.space && safeAt(p.x, p.y) ? 1 : 0,
-          docked: p.docked ? 1 : 0, inv: +p.inv.toFixed(1), cb: +p.combat.toFixed(1), stun: +p.stun.toFixed(1), cd2: +p.cd2.toFixed(1), cdu: +p.cdu.toFixed(1),
+          hp: Math.ceil(p.hp), alive: p.alive ? 1 : 0, rs: +p.rs.toFixed(1), safe: room === this.space && safeAt(p.x, p.y) ? 1 : 0,
+          docked: p.docked ? 1 : 0, inv: +p.inv.toFixed(1), cb: +p.combat.toFixed(1), stun: +p.stun.toFixed(1), wcd: weaponGroups(p.equip).map(g => +Math.max(...g.slots.map(s => p.wcd[s] ?? 0)).toFixed(1)),
           cargo: p.cargo, ammo: p.ammo, safeHold: p.safe, near: this.nearHint(p),
           ar: m ? { s0: m.score[0], s1: m.score[1], left: Math.max(0, Math.round((m.endAt - Date.now()) / 1000)), goal: m.goal } : undefined,
         };

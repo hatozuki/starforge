@@ -3,15 +3,15 @@ import type { Cargo, Equip } from './defs';
 import type { RoomLayout } from './rooms';
 
 // ---- 画面 → サーバー ----
-export interface CHello { t: 'hello'; v: number; token?: string; code?: string; name: string; color: string; hull: string; }
-/** 1/30秒ぶんの操作。f=メイン武器 f2=サブ武器 u=補助装備 b=ブースト */
-export interface CInput { t: 'in'; s: number; mx: number; my: number; a: number; f: 0 | 1; f2: 0 | 1; u: 0 | 1; b: 0 | 1; }
+export interface CHello { t: 'hello'; v: number; token?: string; code?: string; name: string; color: string; hull?: string; }
+/** 1/30秒ぶんの操作。w=押している武器ボタン（武器の種類ごと、ビット） b=ブースト */
+export interface CInput { t: 'in'; s: number; mx: number; my: number; a: number; w: number; b: 0 | 1; }
 /** その場での行動: ダンジョンに入る/出る、宝箱を開ける、積荷を安全保持欄へ出し入れ */
 /** その場での行動。equip/unequip/move/drop は持ち物欄の操作（どこでも。倉庫が関わる move は拠点の中だけ） */
 export interface CAct { t: 'act'; k: 'enter' | 'exit' | 'open' | 'protect' | 'unprotect' | 'equip' | 'unequip' | 'move' | 'drop'; id?: number; def?: string; slot?: string; from?: string; to?: string; n?: number; }
 /** 拠点での操作（入庫できる場所にいるときだけ） */
 export interface CStation {
-  t: 'st'; k: 'equip' | 'unequip' | 'craft' | 'sell' | 'buy' | 'hull' | 'list' | 'buyl' | 'cancel' | 'market' | 'queue' | 'unqueue' | 'code' | 'move' | 'fuel' | 'depositAll' | 'restock';
+  t: 'st'; k: 'equip' | 'unequip' | 'craft' | 'sell' | 'buy' | 'list' | 'buyl' | 'cancel' | 'market' | 'queue' | 'unqueue' | 'code' | 'move' | 'fuel' | 'depositAll' | 'restock';
   def?: string; slot?: string; n?: number; price?: number; id?: number; mode?: '1v1' | '2v2'; from?: string; to?: string;
 }
 export interface CChat { t: 'chat'; m: string; }
@@ -22,14 +22,14 @@ export type ClientMsg = CHello | CInput | CAct | CStation | CChat | CPing;
 export interface SWelcome { t: 'welcome'; id: number; token: string; name: string; color: string; }
 export interface SRoom { t: 'room'; layout: RoomLayout; dungeon?: number; team?: number; }
 /** 持ち物と装備（変わったときに送る） */
-export interface SProf { t: 'prof'; credits: number; hull: string; storage: Cargo; equip: Equip; wins: number; losses: number; queued: string; fuelLoad: number; }
+export interface SProf { t: 'prof'; credits: number; storage: Cargo; equip: Equip; wins: number; losses: number; queued: string; fuelLoad: number; }
 export interface YouState {
-  x: number; y: number; vx: number; vy: number; a: number; en: number; fuel: number; hp: number; sh: number;
-  alive: 0 | 1; rs: number; safe: 0 | 1; docked: 0 | 1; inv: number; cb: number; stun: number; cd2: number; cdu: number;
+  x: number; y: number; vx: number; vy: number; a: number; en: number; fuel: number; hp: number;
+  alive: 0 | 1; rs: number; safe: 0 | 1; docked: 0 | 1; inv: number; cb: number; stun: number; /** 武器ボタンごとの残りの待ち時間(秒) */ wcd: number[];
   cargo: Cargo; ammo: Cargo; safeHold: Cargo; near: string; ar?: { s0: number; s1: number; left: number; goal: number };
 }
 /** 実体: [id, 種類, x, y, ...種類ごとの値]
- *  1 プレイヤー: [id,1,x,y,a,hp%,bst,shield,team]（初めて見えたときだけ末尾に hull,color,name）
+ *  1 プレイヤー: [id,1,x,y,a,hp%,bst,バリアの向き(1前 2右 4後ろ 8左),team]（初めて見えたときだけ末尾に 'frame',color,name）
  *  2 弾: [id,2,x,y,vx,vy,owner]  ※発射時に1回だけ。以後は各自が直進させる
  *  3 敵: [id,3,x,y,a,hp%,種類(0ドローン 1狙撃 2重装 3ボス)]
  *  4 残骸コンテナ: [id,4,x,y,個数]   5 地雷: [id,5,x,y,owner]   6 ミサイル: [id,6,x,y,a,owner]   7 宝箱: [id,7,x,y,開いた?] */
@@ -40,6 +40,7 @@ export type GameEvent =
   | { k: 'boom'; x: number; y: number; big?: 1 }
   | { k: 'emp'; x: number; y: number; r: number }
   | { k: 'flare'; x: number; y: number }
+  | { k: 'guard'; x: number; y: number; d: number; id: number }
   | { k: 'msg'; m: string }
   | { k: 'chat'; n: string; m: string };
 export interface SSnap { t: 'snap'; k: number; ack: number; you: YouState; e: Ent[]; g: number[]; ev: GameEvent[]; }

@@ -1,7 +1,6 @@
 import Database from 'better-sqlite3';
 import { createHash, randomBytes } from 'node:crypto';
 import { DEFAULT_EQUIP, ITEMS, RECIPES, SLOTS, START_CREDITS, fitsSlot, type Cargo, type Equip, type Slot } from '../shared/defs';
-import { HULLDEFS } from '../shared/defs';
 
 /** 失敗したときに画面へ出す理由つきの例外 */
 export class Refuse extends Error {}
@@ -41,10 +40,20 @@ export class Store {
       entered INTEGER NOT NULL DEFAULT 0, cleared INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(account_id, dungeon_id))`);
     // v1.1: 燃料の積み込み量、装備は枠ごとの置き場所（equip:primary など）へ
     try { this.db.exec('ALTER TABLE accounts ADD COLUMN fuel_load REAL NOT NULL DEFAULT 100'); } catch { /* 追加済み */ }
-    for (const r of this.db.prepare("SELECT id, def FROM items WHERE loc='equip'").all() as any[]) {
-      const slot = ITEMS[r.def]?.slot ?? 'primary';
-      this.db.prepare('UPDATE items SET loc=? WHERE id=?').run('equip:' + slot, r.id);
+    // v1.3: 機体は全員共通、11枠へ。古い枠（primary・secondary・utility・chip…）の部品を新しい枠へ移す。入らなければ倉庫へ
+    const old = this.db.prepare("SELECT id, account_id, def, loc FROM items WHERE loc LIKE 'equip%' ORDER BY id").all() as any[];
+    const taken = new Set<string>();
+    for (const r of old) { const s = String(r.loc).slice(6); if ((SLOTS as string[]).includes(s)) taken.add(r.account_id + ':' + s); }
+    for (const r of old) {
+      const s = String(r.loc).slice(6); if ((SLOTS as string[]).includes(s)) continue;
+      const k = ITEMS[r.def]?.stats?.kind;
+      const want: Slot[] = k === 'bullet' ? ['atkC', 'atkL', 'atkR'] : k === 'missile' || k === 'mine' ? ['atkL', 'atkR', 'atkC'] : k === 'emp' ? ['atkR', 'atkL', 'atkC']
+        : SLOTS.filter(x => fitsSlot(r.def, x));
+      const to = want.find(x => fitsSlot(r.def, x) && !taken.has(r.account_id + ':' + x));
+      if (to) { taken.add(r.account_id + ':' + to); this.db.prepare('UPDATE items SET loc=? WHERE id=?').run('equip:' + to, r.id); }
+      else this.db.prepare("UPDATE items SET loc='storage' WHERE id=?").run(r.id);
     }
+    this.db.prepare("UPDATE items SET loc='storage' WHERE loc LIKE 'equip%' AND def NOT IN (" + Object.keys(ITEMS).filter(d => ITEMS[d].part).map(d => `'${d}'`).join(',') + ')').run();
   }
   static hash(s: string) { return createHash('sha256').update(s).digest('hex'); }
   tx<T>(fn: () => T): T { return this.db.transaction(fn)(); }
@@ -89,10 +98,7 @@ export class Store {
     this.db.prepare('UPDATE accounts SET pos_x=?, pos_y=?, hp=?, fuel=?, last_seen=? WHERE id=?').run(x, y, hp, fuel, Date.now(), acc);
   }
   setHome(acc: number, station: number) { this.db.prepare('UPDATE accounts SET home=? WHERE id=?').run(station, acc); }
-  setHull(acc: number, hull: string) {
-    if (!HULLDEFS[hull]) throw new Refuse('その機体はありません');
-    this.db.prepare('UPDATE accounts SET hull=? WHERE id=?').run(hull, acc);
-  }
+
   addResult(acc: number, win: boolean, prize: number) {
     this.db.prepare(`UPDATE accounts SET ${win ? 'wins=wins+1' : 'losses=losses+1'}, credits=credits+? WHERE id=?`).run(prize, acc);
   }
@@ -154,25 +160,6 @@ export class Store {
       for (const [d, n] of Object.entries(cargo)) this.move(acc, d, 'cargo', 'storage', n, 'dock');
       for (const [d, n] of Object.entries(safe)) this.move(acc, d, 'safe', 'storage', n, 'dock');
     });
-  }
-  /** slot を省くと、アイテムの種類の枠（拡張チップは空いている方）に付ける */
-  doEquip(acc: number, def: string, slotIn?: string) {
-    const it = ITEMS[def]; if (!it?.slot) throw new Refuse('装備できないアイテムです');
-    this.tx(() => {
-      const eq = this.equip(acc);
-      let slot = (SLOTS as string[]).includes(slotIn ?? '') ? slotIn as Slot : it.slot!;
-      if (!slotIn && it.slot === 'chip' && eq.chip && !eq.chip2) slot = 'chip2';
-      if (!fitsSlot(it.slot, slot)) throw new Refuse('その枠には付けられません');
-      const cur = eq[slot];
-      if (cur === def) return;
-      if (cur) this.move(acc, cur, 'equip:' + slot, 'storage', 1, 'unequip');
-      this.move(acc, def, 'storage', 'equip:' + slot, 1, 'equip');
-    });
-  }
-  doUnequip(acc: number, slot: Slot) {
-    if (!SLOTS.includes(slot)) throw new Refuse('その枠はありません');
-    if (slot === 'primary') throw new Refuse('メイン武器は外せません（付け替えてください）');
-    this.tx(() => { const cur = this.equip(acc)[slot]; if (cur) this.move(acc, cur, 'equip:' + slot, 'storage', 1, 'unequip'); });
   }
   craft(acc: number, recipeId: string, times: number) {
     const r = RECIPES.find(x => x.id === recipeId); if (!r) throw new Refuse('レシピがありません');

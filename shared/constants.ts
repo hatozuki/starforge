@@ -1,5 +1,5 @@
 // サーバーとクライアントで共有する定数。値を変えたら両方に効く。
-export const PROTOCOL_VERSION = 4;
+export const PROTOCOL_VERSION = 5;
 export const WORLD_SIZE = 200_000;      // 宇宙の一辺
 export const SECTOR = 5_000;            // セクター（ゾーン管理・敵の起動単位）
 export const GRID = 1_000;              // 近くの物の検索用の細かい格子
@@ -14,7 +14,5 @@ export const BULLET_RADIUS = 4;
 export const INTERACT_RADIUS = 260;       // ダンジョン入口・出口・宝箱に触れる距離
 export const COMBAT_FLAG_SEC = 15;      // PvP後に倉庫・取引が使えない時間
 export const DOCK_RADIUS = 450;         // 拠点のこの距離に入ると積荷を自動で入庫
-export const HULLS = ['arrow', 'heavy', 'twin', 'seeker'] as const;
 export const COLORS = ['red', 'blue', 'green', 'yellow', 'purple', 'pink', 'cyan', 'orange'] as const;
-export type Hull = typeof HULLS[number];
 export type ShipColor = typeof COLORS[number];
