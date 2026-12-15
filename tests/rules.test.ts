@@ -4,7 +4,7 @@ import { rmSync } from 'node:fs';
 import { Store } from '../server/db';
 import { World, type Player } from '../server/game';
 import { STATIONS, DUNGEONS, FACILITIES, propsInCell, propsNear, type FacKind } from '../shared/world';
-import { COMBAT_FLAG_SEC, DOCK_RADIUS } from '../shared/constants';
+import { COMBAT_FLAG_SEC } from '../shared/constants';
 import { ENEMY_TYPES, ROSTER } from '../shared/enemies';
 import { dungeonLayout } from '../shared/rooms';
 import { ITEMS, dailyShop, shopPrice, weaponGroups, CHEST_SLOTS, item, rollKey, IV_BAND, baseOf } from '../shared/defs';
@@ -186,6 +186,7 @@ wipe(A);
   w.act(B, { t: 'act', k: 'openBox', id: box.id }); assert.equal(last('b', 'toast').ok, false); ok('ほかの人は開けない');
   for (let i = 0; i < 40 && !box.exposedAt; i++) { hold(B, { a: 0, w: 1 }); w.step(); }
   assert.ok(box.exposedAt); assert.equal(last('a', 'toast').ok, false); ok('ほかのプレイヤーが撃つと偽装が解け、持ち主に知らせが届く');
+  hold(B); w.step(); hold(B); w.step();   // 次の画面更新が届くまで
   assert.equal(last('b', 'snap').e.find((x: any[]) => x[0] === 1e9 + box.id)?.[6] ?? 1, 1);
   w.act(B, { t: 'act', k: 'openBox', id: box.id }); assert.equal(last('b', 'toast').ok, false); ok('偽装が解けてチェストになる。5分たつまでは開けられない');
   box.exposedAt! -= 5 * 60_000 + 1000; place(B, box.x + 60, box.y); hold(B); w.step();
@@ -221,7 +222,7 @@ assert.equal(again.id, A.acc); assert.notEqual(again.token, oldToken);
 assert.throws(() => store.login(undefined, code, 'x', 'red', 'arrow')); ok('引き継ぎコードで別の端末から同じ口座に入れる（1回限り）');
 
 // --- 発見の記録（マップ） ---
-{ const d0 = DUNGEONS[5]; place(A, d0.x + 1000, d0.y); A.combat = 0; hold(A); for (let i = 0; i < 16; i++) w.step();
+{ const d0 = DUNGEONS[5]; place(A, d0.x + 1000, d0.y); A.combat = 0; for (let i = 0; i < 16; i++) { w.input(A, { s: seq++, mx: 0, my: 0, a: A.a, w: 0, b: 0 }); w.step(); }
   assert.ok(store.discoveries(A.acc).some(r => r[0] === d0.id), '近づいても発見にならない');
   assert.ok(last('a', 'map').found.some((r: number[]) => r[0] === d0.id)); ok('ダンジョンに近づくと発見として記録され、マップに送られる'); }
 
@@ -268,7 +269,7 @@ w.input(A, { s: seq++, mx: 0, my: 0, a: 0, w: 2, b: 0 }); w.step();
 assert.ok(dr2.stun > 2); ok('EMPで周りの敵が止まる');
 A.equip.defB = 'flare'; A.equip.atkL = undefined; (w as any).recalc(A); A.flareCd = 0;
 (w.space.missiles as Map<number, any>).set(9e6 + 1, { kind: 6, id: 9e6 + 1, x: A.x - 300, y: A.y, vx: 400, vy: 0, a: 0, life: 2, owner: 999999, dmg: 28, team: 0 });
-w.step(); assert.ok(!w.space.missiles.has(9e6 + 1) && A.flareCd > 7); ok('後部のフレアは近づいたミサイルを自動で撃ち落とす');
+w.input(A, { s: seq++, mx: 0, my: 0, a: 0, w: 0, b: 0 }); w.step(); assert.ok(!w.space.missiles.has(9e6 + 1) && A.flareCd > 7); ok('後部のフレアは近づいたミサイルを自動で撃ち落とす');
 A.equip.defB = undefined; (w as any).recalc(A); A.hp = A.st.hp; w.space.enemies.clear();
 
 // --- コロシアム ---
@@ -415,4 +416,25 @@ assert.ok(B.x > bx + 50, '再接続後、番号1からの操作が受け付け�
   const b0 = w.space.bullets.length; (w as any).space.bullets.push({ kind: 2, id: 9e7, x: rock.x - rock.r - 30, y: rock.y, vx: 900, vy: 0, life: 1, owner: A.id, fromPlayer: true, dmg: 8, team: 0 });
   w.step(); w.step(); w.step(); assert.ok(!w.space.bullets.some(b => b.id === 9e7)); void b0; ok('弾は小惑星・残骸に当たると止まる（遮蔽物）'); }
 assert.equal((await import('../server/rules.json', { with: { type: 'json' } })).default.respawnSec, 15); ok('撃墜から15秒で復活');
+// --- モバイル回線向け: 入力がまとめて届いても捨てない・速くはならない ---
+{ A.alive = true; A.hp = A.st.hp; A.stun = 0; A.inputs = []; place(A, st.x + 9000, st.y + 9000); A.a = 0; A.fuel = 100;
+  for (let i = 0; i < 4; i++) w.step();                           // 入力が途切れている間（4tick）は待つ
+  const x0 = A.x; assert.equal(A.x, x0);
+  const s0 = seq; for (let i = 0; i < 10; i++) w.input(A, { s: seq++, mx: 1, my: 0, a: 0, w: 0, b: 0 });   // 10個まとめて届く
+  for (let i = 0; i < 8; i++) w.step();
+  assert.equal(A.inputs.length, 0); assert.equal(A.ack, seq - 1); void s0; ok('途切れたあとまとめて届いた入力も、捨てずに順番どおり計算して追いつく');
+  A.inputs = []; for (let i = 0; i < 30; i++) w.step();             // 待ち時間を使い切る
+  const before = A.ack; for (let i = 0; i < 12; i++) w.input(A, { s: seq++, mx: 1, my: 0, a: 0, w: 0, b: 0 });
+  w.step(); assert.ok(A.ack - before <= 1, '入力を多く送ると速く動けてしまう'); ok('入力を一度にたくさん送っても、1tickに進むのは1つ分だけ（速くならない）');
+  A.inputs = []; }
+// --- おかしなメッセージでも例外でサーバーが止まらない（Refuse 以外の例外を出さない） ---
+{ const junk: any[] = [null, undefined, 1e309, -1, 'x'.repeat(500), {}, [], NaN, true];
+  let bad = 0;
+  for (const k of ['enter', 'exit', 'open', 'protect', 'unprotect', 'equip', 'unequip', 'move', 'drop', 'placeBox', 'openBox', 'packBox'])
+    for (const v of junk) try { w.act(A, { t: 'act', k, id: v, def: v, n: v, from: v, to: v, slot: v } as any); } catch (e: any) { if (e?.constructor?.name !== 'Refuse') { bad++; console.error(k, v, e); } }
+  for (const k of ['move', 'depositAll', 'restock', 'fuel', 'loadSet', 'nameSet', 'craft', 'sell', 'buy', 'list', 'buyl', 'cancel', 'queue', 'unqueue', 'market', 'zzz'])
+    for (const v of junk) try { w.station(A, { t: 'st', k, id: v, def: v, n: v, from: v, to: v, price: v, name: v } as any); } catch (e: any) { if (e?.constructor?.name !== 'Refuse') { bad++; console.error(k, v, e); } }
+  for (const v of junk) w.input(A, { t: 'in', s: v, mx: v, my: v, a: v, w: v, b: v });
+  for (let i = 0; i < 3; i++) w.step();
+  assert.equal(bad, 0); assert.ok(Number.isFinite(A.x) && Number.isFinite(A.y)); ok('でたらめな値のメッセージを送られても、例外で止まらず位置も壊れない'); }
 store.close(); console.log('すべて合格');

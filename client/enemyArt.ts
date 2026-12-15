@@ -46,4 +46,3 @@ export function makeEnemyTextures(scene: Phaser.Scene) {
   }
 }
 /** 図鑑などで使う絵（data URL） */
-export function enemyIcon(scene: Phaser.Scene, id: string) { return scene.textures.getBase64(`en_${id}`); }

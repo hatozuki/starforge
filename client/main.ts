@@ -1,10 +1,11 @@
 import Phaser from 'phaser';
-import '@fontsource/orbitron/500.css'; import '@fontsource/orbitron/700.css'; import '@fontsource/orbitron/900.css';
-import '@fontsource/rajdhani/500.css'; import '@fontsource/rajdhani/600.css'; import '@fontsource/rajdhani/700.css';
-import { COLORS, DOCK_RADIUS, DT, PROTOCOL_VERSION, SHIP, TICK_HZ } from '../shared/constants';
+// 見出し用のSF風フォント（英数字だけ。日本語は端末のフォント）
+import '@fontsource/orbitron/latin-500.css'; import '@fontsource/orbitron/latin-700.css'; import '@fontsource/orbitron/latin-900.css';
+import '@fontsource/rajdhani/latin-500.css'; import '@fontsource/rajdhani/latin-600.css'; import '@fontsource/rajdhani/latin-700.css';
+import { COLORS, DT, PROTOCOL_VERSION, SHIP, SNAP_EVERY, TICK_HZ } from '../shared/constants';
 import { stepShip, type Input, type MoveEnv, type ShipState } from '../shared/physics';
 import { DUNGEONS, DUNGEON_LABEL, FACILITIES, FAC_COLOR, FAC_DESC, FAC_LABEL, PCELL, STATIONS, propHit, propsInCell, propsNear, safeAt, type FacKind } from '../shared/world';
-import { DIR_SLOT, ITEMS, baseOf, item, itemName, kg, shipStats, weaponGroups } from '../shared/defs';
+import { DIR_SLOT, baseOf, item, itemName, kg, shipStats, weaponGroups } from '../shared/defs';
 import type { Ent, GameEvent, SSnap, ServerMsg } from '../shared/protocol';
 import { S, el } from './state';
 import { KIND_COLOR, closeMap, coord, drawMap, mapOpen, openMap, setupMap } from './map';
@@ -29,7 +30,6 @@ const TOUCH = matchMedia('(pointer: coarse)').matches;
  * 回しているときは、指の位置（画面の座標）をゲームの座標に変換する（toApp）。 */
 let rotated = false;
 let game: Phaser.Game | null = null;
-export const isRotated = () => rotated;
 /** 画面上の点 → 横画面にしたアプリの中の点 */
 export function toApp(x: number, y: number) { return rotated ? { x: y, y: innerWidth - x } : { x, y }; }
 function applyOrientation() {
@@ -54,7 +54,10 @@ function lockLandscape() {
 }
 const HEX: Record<string, number> = { red: 0xff5d5d, blue: 0x4fb3ff, green: 0x5be37d, yellow: 0xffcf3f, purple: 0xc77dff, pink: 0xff8fd0, cyan: 0x3fe0d0, orange: 0xff9a3c };
 // 接続先: ?server=wss://... > ビルド時の VITE_SERVER_URL > この画面と同じ場所
-const SERVER_URL = new URLSearchParams(location.search).get('server') || (import.meta as any).env?.VITE_SERVER_URL || `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
+// ?server= は開発用。ログインの鍵を他のサーバーへ送らされないよう、自分の端末（localhost）だけ受け付ける
+const qServer = new URLSearchParams(location.search).get('server') ?? '';
+const devServer = /^wss?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(qServer) ? qServer : '';
+const SERVER_URL = devServer || (import.meta as any).env?.VITE_SERVER_URL || `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
 
 /* ================= タイトル画面 ================= */
 let myName = store.get('sf_name'), myColor = store.get('sf_color', 'blue');
@@ -66,6 +69,11 @@ $<HTMLInputElement>('#name').onchange = () => { myName = $<HTMLInputElement>('#n
 if (hasUnread()) $('#bellBtn').classList.add('dot');
 $('#bellBtn').onclick = () => { renderNews(); $('#news').classList.remove('hide'); };
 $('#codeBtn').onclick = () => S.send({ t: 'st', k: 'code' });
+// 設定・お知らせの開く／閉じるボタン（HTMLに処理を直接書かない＝CSPで外部の処理を止められるように）
+document.addEventListener('click', e => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-open],[data-close]'); if (!b) return;
+  if (b.dataset.open) $('#' + b.dataset.open).classList.remove('hide'); else $('#' + b.dataset.close).classList.add('hide');
+});
 let transferCode = '';
 $('#playBtn').onclick = () => {
   lockLandscape();
@@ -97,9 +105,10 @@ document.addEventListener('dblclick', e => e.preventDefault(), { passive: false 
 addEventListener('resize', () => window.scrollTo(0, 0));
 
 /* ================= 通信 ================= */
-let ws: WebSocket | null = null, wantOnline = false, retry = 0, pingMs = 0;
+let ws: WebSocket | null = null, wantOnline = false, retry = 0, pingMs = 0, lastMsgAt = 0;
 function connect() {
   if (ws && ws.readyState <= 1) return;
+  lastMsgAt = performance.now();
   let sock: WebSocket;
   try { sock = new WebSocket(SERVER_URL); } catch { $('#lstatus').textContent = 'サーバーのURLが正しくありません'; return; }
   ws = sock;
@@ -108,7 +117,7 @@ function connect() {
     sock.send(JSON.stringify({ t: 'hello', v: PROTOCOL_VERSION, token: store.get('sf_token') || undefined, code: transferCode || undefined, name: myName, color: myColor }));
     transferCode = '';
   };
-  sock.onmessage = ev => { try { onMsg(JSON.parse(ev.data)); } catch (e) { console.error(e); } };
+  sock.onmessage = ev => { lastMsgAt = performance.now(); try { onMsg(JSON.parse(ev.data)); } catch (e) { console.error(e); } };
   sock.onclose = () => {
     if (ws !== sock) return; ws = null;
     if (!wantOnline) return;
@@ -120,7 +129,15 @@ function connect() {
     setTimeout(connect, wait);
   };
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && wantOnline && !ws) { retry = 0; connect(); } });
+/** 回線が切り替わった（Wi-Fi ⇔ モバイル）ときなど、つながったまま止まった接続を捨ててすぐにつなぎ直す */
+function reconnectNow() {
+  const old = ws; if (old) { ws = null; old.onclose = null; old.onmessage = null; try { old.close(); } catch { /* 閉じられなくてもよい */ } }
+  retry = 0; if (wantOnline) { $('#netmsg').textContent = '接続を立て直しています…'; connect(); }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && wantOnline && (!ws || performance.now() - lastMsgAt > 3000)) reconnectNow(); });
+addEventListener('online', () => { if (wantOnline) reconnectNow(); });
+// サーバーからは1秒に15回届くはず。4秒以上何も来なければ止まっているとみなす
+setInterval(() => { if (wantOnline && ws?.readyState === 1 && document.visibilityState === 'visible' && performance.now() - lastMsgAt > 4000) reconnectNow(); }, 1000);
 S.send = (m: object) => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); };
 setInterval(() => S.send({ t: 'ping', c: performance.now() }), 2000);
 
@@ -128,14 +145,14 @@ function onMsg(m: ServerMsg) {
   switch (m.t) {
     case 'welcome':
       S.myId = m.id; S.name = m.name; S.color = m.color; store.set('sf_token', m.token);
-      pending.length = 0; snaps.length = 0; havePred = false;
+      pending.length = 0; snaps.length = 0; havePred = false; clockOff = NaN;
       $('#login').classList.add('hide'); $('#titleIcons').classList.add('hide'); $('#netmsg').textContent = ''; $('#codeIssue').classList.remove('hide');
       for (const id of ['#hudL', '#radar', '#radarSweep', '#feed', '#hudB', '#menuIcons']) $(id).classList.remove('hide');
       if (TOUCH) setupTouch();
       startGame(); break;
     case 'room':
       S.layout = m.layout; S.dungeon = m.dungeon ?? 0; S.team = m.team ?? 0;
-      pending.length = 0; snaps.length = 0; havePred = false; clearBullets();
+      pending.length = 0; snaps.length = 0; havePred = false; clockOff = NaN; clearBullets();
       scene?.buildRoom(); closeMenu();
       break;
     case 'prof': S.prof = m; renderMenu(); renderInv(); renderChest(); drawMap(); break;
@@ -159,7 +176,8 @@ let havePred = false, seq = 0;
 const pending: Input[] = [];
 const corr = { x: 0, y: 0 };
 const snaps: { time: number; ents: Map<number, Ent> }[] = [];
-let serverTime = 0, recvAt = 0;
+/** サーバーの時計の推定。早く届いた更新に合わせ、遅れて届いた分のばらつき（ジッター）を測る */
+let clockOff = NaN, jitter = 0.03, interpDelay = 0.1;
 const events: GameEvent[] = [];
 const pmeta = new Map<number, { color: string; name: string }>();
 const bullets = new Map<number, { x: number; y: number; vx: number; vy: number; t0: number; own: boolean; color: string; spr?: Phaser.GameObjects.Image }>();
@@ -186,9 +204,12 @@ function onSnap(s: SSnap) {
     if (Math.hypot(corr.x, corr.y) > 200) corr.x = corr.y = 0;
   } else corr.x = corr.y = 0;
   havePred = !!s.you.alive;
-  const t = s.k / TICK_HZ;
-  if (Math.abs(t - serverTime) > 0.5) serverTime = t;
-  serverTime = Math.max(serverTime, t); recvAt = performance.now();
+  const t = s.k / TICK_HZ, sample = t - performance.now() / 1000;
+  if (Number.isNaN(clockOff) || Math.abs(sample - clockOff) > 1) { clockOff = sample; jitter = 0.03; }
+  else {
+    clockOff += (sample - clockOff) * (sample > clockOff ? 0.5 : 0.01);
+    jitter += (Math.min(0.5, clockOff - sample) - jitter) * 0.08;
+  }
   const ents = new Map<number, Ent>();
   for (const e of s.e) {
     const id = e[0] as number;
@@ -203,7 +224,9 @@ function onSnap(s: SSnap) {
   snaps.push({ time: t, ents }); if (snaps.length > 12) snaps.shift();
   events.push(...s.ev);
 }
-const estServerTime = () => serverTime + (performance.now() - recvAt) / 1000;
+const estServerTime = () => performance.now() / 1000 + (Number.isNaN(clockOff) ? 0 : clockOff);
+/** 他の機体を表示する遅れ。回線が安定していれば短く（約0.09秒）、揺れていれば長く（最大0.35秒）してカクつきを防ぐ */
+const targetDelay = () => Math.min(0.35, Math.max(0.09, SNAP_EVERY / TICK_HZ + jitter * 2.2 + 0.02));
 
 /* ================= 入力（PCとスマホ） ================= */
 const keys: Record<string, boolean> = {};
@@ -272,7 +295,9 @@ setInterval(() => {                         // 1秒に30回、入力を作って
     const wp = scene.cameras.main.getWorldPoint(mouse.x, mouse.y); a = Math.atan2(wp.y - (me.y + corr.y), wp.x - (me.x + corr.x));
     w = (mouse.l ? 1 : 0) | (mouse.r || keys.KeyQ ? 2 : 0) | (keys.Space ? 4 : 0); b = keys.ShiftLeft || keys.ShiftRight ? 1 : 0;
   }
-  const i: Input = { s: ++seq, mx, my, a, w, b };
+  // 送る値を丸めておく（通信量を減らす）。先読みも丸めた値で計算するのでサーバーと同じ結果になる
+  const q = (v: number, k: number) => Math.round(v * k) / k;
+  const i: Input = { s: ++seq, mx: q(mx, 100), my: q(my, 100), a: q(a, 1000), w, b };
   if (S.you.alive) {
     const env = moveEnv();
     stepShip(me, i, DT, env); pending.push(i);
@@ -378,7 +403,6 @@ const myBarrier = () => DIR_SLOT.reduce((b, s, i) => b | (S.prof.equip[s] && bas
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const rngLite = (seed: number) => { let t = seed; return () => { t = (t * 1103515245 + 12345) >>> 0; return t / 4294967296; }; };
 const lerpAng = (a: number, b: number, t: number) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return a + d * t; };
-const ENEMY_TEX = ['e_drone', 'e_sniper', 'e_tank', 'e_boss'];
 
 class Space extends Phaser.Scene {
   views = new Map<number, View>();
@@ -398,7 +422,7 @@ class Space extends Phaser.Scene {
   }
   create() {
     this.makeTextures();
-    this.bg = new Backdrop(this, STATIONS); this.fx = new Fx(this);
+    this.bg = new Backdrop(this, STATIONS, TOUCH); this.fx = new Fx(this);
     this.anims.create({ key: 'boom', frames: this.anims.generateFrameNumbers('boom', { start: 0, end: 7 }), frameRate: 18, hideOnComplete: true });
     this.aimG = this.add.graphics().setDepth(5);
     this.meRing = this.add.graphics().setDepth(6);
@@ -423,18 +447,7 @@ class Space extends Phaser.Scene {
   fitZoom() { this.cameras.main.setZoom(Math.min(1.25, Math.max(TOUCH ? 0.7 : 0.55, Math.sqrt((this.scale.width * this.scale.height) / (1400 * 880))))); }
   makeTextures() {
     const mk = (key: string, w: number, h: number, draw: (g: Phaser.GameObjects.Graphics) => void) => { const g = this.make.graphics({}, false); draw(g); g.generateTexture(key, w, h); g.destroy(); };
-    mk('station', 240, 240, g => { g.fillStyle(0x2a3a52).fillCircle(120, 120, 100).lineStyle(10, 0x7f93ad).strokeCircle(120, 120, 100).fillStyle(0x5be37d, .8).fillCircle(120, 120, 26).lineStyle(6, 0x7f93ad);
-      for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; g.lineBetween(120 + Math.cos(a) * 30, 120 + Math.sin(a) * 30, 120 + Math.cos(a) * 95, 120 + Math.sin(a) * 95); } });
-    const dg: Record<string, number> = { planet: 0x3f7fd0, station: 0x9aa7b8, military: 0xd05a4a, mining: 0xc99a4a, research: 0x8a6ad8, derelict: 0x6a6f78 };
-    for (const [k, c] of Object.entries(dg)) mk(`dg_${k}`, 200, 200, g => { g.fillStyle(c, .25).fillCircle(100, 100, 98).fillStyle(c).fillCircle(100, 100, 70).fillStyle(0xffffff, .18).fillCircle(78, 78, 30).lineStyle(4, 0xffffff, .5).strokeCircle(100, 100, 86); });
     makeEnemyTextures(this);
-    (window as any).__tex = (k: string) => this.textures.getBase64(k);   // 確認用（敵の絵の一覧）
-    mk('e_drone', 64, 64, g => { g.fillStyle(0x3a2026).fillCircle(32, 32, 22).lineStyle(3, 0xff5d5d).strokeCircle(32, 32, 22).fillStyle(0xff5d5d).fillTriangle(56, 32, 42, 24, 42, 40).fillStyle(0xffd0d0).fillCircle(32, 32, 7); });
-    mk('e_sniper', 80, 64, g => { g.fillStyle(0x2a2340).fillTriangle(78, 32, 6, 10, 6, 54).lineStyle(3, 0xc77dff).strokeTriangle(78, 32, 6, 10, 6, 54).fillStyle(0xe8d0ff).fillCircle(34, 32, 6).fillStyle(0xc77dff).fillRect(40, 30, 38, 4); });
-    mk('e_tank', 80, 80, g => { const pts = Array.from({ length: 6 }, (_, i) => new Phaser.Math.Vector2(40 + Math.cos(i * Math.PI / 3) * 34, 40 + Math.sin(i * Math.PI / 3) * 34));
-      g.fillStyle(0x3a2a1a).fillPoints(pts, true).lineStyle(4, 0xff9a3c).strokePoints(pts, true).fillStyle(0xff9a3c).fillRect(56, 34, 22, 12).fillStyle(0xffe0c0).fillCircle(40, 40, 10); });
-    mk('e_boss', 180, 180, g => { g.fillStyle(0x2a1018).fillCircle(90, 90, 80).lineStyle(6, 0xff5d5d).strokeCircle(90, 90, 80).lineStyle(3, 0xffb547).strokeCircle(90, 90, 56);
-      for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; g.fillStyle(0xff5d5d).fillCircle(90 + Math.cos(a) * 68, 90 + Math.sin(a) * 68, 8); } g.fillStyle(0xffe08a).fillCircle(90, 90, 22).fillStyle(0xff5d5d).fillRect(130, 82, 48, 16); });
     mk('wreck', 48, 48, g => { g.fillStyle(0x6b5a3a).fillRect(8, 10, 32, 28).lineStyle(3, 0xffb547).strokeRect(8, 10, 32, 28).lineBetween(8, 24, 40, 24); });
     // 宇宙施設の残骸（ハザードの遮蔽物。保管箱もこれと同じ見た目）
     const wreckArt = (g: Phaser.GameObjects.Graphics, v: number) => {
@@ -452,11 +465,6 @@ class Space extends Phaser.Scene {
     };
     for (let v = 0; v < 4; v++) mk(`wreck${v}`, 128, 128, g => wreckArt(g, v));
     mk('scrap', 24, 24, g => { g.fillStyle(0x6a7684).fillTriangle(2, 4, 22, 8, 10, 22).lineStyle(1, 0x2a3038).strokeTriangle(2, 4, 22, 8, 10, 22); });
-    for (const [k, c] of Object.entries(FAC_COLOR)) mk(`fac_${k}`, 200, 200, g => {
-      g.fillStyle(c, 0.12).fillCircle(100, 100, 98).lineStyle(5, c, 0.9).strokeCircle(100, 100, 96);
-      g.fillStyle(0x24324a).fillRoundedRect(46, 46, 108, 108, 16).lineStyle(4, c).strokeRoundedRect(46, 46, 108, 108, 16);
-      g.fillStyle(c, 0.85).fillRoundedRect(76, 76, 48, 48, 8);
-    });
     mk('chest', 64, 52, g => { g.fillStyle(0x7a5a1a).fillRoundedRect(4, 10, 56, 38, 6).lineStyle(4, 0xffd36a).strokeRoundedRect(4, 10, 56, 38, 6).fillStyle(0xffd36a).fillRect(28, 22, 8, 12); });
     mk('chestOpen', 64, 52, g => { g.fillStyle(0x3a2e18).fillRoundedRect(4, 18, 56, 30, 6).lineStyle(3, 0x8a7a4a).strokeRoundedRect(4, 18, 56, 30, 6); });
     mk('mine', 32, 32, g => { g.fillStyle(0x222222).fillCircle(16, 16, 11).lineStyle(2, 0xff5d5d).strokeCircle(16, 16, 11).fillStyle(0xff5d5d).fillCircle(16, 16, 4); });
@@ -568,7 +576,8 @@ class Space extends Phaser.Scene {
     if (alive && !TOUCH) { this.aimG.lineStyle(2, 0xffffff, 0.18); this.aimG.lineBetween(mx + Math.cos(me.a) * 40, my + Math.sin(me.a) * 40, mx + Math.cos(me.a) * 300, my + Math.sin(me.a) * 300); }
     for (const o of this.dLabels) { const near = Math.abs(o.d.x - mx) < 2500 && Math.abs(o.d.y - my) < 2000; o.s.setVisible(near); o.t.setVisible(near); }
     // 他の実体: 約100ミリ秒前を補間して表示
-    const rt = estServerTime() - 0.1;
+    interpDelay += (targetDelay() - interpDelay) * Math.min(1, dt * 2);
+    const rt = estServerTime() - interpDelay;
     let a = snaps[0], b = snaps[snaps.length - 1];
     for (let n = 0; n < snaps.length - 1; n++) if (snaps[n].time <= rt && snaps[n + 1].time >= rt) { a = snaps[n]; b = snaps[n + 1]; break; }
     const k = b && a && b.time > a.time ? Phaser.Math.Clamp((rt - a.time) / (b.time - a.time), 0, 1.2) : 1;

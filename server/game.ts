@@ -1,22 +1,25 @@
-import { AOI, BULLET_RADIUS, COLORS, COMBAT_FLAG_SEC, DOCK_RADIUS, DT, INTERACT_RADIUS, SECTOR, SHIP, SNAP_EVERY } from '../shared/constants';
+import { AOI, BULLET_RADIUS, COLORS, COMBAT_FLAG_SEC, DT, INTERACT_RADIUS, SECTOR, SHIP, SNAP_EVERY } from '../shared/constants';
 import { angDiff, collide, inWall, stepShip, type Input, type MoveEnv, type ShipState } from '../shared/physics';
 import { DUNGEONS, DUNGEON_LABEL, FAC_LABEL, STATIONS, WRECK_VARIANTS, facilityAt, propHit, propsNear, safeAt, sectorOf, type Dungeon, type FacKind } from '../shared/world';
-import { RARITY, rollRarity, item, rollKey, baseOf, RECIPES, BOX_REVEAL_MIN, BOX_SLOTS, CHEST_SLOTS, MAX_BOXES, dailyShop, shopDay, shopPrice, DIR_SLOT, ITEMS, KIND_JA, LOADOUT_SLOTS, PART_KG, SLOT_JA, canFit, fitsSlot, fuelKg, isAmmo, itemName, kg, shipStats, slotsUsed, weaponGroups, type Cargo, type Equip, type ShipStats, type Slot, SLOTS } from '../shared/defs';
+import { RARITY, rollRarity, item, rollKey, baseOf, RECIPES, BOX_REVEAL_MIN, BOX_SLOTS, CHEST_SLOTS, MAX_BOXES, dailyShop, shopDay, DIR_SLOT, ITEMS, KIND_JA, LOADOUT_SLOTS, SLOT_JA, canFit, fitsSlot, fuelKg, isAmmo, itemName, kg, shipStats, slotsUsed, weaponGroups, type Cargo, type Equip, type ShipStats, type Slot, SLOTS } from '../shared/defs';
 import { ARENA, ARENA_SPAWNS, SPACE, STYLE_JA, dungeonLayout, findDungeon, freeNear, type RoomLayout } from '../shared/rooms';
 import type { CAct, CStation, Ent, GameEvent, ServerMsg, YouState } from '../shared/protocol';
 import { Grid } from './grid';
-import { ENEMY_TYPES, ENEMY_INDEX, ROSTER, SPACE_ROSTER, GEAR, LEVEL, type EnemyType } from '../shared/enemies';
+import { ENEMY_TYPES, ENEMY_INDEX, ROSTER, SPACE_ROSTER, GEAR, LEVEL } from '../shared/enemies';
 import { Refuse, type Store } from './db';
 import rules from './rules.json' with { type: 'json' };
 
-export interface Conn { send(m: ServerMsg): void; close(): void; }
+/** busy: 回線が詰まっている（まだ送れていないデータが多い）。そのときは古くなる画面更新を送らずに待つ */
+export interface Conn { send(m: ServerMsg): void; close(): void; busy?(): boolean; }
 
+/** 入力が途切れたとき、その機体の計算を待つ最大tick数（200ミリ秒） */
+const HOLD_TICKS = 6;
 export interface Player extends ShipState {
   kind: 1; id: number; acc: number; name: string; color: string; room: Room;
   hp: number; inv: number; alive: boolean; rs: number; wcd: Record<string, number>; flareCd: number; stun: number;
   cargo: Cargo; ammo: Cargo; safe: Cargo; equip: Equip; st: ShipStats; home: number; docked: boolean; fac: FacKind | ''; openBox: number; fuelLoad: number;
   inputs: Input[]; last: Input; ack: number; combat: number; conn: Conn | null; dcAt: number; ev: GameEvent[];
-  knownB: Set<number>; knownP: Set<number>; team: number; saveT: number; chatT: number; warnT: number; lastHitBy: number;
+  knownB: Set<number>; knownP: Set<number>; team: number; saveT: number; chatT: number; warnT: number; lastHitBy: number; credit: number; starve: number;
 }
 interface Bullet { kind: 2; id: number; x: number; y: number; vx: number; vy: number; life: number; owner: number; fromPlayer: boolean; dmg: number; team: number; }
 interface Mine { kind: 5; id: number; x: number; y: number; owner: number; arm: number; life: number; dmg: number; r: number; team: number; }
@@ -84,7 +87,7 @@ export class World {
     if (p) {
       if (p.conn && p.conn !== conn) p.conn.close();
       // ack=0: 画面を開き直すと入力の通し番号が1から始まるので、受け取り済みの番号も戻す（戻さないと操作が全部捨てられる）
-      Object.assign(p, { conn, dcAt: 0, name, color, inputs: [], last: { ...IDLE, a: p.a }, ack: 0, knownB: new Set(), knownP: new Set() });
+      Object.assign(p, { conn, dcAt: 0, name, color, inputs: [], last: { ...IDLE, a: p.a }, ack: 0, knownB: new Set(), knownP: new Set(), credit: 1, starve: 0 });
     } else {
       const row = this.store.account(acc.id);
       p = {
@@ -92,7 +95,7 @@ export class World {
         hp: 1, inv: 3, alive: true, rs: 0, wcd: {}, flareCd: 0, stun: 0,
         cargo: this.store.get(acc.id, 'cargo'), ammo: this.store.get(acc.id, 'ammo'), safe: this.store.get(acc.id, 'safe'), equip: this.store.equip(acc.id),
         st: shipStats({}), home: row.home, docked: false, fac: '', openBox: 0, fuelLoad: row.fuel_load ?? 100, inputs: [], last: { ...IDLE }, ack: 0, combat: 0, conn, dcAt: 0, ev: [],
-        knownB: new Set(), knownP: new Set(), team: 0, saveT: 0, chatT: 0, warnT: 0, lastHitBy: 0,
+        knownB: new Set(), knownP: new Set(), team: 0, saveT: 0, chatT: 0, warnT: 0, lastHitBy: 0, credit: 1, starve: 0,
       };
       this.recalc(p);
       p.hp = Math.min(p.st.hp, row.hp ?? p.st.hp);
@@ -115,7 +118,7 @@ export class World {
     const i: Input = { s: n(m.s, 0) | 0, mx: n(m.mx, 0), my: n(m.my, 0), a: n(m.a, p.a), w: n(m.w, 0) & 7, b: m.b ? 1 : 0 };
     if (i.s <= p.ack) return;
     p.inputs.push(i);
-    if (p.inputs.length > 8) p.inputs.splice(0, p.inputs.length - 8);
+    if (p.inputs.length > 12) p.inputs.splice(0, p.inputs.length - 12);
   }
   chat(p: Player, raw: unknown) {
     const now = Date.now(); if (now - p.chatT < 1500) return; p.chatT = now;
@@ -551,7 +554,7 @@ export class World {
       for (const m of [room.enemies, room.wrecks, room.mines, room.missiles, room.chests]) for (const e of m.values()) room.grid.add(e as Entity);
     }
     for (const b of this.boxes.values()) this.space.grid.add(b);
-    for (const p of [...this.players.values()]) { try { this.stepPlayer(p, now); } catch (e) { console.error('stepPlayer', p.name, e); } }
+    for (const p of [...this.players.values()]) { try { this.runPlayer(p, now); } catch (e) { console.error('stepPlayer', p.name, e); } }
     this.wakeSpace(now);
     for (const room of [...this.rooms.values()]) try {
       if (this.tick % 15 === 0) for (const e of room.enemies.values()) e.shielded = false;
@@ -595,6 +598,20 @@ export class World {
     const L = p.room.layout;
     return { w: L.w, h: L.h, walls: L.walls, st: p.st, burnFuel: p.room.kind === 'dungeon' || (p.room.kind === 'space' && !safeAt(p.x, p.y)), stunned: p.stun > 0,
       rocks: p.room === this.space ? propsNear(p.x, p.y, 260).filter(o => o.kind === 0) : undefined };
+  }
+  /**
+   * モバイル回線のように入力がまとめて届いたり途切れたりしても、送られた入力を順番どおり1つずつ計算する
+   * （画面側の先読みと同じ結果になり、引き戻されない）。
+   * 入力が来ない間は最大 HOLD_TICKS だけその機体の計算を待ち、あとから届いたら1tickに最大3つまで追いつく。
+   * 追いつける量は待った分だけなので、入力を多く送っても速くは動けない。
+   */
+  private runPlayer(p: Player, now: number) {
+    if (!p.alive || !p.conn) { p.credit = 1; p.starve = 0; return this.stepPlayer(p, now); }
+    p.credit = Math.min(HOLD_TICKS + 1, p.credit + 1);
+    let n = 0;
+    while (p.inputs.length && p.credit >= 1 && n < 3) { this.stepPlayer(p, now); p.credit--; n++; if (!p.alive) return; }
+    if (n) { p.starve = 0; return; }
+    if (++p.starve > HOLD_TICKS) { this.stepPlayer(p, now); p.credit = 0; }   // 長く途切れたら前の入力のまま進める
   }
   private stepPlayer(p: Player, now: number) {
     if (!p.conn && now - p.dcAt > rules.disconnectGraceSec * 1000) return this.remove(p);
@@ -905,6 +922,7 @@ export class World {
       const bgrid = new Grid<Bullet>(); for (const b of room.bullets) bgrid.add(b);
       for (const p of room.players) {
         if (!p.conn) { p.ev.length = 0; continue; }
+        if (p.conn.busy?.()) { if (p.ev.length > 100) p.ev.splice(0, p.ev.length - 100); continue; }   // 詰まっている間は送らない（出来事は次の更新でまとめて届く）
         const e: Ent[] = [], seenP = new Set<number>();
         for (const o of room.grid.near(p.x, p.y, AOI)) {
           if (d2(p, o) > AOI ** 2) continue;

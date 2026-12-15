@@ -2,6 +2,8 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://*.onrender.com wss://*.onrender.com ws://localhost:* ws://127.0.0.1:*; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#050816">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -14,7 +16,7 @@
 :root{--vw:1vw;--vh:1vh;--sal:env(safe-area-inset-left,0px);--sar:env(safe-area-inset-right,0px);--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);--ink:#e6eef8;--mut:#8fa3bd;--acc:#ffb547;--safe:#5be37d;--haz:#ff5d5d;--pan:rgba(8,14,30,.82);--line:rgba(140,170,220,.25)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;min-width:0;touch-action:manipulation}  /* manipulation = ダブルタップで拡大しない */
 html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;touch-action:none;-ms-touch-action:none;user-select:none;-webkit-user-select:none;
-  background:#050816 url(assets/fx/starfield_tile_1024.png) repeat;color:var(--ink);font:15px/1.45 "Hiragino Sans","Noto Sans JP","Yu Gothic UI",system-ui,sans-serif}
+  background:#050816 url(assets/fx/starfield_tile_1024.jpg) repeat;color:var(--ink);font:15px/1.45 "Hiragino Sans","Noto Sans JP","Yu Gothic UI",system-ui,sans-serif}
 #game{position:fixed;inset:0}
 button,input,select{font:inherit;color:inherit}
 button{background:#17304d;border:1px solid var(--line);border-radius:10px;padding:8px 14px;min-height:40px;cursor:pointer}
@@ -390,7 +392,7 @@ body.phone .diag .slotw .cell.eq{width:8.75cqw;height:8.75cqw}
   <div class="mhead">
     <div id="menuTabs"></div>
     <span id="menuCredits"></span>
-    <button class="ico gear" aria-label="設定" onclick="document.getElementById('settings').classList.remove('hide')">⚙</button>
+    <button class="ico gear" aria-label="設定" data-open="settings">⚙</button>
     <button id="menuClose" class="launch">閉じる</button>
   </div>
   <div id="menuBody"></div>
@@ -463,11 +465,11 @@ details{margin-top:12px;color:var(--mut);font-size:13px}summary{cursor:pointer;c
   <button id="playBtn" aria-label="出撃する"><span>LAUNCH</span><small>出撃</small></button>
 </div>
 <div class="tico" id="titleIcons">
-  <button class="ico gear" aria-label="設定" onclick="document.getElementById('settings').classList.remove('hide')">⚙</button>
+  <button class="ico gear" aria-label="設定" data-open="settings">⚙</button>
   <button class="ico bell" id="bellBtn" aria-label="お知らせ">🔔</button>
 </div>
 <div id="settings" class="modal hide"><div class="box">
-  <h2>設定 <button onclick="document.getElementById('settings').classList.add('hide')">閉じる</button></h2>
+  <h2>設定 <button data-close="settings">閉じる</button></h2>
   <label class="lbl" for="name">パイロット名</label>
   <input id="name" maxlength="12" placeholder="例：ノヴァ" autocomplete="off">
   <div class="lbl">機体カラー</div>
@@ -485,7 +487,7 @@ details{margin-top:12px;color:var(--mut);font-size:13px}summary{cursor:pointer;c
   </details>
 </div></div>
 <div id="news" class="modal hide"><div class="box">
-  <h2>お知らせ <button onclick="document.getElementById('news').classList.add('hide')">閉じる</button></h2>
+  <h2>お知らせ <button data-close="news">閉じる</button></h2>
   <div id="newsBody"></div>
 </div></div>
 
@@ -496,7 +498,7 @@ details{margin-top:12px;color:var(--mut);font-size:13px}summary{cursor:pointer;c
   --cut:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
 html,body{font-family:"Rajdhani","Noto Sans JP","Hiragino Sans","Yu Gothic UI",system-ui,sans-serif;font-weight:500;
   background:#02040b radial-gradient(ellipse at 70% 20%,rgba(60,40,140,.35),transparent 60%),radial-gradient(ellipse at 20% 80%,rgba(10,90,120,.3),transparent 55%)}
-html,body{background-image:radial-gradient(ellipse at 70% 20%,rgba(60,40,140,.35),transparent 60%),radial-gradient(ellipse at 20% 80%,rgba(10,90,120,.3),transparent 55%),url(assets/fx/starfield_tile_1024.png)}
+html,body{background-image:radial-gradient(ellipse at 70% 20%,rgba(60,40,140,.35),transparent 60%),radial-gradient(ellipse at 20% 80%,rgba(10,90,120,.3),transparent 55%),url(assets/fx/starfield_tile_1024.jpg)}
 #vignette{position:fixed;inset:0;z-index:4;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,6,.55) 100%),
   repeating-linear-gradient(0deg,rgba(255,255,255,.018) 0 1px,transparent 1px 3px)}
 #login~#vignette,#vignette{display:block}
@@ -567,7 +569,7 @@ body.phone #radarSweep{width:96px}
 .note{color:var(--mut)}
 /* タイトル画面 */
 #login{background:radial-gradient(ellipse at 50% 120%,rgba(255,140,60,.18),transparent 50%),radial-gradient(ellipse at 50% 40%,rgba(40,60,170,.25),rgba(2,4,12,.6) 70%);overflow:hidden}
-#login::before{content:"";position:absolute;inset:-50%;background:url(assets/fx/starfield_tile_1024.png);opacity:.5;animation:drift 120s linear infinite;z-index:-1}
+#login::before{content:"";position:absolute;inset:-50%;background:url(assets/fx/starfield_tile_1024.jpg);opacity:.5;animation:drift 120s linear infinite;z-index:-1}
 @keyframes drift{to{transform:translate(-1024px,-512px)}}
 .hero{position:absolute;inset:0;pointer-events:none;z-index:-1}
 .hero .planet{position:absolute;right:-12vmax;bottom:-30vmax;width:70vmax;height:70vmax;border-radius:50%;

@@ -1,6 +1,6 @@
 import Database from 'better-sqlite3';
 import { createHash, randomBytes } from 'node:crypto';
-import { DEFAULT_EQUIP, ITEMS, RECIPES, RENAMED, item, rollKey, shopPrice, SLOTS, START_CREDITS, fitsSlot, type Cargo, type Equip, type Slot } from '../shared/defs';
+import { DEFAULT_EQUIP, ITEMS, RENAMED, item, rollKey, shopPrice, SLOTS, START_CREDITS, fitsSlot, type Cargo, type Equip, type Slot } from '../shared/defs';
 
 /** 失敗したときに画面へ出す理由つきの例外 */
 export class Refuse extends Error {}
@@ -225,18 +225,6 @@ export class Store {
       for (const [d, n] of Object.entries(cargo)) this.move(acc, d, 'cargo', 'storage', n, 'dock');
       for (const [d, n] of Object.entries(safe)) this.move(acc, d, 'safe', 'storage', n, 'dock');
     });
-  }
-  /** 製作。部品は1つずつレアリティと個体値が決まる（rnd を渡す） */
-  craft(acc: number, recipeId: string, times: number, rnd: () => number = Math.random) {
-    const r = RECIPES.find(x => x.id === recipeId); if (!r) throw new Refuse('レシピがありません');
-    times = Math.max(1, Math.min(20, times | 0));
-    const made: string[] = [];
-    this.tx(() => {
-      for (const [d, n] of Object.entries(r.need)) this.take(acc, d, 'storage', n * times);
-      if (ITEMS[r.out]?.part) for (let i = 0; i < r.n * times; i++) { const k = rollKey(r.out, rnd, 1); this.add(acc, k, 'storage', 1, 'craft'); made.push(k); }
-      else this.add(acc, r.out, 'storage', r.n * times, 'craft');
-    });
-    return { n: r.n * times, made };
   }
   /** from = どこから売るか（物資保管倉庫・戦利品・物資保管庫・メモリーバンク） */
   sell(acc: number, def: string, n: number, from = 'storage') {

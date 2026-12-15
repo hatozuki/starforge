@@ -1,5 +1,5 @@
 // 持ち物欄（マイクラのインベントリ）と、拠点の倉庫（チェスト）
-import { BOX_SLOTS, MAX_BOXES, RARITY, RARITY_COLOR, item, ITEMS, KIND_JA, KIND_OF, CHIP_SLOTS, PART_KG, SLOT_JA, CHEST_SLOTS, fitsSlot, fuelKg, isAmmo, itemName, kg, shipStats, slotsUsed, stackOf, weaponGroups, type Cargo, type Slot } from '../shared/defs';
+import { BOX_SLOTS, MAX_BOXES, RARITY, RARITY_COLOR, item, KIND_JA, KIND_OF, CHIP_SLOTS, PART_KG, SLOT_JA, CHEST_SLOTS, fitsSlot, fuelKg, isAmmo, itemName, kg, shipStats, slotsUsed, stackOf, weaponGroups, type Cargo, type Slot } from '../shared/defs';
 import { icon } from './icons';
 import { S, el } from './state';
 import { closeSheet, sheet } from './ui';

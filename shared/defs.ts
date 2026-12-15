@@ -203,7 +203,6 @@ export function rollKey(base: string, rnd: () => number, luck = 0, rarity?: numb
 export const itemName = (id: string) => item(id)?.name ?? id;
 /** 中身の重さ(kg)。小数第2位まで */
 export const kg = (c: Cargo) => Math.round(Object.entries(c).reduce((w, [k, n]) => w + (item(k)?.weight ?? 1) * n, 0) * 100) / 100;
-export const cargoWeight = kg;
 export const fuelKg = (fuelPct: number) => Math.round(fuelPct * FUEL_KG) / 100;
 export const isAmmo = (def: string) => def.startsWith('ammo_');
 

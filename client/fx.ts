@@ -192,10 +192,11 @@ export class Backdrop {
   nebC: Phaser.GameObjects.TileSprite; nebW: Phaser.GameObjects.TileSprite; haz = 0;
   bodies: { img: Phaser.GameObjects.Image; wx: number; wy: number; f: number; s: number }[] = [];
   lastW = 0; lastH = 0; lastZ = 0;
-  constructor(scene: Phaser.Scene, anchors: { x: number; y: number }[]) {
+  /** lite: スマホでは手前の塵の層を省いて描画を軽くする */
+  constructor(scene: Phaser.Scene, anchors: { x: number; y: number }[], lite = false) {
     const ts = (k: string, f: number, d: number) => { const t = scene.add.tileSprite(0, 0, 8, 8, k).setScrollFactor(0).setDepth(d); this.layers.push({ ts: t, f }); return t; };
     this.nebC = ts('nebC', 0.03, -30); this.nebW = ts('nebW', 0.03, -29).setAlpha(0);
-    ts('stars0', 0.06, -28); ts('stars1', 0.14, -26); ts('dust', 0.9, -20).setAlpha(0.8);
+    ts('stars0', 0.06, -28); ts('stars1', 0.14, -26); if (!lite) ts('dust', 0.9, -20).setAlpha(0.8);
     // 拠点の近くには大きな天体を置く（遠景なのでほとんど動かない）
     const body = (k: string, wx: number, wy: number, f: number, s: number, d: number, add = false) => {
       const img = scene.add.image(0, 0, k).setScrollFactor(0).setDepth(d); if (add) img.setBlendMode(Phaser.BlendModes.ADD); this.bodies.push({ img, wx, wy, f, s }); };

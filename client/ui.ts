@@ -44,7 +44,6 @@ export function feed(text: string, kind: '' | 'ok' | 'bad' | 'chat' = '') {
 const btn = (label: string, on: () => void, cls = '', disabled = false) => el('button', { class: cls, onclick: on, disabled }, label);
 const st = (k: string, extra: object = {}) => S.send({ t: 'st', k, ...extra });
 const row = (...kids: (Node | string | null | false)[]) => el('div', { class: 'mrow' }, ...kids);
-const fmt = (x: number) => x.toFixed(1);
 /* ---------- 選択シート（アイテムをタップしたときの操作） ---------- */
 /** key を渡すとアイテムの詳細（レアリティ・付ける場所・性能と個体値）も出す */
 export function sheet(title: string, sub: string, actions: { label: string; run: (n: number) => void; max?: number; cls?: string }[], maxN = 1, key?: string) {
@@ -173,8 +172,7 @@ export function renderMenu() {
   $('#menuCredits').textContent = `${S.prof.credits.toLocaleString()} cr`;
   const body = $('#menuBody'); body.textContent = ''; body.className = 'pbody';
   if (tab === 'ship') return renderShipTab(body);
-  const P = S.prof, store = P.storage;
-  const owned = Object.entries(store).filter(([, n]) => n > 0).sort(([a], [b]) => a.localeCompare(b));
+  const P = S.prof;
   if (tab === 'craft') {
     renderFab(body);
   } else if (tab === 'shop') {

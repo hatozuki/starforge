@@ -1,6 +1,6 @@
 import http from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
-import { extname, join, normalize, resolve, dirname } from 'node:path';
+import { extname, join, normalize, resolve, dirname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { DT, MAX_PLAYERS, PROTOCOL_VERSION } from '../shared/constants';
@@ -38,13 +38,17 @@ if (persist) { await saveSnapshot(true); setInterval(() => saveSnapshot(), 20_00
 // ---------- 画面ファイルの配信（Caddyの後ろで動かす） ----------
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png',
   '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
+// どのページにも付けるセキュリティ用のヘッダー
+const SEC_HEADERS = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY', 'cross-origin-opener-policy': 'same-origin' };
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url ?? '/', 'http://x');
+  for (const [k, v] of Object.entries(SEC_HEADERS)) res.setHeader(k, v);
+  if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); res.end(); return; }
+  let url: URL; try { url = new URL(req.url ?? '/', 'http://x'); } catch { res.writeHead(400); res.end(); return; }
   if (url.pathname === '/health') { res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*' }); res.end(JSON.stringify(world.stats())); return; }
-  let p = normalize(decodeURIComponent(url.pathname)).replace(/^([/\\])+/, '');
-  if (!p || p.endsWith('/')) p += 'index.html';
+  let p: string; try { p = normalize(decodeURIComponent(url.pathname)).replace(/^([/\\])+/, ''); } catch { res.writeHead(400); res.end(); return; }
+  if (!p || p.endsWith('/') || p.endsWith(sep)) p += 'index.html';
   const file = join(PUBLIC, p);
-  if (!file.startsWith(PUBLIC)) { res.writeHead(403); res.end(); return; }
+  if (!file.startsWith(PUBLIC + sep) || p.includes('\0')) { res.writeHead(403); res.end(); return; }   // 公開フォルダの外は見せない
   try {
     const s = await stat(file); if (!s.isFile()) throw 0;
     res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream',
@@ -55,36 +59,66 @@ const server = http.createServer(async (req, res) => {
 
 // ---------- WebSocket ----------
 // 画面を GitHub Pages など別の場所に置くときは ALLOWED_ORIGINS に https://ユーザー名.github.io を入れる（カンマ区切り）
-const ALLOWED = (process.env.ALLOWED_ORIGINS ?? '').split(',').map(s => s.trim()).filter(Boolean);
+// 指定がなければ GitHub Pages の画面と、このサーバー自身の画面だけを許可する（開発中 DEV=1 は制限なし）
+const ALLOWED = (process.env.ALLOWED_ORIGINS ?? 'https://hatozuki.github.io').split(',').map(s => s.trim()).filter(Boolean);
+const DEV = process.env.DEV === '1';
+const MAX_PER_IP = 12;                                   // 携帯の回線は1つのIPを大勢で共有することがあるので少し多め
+const perIp = new Map<string, number>();
+const badCode = new Map<string, { n: number; t: number }>();   // 引き継ぎコードの総当たり対策
+setInterval(() => { const t = Date.now(); for (const [k, v] of badCode) if (t - v.t > 10 * 60_000) badCode.delete(k); }, 60_000).unref();
+const ipOf = (req: http.IncomingMessage) => String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim() || req.socket.remoteAddress || '?';
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 2048,
-  verifyClient: ({ origin, req }: { origin?: string; req: http.IncomingMessage }) => !ALLOWED.length || !origin || ALLOWED.includes(origin) || origin.endsWith('//' + (req.headers.host ?? '')) });
-wss.on('connection', (ws: WebSocket) => {
-  const conn: Conn = { send: (m: ServerMsg) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(m)); }, close: () => ws.close() };
+  // 通信量を減らす（モバイル回線向け）。小さいメッセージは圧縮しない。速さ優先の設定
+  perMessageDeflate: { threshold: 200, zlibDeflateOptions: { level: 1, memLevel: 7 }, serverMaxWindowBits: 13, clientNoContextTakeover: true, concurrencyLimit: 4 },
+  verifyClient: ({ origin, req }: { origin?: string; req: http.IncomingMessage }) => {
+    if ((perIp.get(ipOf(req)) ?? 0) >= MAX_PER_IP) return false;
+    return DEV || !origin || ALLOWED.includes(origin) || origin === `https://${req.headers.host}` || origin === `http://${req.headers.host}`;
+  } });
+wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
+  const ip = ipOf(req); perIp.set(ip, (perIp.get(ip) ?? 0) + 1);
+  (ws as any)._socket?.setNoDelay?.(true);            // 小さい入力をすぐ送る（まとめて待たない）
+  const conn: Conn = { send: (m: ServerMsg) => { if (ws.readyState === ws.OPEN && ws.bufferedAmount < 512 * 1024) ws.send(JSON.stringify(m)); }, close: () => ws.close(), busy: () => ws.bufferedAmount > 24 * 1024 };
   let player: ReturnType<World['join']> | null = null;
-  let budget = 60, alive = true;                       // 1秒あたりのメッセージ上限
-  const refill = setInterval(() => { budget = 60; }, 1000);
+  // 送りすぎ対策（たまった分は少しずつ戻る）。電波が悪くてまとめて届いても捨てないよう、入力は多めに受ける
+  let inTok = 120, otherTok = 40, lastT = performance.now(), alive = true;
   ws.on('pong', () => { alive = true; });
   const hb = setInterval(() => { if (!alive) return ws.terminate(); alive = false; ws.ping(); }, 15_000);
-  ws.on('message', (raw) => {
-    if (--budget < 0) return;
+  ws.on('message', (raw, isBinary) => {
+    if (isBinary) return;
+    const now = performance.now(), dt = (now - lastT) / 1000; lastT = now;
+    inTok = Math.min(120, inTok + dt * 45); otherTok = Math.min(40, otherTok + dt * 12);
     let m: any; try { m = JSON.parse(String(raw)); } catch { return; }
+    if (!m || typeof m !== 'object') return;
+    if (m.t === 'in') { if (--inTok < 0) return; } else if (--otherTok < 0) return;
     if (!m || typeof m !== 'object') return;
     if (!player) {
       if (m.t !== 'hello') return;
       if (m.v !== PROTOCOL_VERSION) { conn.send({ t: 'err', m: '新しいバージョンがあります。ページを再読み込みしてください。' }); return ws.close(); }
       if (world.players.size >= MAX_PLAYERS) { conn.send({ t: 'err', m: '満員です。しばらくしてから接続してください。' }); return ws.close(); }
+      const code = typeof m.code === 'string' && m.code ? m.code.slice(0, 16) : undefined, bc = badCode.get(ip);
+      if (code && bc && bc.n >= 10 && Date.now() - bc.t < 10 * 60_000) { conn.send({ t: 'err', m: '引き継ぎコードの失敗が多すぎます。10分ほど待ってください。' }); return ws.close(); }
       try {
-        player = world.join(conn, typeof m.token === 'string' ? m.token.slice(0, 64) : undefined, typeof m.code === 'string' && m.code ? m.code.slice(0, 16) : undefined, m.name, m.color, m.hull);
-      } catch (e) { conn.send({ t: 'err', m: e instanceof Refuse ? e.message : '接続できませんでした' }); ws.close(); }
+        player = world.join(conn, typeof m.token === 'string' ? m.token.slice(0, 64) : undefined, code, m.name, m.color, m.hull);
+      } catch (e) {
+        if (code) badCode.set(ip, { n: (bc && Date.now() - bc.t < 10 * 60_000 ? bc.n : 0) + 1, t: Date.now() });
+        conn.send({ t: 'err', m: e instanceof Refuse ? e.message : '接続できませんでした' }); ws.close();
+      }
       return;
     }
-    if (m.t === 'in') world.input(player, m);
-    else if (m.t === 'act') world.act(player, m);
-    else if (m.t === 'st') world.station(player, m);
-    else if (m.t === 'chat') world.chat(player, m.m);
-    else if (m.t === 'ping') conn.send({ t: 'pong', c: Number(m.c) || 0, s: Date.now() });
+    // おかしなメッセージが来てもサーバー全体が止まらないように、ここで必ず受け止める
+    try {
+      if (typeof m.k !== 'undefined' && typeof m.k !== 'string') return;
+      if (m.t === 'in') world.input(player, m);
+      else if (m.t === 'act') world.act(player, m);
+      else if (m.t === 'st') world.station(player, m);
+      else if (m.t === 'chat') world.chat(player, m.m);
+      else if (m.t === 'ping') conn.send({ t: 'pong', c: Number(m.c) || 0, s: Date.now() });
+    } catch (e) { if (!(e instanceof Refuse)) console.error('message', m.t, m.k, e); }
   });
-  ws.on('close', () => { clearInterval(refill); clearInterval(hb); if (player) world.disconnect(player, conn); });
+  ws.on('close', () => {
+    clearInterval(hb); if (player) world.disconnect(player, conn);
+    const n = (perIp.get(ip) ?? 1) - 1; if (n > 0) perIp.set(ip, n); else perIp.delete(ip);
+  });
   ws.on('error', () => {});
 });
 
@@ -98,3 +132,5 @@ const loop = setInterval(() => {
 server.listen(PORT, () => console.log(`STARFORGE server on :${PORT}  (保存先=${DATABASE_URL ? 'PostgreSQL' : DB_FILE}, public=${PUBLIC})`));
 const stop = async () => { clearInterval(loop); wss.close(); server.close(); world.saveAll(); await saveSnapshot(true); await persist?.close(); store.close(); process.exit(0); };
 process.on('SIGTERM', stop); process.on('SIGINT', stop);
+// 想定外のエラーでもゲームを止めずに記録だけ残す（保存は20秒ごとに続く）
+process.on('uncaughtException', e => console.error('uncaught', e)); process.on('unhandledRejection', e => console.error('unhandled', e));
