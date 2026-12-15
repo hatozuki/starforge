@@ -1,0 +1,13 @@
+{
+  "_comment": "撃墜・戦利品の仮ルール。企画が決まったらここを書き換える（コード変更不要）。",
+  "cargoDropRate": 1.0,
+  "ammoDropRate": 0.5,
+  "equipLossChance": 0,
+  "safeSlotsBase": 1,
+  "respawnSec": 30,
+  "repairCost": 0,
+  "wreckLifetimeSec": 300,
+  "dungeonRespawnMin": 30,
+  "disconnectGraceSec": 30,
+  "dronesPerDungeon": 4
+}

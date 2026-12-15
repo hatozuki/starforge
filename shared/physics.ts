@@ -1,0 +1,48 @@
+import { SHIP } from './constants';
+import type { ShipStats } from './defs';
+
+export interface ShipState { x: number; y: number; vx: number; vy: number; a: number; en: number; bst: number; fuel: number; }
+export interface Input { s: number; mx: number; my: number; a: number; f: 0 | 1; f2: 0 | 1; u: 0 | 1; b: 0 | 1; }
+export interface Rect { x: number; y: number; w: number; h: number; }
+/** 移動計算に必要な周りの情報。サーバーと画面で同じものを渡せば、同じ結果になる。 */
+export interface MoveEnv { w: number; h: number; walls: Rect[]; st: ShipStats; burnFuel: boolean; stunned: boolean; }
+
+const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
+export const angDiff = (a: number, b: number) => { let d = a - b; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
+export const inWall = (walls: Rect[], x: number, y: number, pad = 0) => walls.some(o => x > o.x - pad && x < o.x + o.w + pad && y > o.y - pad && y < o.y + o.h + pad);
+
+export function collide(s: { x: number; y: number; vx: number; vy: number }, env: { w: number; h: number; walls: Rect[] }, R = SHIP.radius) {
+  if (s.x < R) { s.x = R; s.vx = Math.max(0, s.vx); } if (s.x > env.w - R) { s.x = env.w - R; s.vx = Math.min(0, s.vx); }
+  if (s.y < R) { s.y = R; s.vy = Math.max(0, s.vy); } if (s.y > env.h - R) { s.y = env.h - R; s.vy = Math.min(0, s.vy); }
+  for (const o of env.walls) {
+    const cx = clamp(s.x, o.x, o.x + o.w), cy = clamp(s.y, o.y, o.y + o.h), dx = s.x - cx, dy = s.y - cy, d = Math.hypot(dx, dy);
+    if (d >= R) continue;
+    if (d === 0) {
+      const l = s.x - o.x, r = o.x + o.w - s.x, t = s.y - o.y, b = o.y + o.h - s.y, m = Math.min(l, r, t, b);
+      if (m === l) s.x = o.x - R; else if (m === r) s.x = o.x + o.w + R; else if (m === t) s.y = o.y - R; else s.y = o.y + o.h + R;
+      continue;
+    }
+    const nx = dx / d, ny = dy / d; s.x = cx + nx * R; s.y = cy + ny * R;
+    const vn = s.vx * nx + s.vy * ny; if (vn < 0) { s.vx -= vn * nx; s.vy -= vn * ny; }
+  }
+}
+
+/** 1ステップ分の移動。サーバーと画面（自機の先読み）が同じ関数を使う。 */
+export function stepShip(s: ShipState, i: Input, dt: number, env: MoveEnv): void {
+  let mx = clamp(i.mx, -1, 1), my = clamp(i.my, -1, 1);
+  const len = Math.hypot(mx, my);
+  if (len > 1) { mx /= len; my /= len; }
+  const moving = len > 0.05;
+  const boosting = !!i.b && s.en > 0 && moving && !env.stunned && s.fuel > 0;
+  s.en = clamp(s.en + (boosting ? -env.st.drain : SHIP.energyRegen) * dt, 0, SHIP.energy);
+  s.bst = boosting ? 1 : 0;
+  if (env.burnFuel && moving) s.fuel = clamp(s.fuel - (boosting ? 1.6 : 0.4) * dt, 0, 100);
+  const max = (boosting ? env.st.boostSpeed : env.st.speed) * (s.fuel > 0 ? 1 : 0.5);
+  const k = Math.min(1, (moving ? SHIP.accel : SHIP.drag) * dt);
+  s.vx += (mx * max - s.vx) * k;
+  s.vy += (my * max - s.vy) * k;
+  s.x += s.vx * dt; s.y += s.vy * dt;
+  collide(s, env);
+  // 機首は照準の方向へ、機体ごとの旋回速度で向く
+  if (Number.isFinite(i.a)) { const d = angDiff(i.a, s.a), m = env.st.turn * dt; s.a += clamp(d, -m, m); }
+}

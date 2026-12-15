@@ -1,0 +1,31 @@
+# 画面（client）を GitHub Pages に公開する。main に push すると自動で動く。
+# 事前に: Settings → Pages → Source を「GitHub Actions」に。
+#         Settings → Secrets and variables → Actions → Variables に SERVER_URL（例: wss://starforge-xxxx.duckdns.org/ws）
+name: 画面を GitHub Pages に公開
+on:
+  push:
+    branches: [main]
+    paths: ['client/**', 'shared/**', 'package*.json', 'vite.config.ts', '.github/workflows/pages.yml']
+  workflow_dispatch:
+permissions: { contents: read, pages: write, id-token: write }
+concurrency: { group: pages, cancel-in-progress: true }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npm run build:client
+        env: { VITE_SERVER_URL: '${{ vars.SERVER_URL }}' }
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: dist/public }
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: '${{ steps.d.outputs.page_url }}' }
+    steps:
+      - id: d
+        uses: actions/deploy-pages@v4

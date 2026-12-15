@@ -1,0 +1,7 @@
+# /etc/caddy/Caddyfile
+# DOMAIN を自分の無料サブドメインに置き換える（例: starforge-xxxx.duckdns.org）
+# Caddy が HTTPS 証明書を自動で取得・更新し、WebSocket もそのまま中継する。
+starforge-xxxx.duckdns.org {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8080
+}

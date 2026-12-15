@@ -1,0 +1,50 @@
+// 通信メッセージの形。JSON で送る。`t` が種類。
+import type { Cargo, Equip } from './defs';
+import type { RoomLayout } from './rooms';
+
+// ---- 画面 → サーバー ----
+export interface CHello { t: 'hello'; v: number; token?: string; code?: string; name: string; color: string; hull: string; }
+/** 1/30秒ぶんの操作。f=メイン武器 f2=サブ武器 u=補助装備 b=ブースト */
+export interface CInput { t: 'in'; s: number; mx: number; my: number; a: number; f: 0 | 1; f2: 0 | 1; u: 0 | 1; b: 0 | 1; }
+/** その場での行動: ダンジョンに入る/出る、宝箱を開ける、積荷を安全保持欄へ出し入れ */
+export interface CAct { t: 'act'; k: 'enter' | 'exit' | 'open' | 'protect' | 'unprotect'; id?: number; def?: string; }
+/** 拠点での操作（入庫できる場所にいるときだけ） */
+export interface CStation {
+  t: 'st'; k: 'equip' | 'unequip' | 'craft' | 'sell' | 'buy' | 'hull' | 'list' | 'buyl' | 'cancel' | 'market' | 'queue' | 'unqueue' | 'code';
+  def?: string; slot?: string; n?: number; price?: number; id?: number; mode?: '1v1' | '2v2';
+}
+export interface CChat { t: 'chat'; m: string; }
+export interface CPing { t: 'ping'; c: number; }
+export type ClientMsg = CHello | CInput | CAct | CStation | CChat | CPing;
+
+// ---- サーバー → 画面 ----
+export interface SWelcome { t: 'welcome'; id: number; token: string; name: string; color: string; }
+export interface SRoom { t: 'room'; layout: RoomLayout; dungeon?: number; team?: number; }
+/** 持ち物と装備（変わったときに送る） */
+export interface SProf { t: 'prof'; credits: number; hull: string; storage: Cargo; equip: Equip; wins: number; losses: number; queued: string; }
+export interface YouState {
+  x: number; y: number; vx: number; vy: number; a: number; en: number; fuel: number; hp: number; sh: number;
+  alive: 0 | 1; rs: number; safe: 0 | 1; docked: 0 | 1; inv: number; cb: number; stun: number; cd2: number; cdu: number;
+  cargo: Cargo; ammo: Cargo; safeHold: Cargo; near: string; ar?: { s0: number; s1: number; left: number; goal: number };
+}
+/** 実体: [id, 種類, x, y, ...種類ごとの値]
+ *  1 プレイヤー: [id,1,x,y,a,hp%,bst,shield,team]（初めて見えたときだけ末尾に hull,color,name）
+ *  2 弾: [id,2,x,y,vx,vy,owner]  ※発射時に1回だけ。以後は各自が直進させる
+ *  3 敵: [id,3,x,y,a,hp%,種類(0ドローン 1狙撃 2重装 3ボス)]
+ *  4 残骸コンテナ: [id,4,x,y,個数]   5 地雷: [id,5,x,y,owner]   6 ミサイル: [id,6,x,y,a,owner]   7 宝箱: [id,7,x,y,開いた?] */
+export type Ent = (number | string)[];
+export type GameEvent =
+  | { k: 'kill'; a: string; v: string; x: number; y: number }
+  | { k: 'hit'; x: number; y: number; me?: 1 }
+  | { k: 'boom'; x: number; y: number; big?: 1 }
+  | { k: 'emp'; x: number; y: number; r: number }
+  | { k: 'flare'; x: number; y: number }
+  | { k: 'msg'; m: string }
+  | { k: 'chat'; n: string; m: string };
+export interface SSnap { t: 'snap'; k: number; ack: number; you: YouState; e: Ent[]; g: number[]; ev: GameEvent[]; }
+export interface SMarket { t: 'market'; list: { id: number; name: string; def: string; qty: number; price: number; mine: boolean }[]; }
+export interface SToast { t: 'toast'; m: string; ok: boolean; }
+export interface SCode { t: 'code'; code: string; exp: number; }
+export interface SPong { t: 'pong'; c: number; s: number; }
+export interface SErr { t: 'err'; m: string; }
+export type ServerMsg = SWelcome | SRoom | SProf | SSnap | SMarket | SToast | SCode | SPong | SErr;

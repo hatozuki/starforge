@@ -1,0 +1,29 @@
+# ゲームサーバー（Oracle の無料VM）を自動で更新する。main に push すると動く。
+# 使わない場合はこのファイルを消すか、Secrets を登録しなければスキップされる。
+# Secrets: SSH_HOST（VMのIP）、SSH_USER（ubuntu）、SSH_KEY（VMに入るための秘密鍵の中身）
+name: ゲームサーバーを更新
+on:
+  push:
+    branches: [main]
+    paths: ['server/**', 'shared/**', 'package*.json', '.github/workflows/server.yml']
+  workflow_dispatch:
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Secrets がなければ何もしない
+        id: chk
+        run: echo "ok=${{ secrets.SSH_HOST != '' }}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: steps.chk.outputs.ok == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.chk.outputs.ok == 'true'
+        with: { node-version: 22, cache: npm }
+      - name: テスト
+        if: steps.chk.outputs.ok == 'true'
+        run: npm ci && npm test
+      - name: VMで更新して再起動
+        if: steps.chk.outputs.ok == 'true'
+        run: |
+          mkdir -p ~/.ssh && echo "${{ secrets.SSH_KEY }}" > ~/.ssh/id && chmod 600 ~/.ssh/id
+          ssh -i ~/.ssh/id -o StrictHostKeyChecking=accept-new "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" 'sudo /opt/starforge/deploy/update.sh'

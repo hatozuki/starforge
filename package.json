@@ -1,0 +1,32 @@
+{
+  "name": "starforge",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "STARFORGE — 2D宇宙探索オンラインPvPvE（サーバー権威型の雛形）",
+  "scripts": {
+    "dev:server": "DEV=1 tsx watch server/main.ts",
+    "dev:client": "vite",
+    "build": "npm run build:client && npm run build:server",
+    "build:client": "vite build",
+    "build:server": "esbuild server/main.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/server.mjs",
+    "start": "node dist/server.mjs",
+    "test": "tsx tests/rules.test.ts",
+    "bots": "tsx tools/bots.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.10.0",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^22.15.0",
+    "@types/ws": "^8.18.1",
+    "esbuild": "^0.25.4",
+    "phaser": "3.90.0",
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5"
+  }
+}

@@ -1,0 +1,23 @@
+// 画面全体で共有する状態
+import type { Cargo, Equip } from '../shared/defs';
+import type { RoomLayout } from '../shared/rooms';
+import type { SMarket, YouState } from '../shared/protocol';
+import { SPACE } from '../shared/rooms';
+
+export const S = {
+  myId: 0, name: '', color: 'blue',
+  prof: { credits: 0, hull: 'arrow', storage: {} as Cargo, equip: {} as Equip, wins: 0, losses: 0, queued: '' },
+  you: null as YouState | null,
+  layout: SPACE as RoomLayout, dungeon: 0, team: 0,
+  market: [] as SMarket['list'],
+  code: null as { code: string; exp: number } | null,
+  send: (_m: object) => {},
+};
+export const el = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, any> = {}, ...kids: (Node | string | null | undefined | false)[]) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k.startsWith('on')) (e as any)[k] = v; else if (k === 'class') e.className = v; else if (v !== undefined && v !== false) e.setAttribute(k, String(v));
+  }
+  for (const k of kids) if (k != null && k !== false) e.append(k);   // 文字はテキストとして入る（HTMLとして解釈されない）
+  return e;
+};

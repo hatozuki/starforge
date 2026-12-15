@@ -1,0 +1,145 @@
+// ゲームルールの自動テスト: npm test
+import assert from 'node:assert/strict';
+import { rmSync } from 'node:fs';
+import { Store } from '../server/db';
+import { World, type Player } from '../server/game';
+import { STATIONS, DUNGEONS } from '../shared/world';
+import { COMBAT_FLAG_SEC, DOCK_RADIUS } from '../shared/constants';
+import { ITEMS } from '../shared/defs';
+
+const file = '/tmp/sf-test.db'; for (const s of ['', '-wal', '-shm']) rmSync(file + s, { force: true });
+const store = new Store(file), w = new World(store);
+const inbox: Record<string, any[]> = {};
+const conn = (k: string) => { inbox[k] = inbox[k] ?? []; return { send: (m: any) => inbox[k].push(m), close() {} }; };
+const last = (k: string, t: string) => [...inbox[k]].reverse().find(m => m.t === t);
+const A = w.join(conn('a'), undefined, undefined, 'アタッカー', 'red', 'arrow');
+const B = w.join(conn('b'), undefined, undefined, 'キャリアー', 'blue', 'heavy');
+const run = (sec: number) => { for (let i = 0; i < sec * 30; i++) w.step(); };
+let seq = 1;
+const hold = (p: Player, inp: object = {}) => { for (let i = 0; i < 8; i++) w.input(p, { s: seq++, mx: 0, my: 0, a: p.a, f: 0, f2: 0, u: 0, b: 0, ...inp }); };
+const st = STATIONS[0];
+const place = (p: Player, x: number, y: number) => Object.assign(p, { x, y, vx: 0, vy: 0, inv: 0 });
+const dock = (p: Player) => { place(p, st.x + 50, st.y); hold(p); w.step(); assert.ok(p.docked, `${p.name}が入庫できる場所にいない`); };
+const ok = (m: string) => console.log('✓ ' + m);
+
+// --- セーフティとPvP ---
+place(A, st.x + 1000, st.y); place(B, st.x + 1200, st.y); A.a = 0;
+for (let i = 0; i < 60; i++) { hold(A, { a: 0, f: 1 }); w.step(); }
+assert.equal(B.hp, B.st.hp); ok('セーフティ内では撃てない・当たらない');
+
+place(A, st.x + 6000, st.y); place(B, st.x + 6200, st.y); A.a = 0;
+B.cargo = { ore_iron: 7, core_chip: 1 }; B.safe = { circuit: 2 }; B.ammo = { ammo_missile: 10 };
+for (let i = 0; i < 400 && B.alive; i++) { hold(A, { a: 0, f: 1 }); hold(B); w.step(); }
+assert.equal(B.alive, false, '撃墜できなかった');
+const wreck = [...w.space.wrecks.values()].find(x => x.cargo.ore_iron === 7)!;
+assert.deepEqual(wreck.cargo, { ore_iron: 7, core_chip: 1, ammo_missile: 5 }); ok('撃墜 → 積荷すべてと弾薬の半分が残骸に落ちた');
+assert.deepEqual(B.safe, { circuit: 2 }); ok('安全保持欄の中身は失わない');
+assert.ok(A.combat > COMBAT_FLAG_SEC - 1); ok('攻撃側は「戦闘中」になった');
+
+place(A, wreck.x, wreck.y); hold(A); w.step();
+assert.equal(A.cargo.ore_iron, 7); assert.equal(store.get(A.acc, 'cargo').ore_iron, 7); ok('残骸から回収し、その場でDBに保存');
+
+// --- 安全保持欄 ---
+w.act(A, { t: 'act', k: 'protect', def: 'core_chip' });
+assert.deepEqual(A.safe, { core_chip: 1 }); assert.equal(A.cargo.core_chip, undefined);
+w.act(A, { t: 'act', k: 'protect', def: 'ore_iron' });
+assert.equal(A.safe.ore_iron, undefined, '1枠しかないのに2つ目が入った'); ok('積荷を安全保持欄へ移せる（基本1枠）');
+
+// --- 入庫 ---
+place(A, st.x + 100, st.y); hold(A); run(1);
+assert.equal(A.docked, false); ok('戦闘中は入庫できない');
+run(COMBAT_FLAG_SEC);
+assert.ok(A.docked); assert.deepEqual(A.cargo, {}); assert.deepEqual(A.safe, {});
+const stor = store.get(A.acc, 'storage');
+assert.equal(stor.ore_iron, 7); assert.equal(stor.core_chip, 1); ok('入庫: 積荷と安全保持欄が倉庫へ（DB）');
+assert.equal(A.ammo.ammo_missile, 10); ok('入庫時に倉庫から弾薬を補充');
+
+// --- 製作・売買・装備と重量 ---
+w.station(A, { t: 'st', k: 'craft', def: 'alloy', n: 2 });
+assert.equal(store.get(A.acc, 'storage').alloy, 2); assert.equal(store.get(A.acc, 'storage').ore_iron, 1); ok('製作: 鉄鉱石3 → 合金板1');
+const c0 = store.account(A.acc).credits;
+w.station(A, { t: 'st', k: 'sell', def: 'alloy', n: 1 });
+assert.equal(store.account(A.acc).credits, c0 + ITEMS.alloy.price); ok('売却でクレジットが増える');
+const speed0 = A.st.speed;
+w.station(A, { t: 'st', k: 'buy', def: 'minigun', n: 1 });
+w.station(A, { t: 'st', k: 'equip', def: 'minigun' });
+assert.equal(A.equip.primary, 'minigun'); assert.equal(store.get(A.acc, 'storage').laser_mk1, 1);
+assert.ok(A.st.speed < speed0, '重い武器で遅くならない'); ok('購入して装備 → 外した装備は倉庫へ、重くなって遅くなる');
+w.station(A, { t: 'st', k: 'buy', def: 'minigun', n: 50 });
+assert.equal(last('a', 'toast').ok, false); ok('お金が足りないと買えない');
+
+// --- 取引所 ---
+w.station(A, { t: 'st', k: 'list', def: 'laser_mk1', n: 1, price: 70 });
+const listing = store.market()[0];
+if (!B.alive) run(31); B.combat = 0; dock(B); const cb = store.account(B.acc).credits, ca = store.account(A.acc).credits;
+w.station(B, { t: 'st', k: 'buyl', id: listing.id });
+assert.equal(store.get(B.acc, 'storage').laser_mk1, 1); assert.equal(store.account(B.acc).credits, cb - 70); assert.equal(store.account(A.acc).credits, ca + 70);
+assert.equal(store.market().length, 0); ok('取引所: 代金と品物が1回で入れ替わる');
+
+// --- 引き継ぎコード ---
+w.station(A, { t: 'st', k: 'code' });
+const code = last('a', 'code').code, oldToken = last('a', 'welcome').token;
+const again = store.login(undefined, code, 'x', 'red', 'arrow');
+assert.equal(again.id, A.acc); assert.notEqual(again.token, oldToken);
+assert.throws(() => store.login(undefined, code, 'x', 'red', 'arrow')); ok('引き継ぎコードで別の端末から同じ口座に入れる（1回限り）');
+
+// --- ダンジョン ---
+const d = DUNGEONS[0];
+place(A, d.x, d.y); A.combat = 0; hold(A); w.step();
+w.act(A, { t: 'act', k: 'enter', id: d.id });
+assert.equal(A.room.kind, 'dungeon'); const room = A.room;
+const boss = [...room.enemies.values()].find(e => e.sub === 3)!;
+assert.ok(boss && room.enemies.size > 5 && room.chests.size >= 3); ok(`ダンジョンに入った（敵${room.enemies.size}体・宝箱${room.chests.size}個・ボス1体）`);
+const chest = [...room.chests.values()][0];
+place(A, chest.x, chest.y + 60); A.cargo = {}; hold(A); w.step();
+w.act(A, { t: 'act', k: 'open', id: chest.id });
+assert.ok(chest.opened && Object.keys(A.cargo).length > 0); ok('宝箱を開けると積荷に入る');
+(w as any).hurtEnemy(room, boss, 1e6);
+assert.ok(store.dungeonRespawnAt(d.id) > Date.now()); ok('ボスを倒すと攻略済みになり、復活時刻が記録される');
+place(A, room.layout.exit!.x, room.layout.exit!.y); hold(A); w.step();
+w.act(A, { t: 'act', k: 'exit' });
+assert.equal(A.room, w.space); ok('出口から宇宙へ戻れる');
+room.emptySince = Date.now() - 61_000; w.step(); assert.equal(w.rooms.has(room.key), false);
+w.act(A, { t: 'act', k: 'enter', id: d.id }); place(A, d.x, d.y); hold(A); w.step(); w.act(A, { t: 'act', k: 'enter', id: d.id });
+assert.equal(A.room.enemies.size, 0); ok('攻略済みのダンジョンは、復活するまで敵も宝もない');
+A.room.layout.exit && place(A, A.room.layout.exit.x, A.room.layout.exit.y); hold(A); w.step(); w.act(A, { t: 'act', k: 'exit' });
+
+// --- 追跡ミサイル ---
+place(A, st.x + 9000, st.y); A.a = 0; A.combat = 0;
+w.space.enemies.clear(); w.sectorSeen.clear(); (w as any).spawnEnemy(w.space, st.x + 9400, st.y, 1, 2);
+const tank = [...w.space.enemies.values()].find(e => e.sub === 2 && Math.abs(e.x - (st.x + 9400)) < 50)!;
+A.equip.secondary = 'missile_launcher'; (w as any).recalc(A); A.ammo = { ammo_missile: 3 }; const hp0 = tank.hp;
+A.inputs = []; w.input(A, { s: seq++, mx: 0, my: 0, a: 0, f: 0, f2: 1, u: 0, b: 0 }); w.step(); hold(A, { a: 0 }); run(1.5);
+assert.ok(tank.hp < hp0 || !w.space.enemies.has(tank.id)); assert.equal(A.ammo.ammo_missile, 2); ok('追跡ミサイルが弾を1発使って敵に当たる');
+
+// --- 地雷・EMP・バリア ---
+w.space.enemies.clear(); (w as any).spawnEnemy(w.space, st.x + 9000, st.y + 2000, 1, 0);
+const dr = [...w.space.enemies.values()][0]; dr.stun = 99;
+(w.space.mines as Map<number, any>).set(9e6, { kind: 5, id: 9e6, x: dr.x + 20, y: dr.y, owner: A.id, arm: 0, life: 60, dmg: 36, r: 90, team: 0 });
+const dhp = dr.hp; w.step(); w.step();
+assert.ok(!w.space.mines.has(9e6) && (dr.hp < dhp || !w.space.enemies.has(dr.id))); ok('地雷は敵が近づくと爆発してダメージ');
+(w as any).spawnEnemy(w.space, st.x + 9100, st.y, 1, 0); const dr2 = [...w.space.enemies.values()].at(-1)!;
+A.equip.utility = 'emp'; (w as any).recalc(A); A.cdu = 0; A.inputs = []; place(A, st.x + 9000, st.y);
+w.input(A, { s: seq++, mx: 0, my: 0, a: 0, f: 0, f2: 0, u: 1, b: 0 }); w.step();
+assert.ok(dr2.stun > 2); ok('EMPで周りの敵が止まる');
+A.equip.utility = 'barrier'; (w as any).recalc(A); A.sh = A.st.shield; A.inv = 0; const hpB = A.hp;
+(w as any).hurtPlayer(w.space, A, 30, null);
+assert.equal(A.hp, hpB); assert.equal(A.sh, 10); ok('バリアが先にダメージを受け止める');
+A.equip.utility = undefined; A.equip.secondary = undefined; (w as any).recalc(A); A.hp = A.st.hp; w.space.enemies.clear();
+
+// --- コロシアム ---
+for (const p of [A, B]) { if (!p.alive) run(31); p.combat = 0; dock(p); }
+w.station(A, { t: 'st', k: 'queue', mode: '1v1' }); w.station(B, { t: 'st', k: 'queue', mode: '1v1' });
+assert.equal(A.room.kind, 'arena'); assert.equal(A.room, B.room); ok('1v1の参加者がそろうとコロシアムが始まる');
+const ar = A.room;
+place(A, 1000, 750); place(B, 1100, 750); A.a = 0; B.cargo = {};
+B.inv = 0; for (let i = 0; i < 400 && ar.match!.score[0] === 0; i++) { hold(A, { a: 0, f: 1 }); hold(B); w.step(); }
+assert.equal(ar.match!.score[0], 1); assert.equal([...ar.wrecks.values()].length, 0); ok('コロシアムで撃墜すると得点、何も落とさない');
+ar.match!.score[0] = 5; w.step();
+assert.equal(A.room, w.space); assert.equal(store.account(A.acc).wins, 1); assert.equal(store.account(B.acc).losses, 1); ok('勝敗が記録され、拠点に戻る');
+
+// --- 再接続 ---
+const tokenB = last('b', 'welcome').token;
+w.disconnect(B, (B as any).conn); const B2 = w.join(conn('b'), tokenB, undefined, 'キャリアー', 'blue', 'heavy');
+assert.equal(B2, B); ok('同じトークンで再接続すると同じ機体に戻る');
+store.close(); console.log('すべて合格');

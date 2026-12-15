@@ -1,0 +1,19 @@
+# /etc/systemd/system/starforge.service
+[Unit]
+Description=STARFORGE game server
+After=network.target
+
+[Service]
+User=starforge
+WorkingDirectory=/opt/starforge
+Environment=NODE_ENV=production
+Environment=PORT=8080
+Environment=DB_FILE=/var/lib/starforge/starforge.db
+# 画面を GitHub Pages に置く場合: 自分の GitHub Pages のURL（末尾の / なし）
+Environment=ALLOWED_ORIGINS=https://ユーザー名.github.io
+ExecStart=/usr/bin/node dist/server.mjs
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,10 @@
+{
+  "name": "STARFORGE",
+  "short_name": "STARFORGE",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#050816",
+  "theme_color": "#050816",
+  "icons": [{ "src": "assets/ships/arrow_blue_128.png", "sizes": "128x128", "type": "image/png" }]
+}
