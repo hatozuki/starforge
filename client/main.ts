@@ -1,4 +1,6 @@
 import Phaser from 'phaser';
+import '@fontsource/orbitron/500.css'; import '@fontsource/orbitron/700.css'; import '@fontsource/orbitron/900.css';
+import '@fontsource/rajdhani/500.css'; import '@fontsource/rajdhani/600.css'; import '@fontsource/rajdhani/700.css';
 import { COLORS, DOCK_RADIUS, DT, PROTOCOL_VERSION, SHIP, TICK_HZ } from '../shared/constants';
 import { stepShip, type Input, type MoveEnv, type ShipState } from '../shared/physics';
 import { DUNGEONS, DUNGEON_LABEL, FACILITIES, FAC_COLOR, FAC_DESC, FAC_LABEL, PCELL, STATIONS, propHit, propsInCell, propsNear, safeAt, type FacKind } from '../shared/world';
@@ -9,6 +11,7 @@ import { KIND_COLOR, closeMap, coord, drawMap, mapOpen, openMap, setupMap } from
 import { closeMenu, closeSheet, feed, hasUnread, menuOpen, openChat, openMenu, renderMenu, renderNews, setupChat } from './ui';
 import { icon } from './icons';
 import { makeEnemyTextures } from './enemyArt';
+import { Backdrop, FONT, FONT_HEAD, Fx, makeFxTextures } from './fx';
 import { ENEMY_TYPES } from '../shared/enemies';
 import { RARITY, RARITY_COLOR } from '../shared/defs';
 import { chestIsBox, chestOpen, closeChest, closeInv, invOpen, openChest, openInv, renderChest, renderInv } from './inv';
@@ -127,7 +130,7 @@ function onMsg(m: ServerMsg) {
       S.myId = m.id; S.name = m.name; S.color = m.color; store.set('sf_token', m.token);
       pending.length = 0; snaps.length = 0; havePred = false;
       $('#login').classList.add('hide'); $('#titleIcons').classList.add('hide'); $('#netmsg').textContent = ''; $('#codeIssue').classList.remove('hide');
-      for (const id of ['#hudL', '#radar', '#feed', '#hudB', '#menuIcons']) $(id).classList.remove('hide');
+      for (const id of ['#hudL', '#radar', '#radarSweep', '#feed', '#hudB', '#menuIcons']) $(id).classList.remove('hide');
       if (TOUCH) setupTouch();
       startGame(); break;
     case 'room':
@@ -381,6 +384,7 @@ class Space extends Phaser.Scene {
   views = new Map<number, View>();
   propObjs = new Map<number, Phaser.GameObjects.Image[]>(); propT = 0;
   roomObjs: Phaser.GameObjects.GameObject[] = [];
+  bg!: Backdrop; fx!: Fx; meShadow!: Phaser.GameObjects.Image; spin: Phaser.GameObjects.Image[] = [];
   meSpr!: Phaser.GameObjects.Image; meFlame!: Phaser.GameObjects.Image; meRing!: Phaser.GameObjects.Graphics; aimG!: Phaser.GameObjects.Graphics;
   dLabels: { d: typeof DUNGEONS[number]; t: Phaser.GameObjects.Text; s: Phaser.GameObjects.Image }[] = [];
   constructor() { super('space'); }
@@ -394,10 +398,12 @@ class Space extends Phaser.Scene {
   }
   create() {
     this.makeTextures();
+    this.bg = new Backdrop(this, STATIONS); this.fx = new Fx(this);
     this.anims.create({ key: 'boom', frames: this.anims.generateFrameNumbers('boom', { start: 0, end: 7 }), frameRate: 18, hideOnComplete: true });
     this.aimG = this.add.graphics().setDepth(5);
     this.meRing = this.add.graphics().setDepth(6);
-    this.meFlame = this.add.image(0, 0, 'flame').setOrigin(1, 0.5).setScale(0.5).setDepth(5);
+    this.meFlame = this.add.image(0, 0, 'flame').setOrigin(1, 0.5).setScale(0.5).setDepth(5).setBlendMode(Phaser.BlendModes.ADD);
+    this.meShadow = this.add.image(0, 0, `frame_${S.color}`).setScale(0.5).setDepth(3).setTintFill(0x000000).setAlpha(0.35);
     this.meSpr = this.add.image(0, 0, `frame_${S.color}`).setScale(0.5).setDepth(6);
     this.scale.on('resize', (sz: Phaser.Structs.Size) => { this.cameras.resize(sz.width, sz.height); this.fitZoom(); }); this.fitZoom();
     scene = this; this.buildRoom();
@@ -454,33 +460,44 @@ class Space extends Phaser.Scene {
     mk('chest', 64, 52, g => { g.fillStyle(0x7a5a1a).fillRoundedRect(4, 10, 56, 38, 6).lineStyle(4, 0xffd36a).strokeRoundedRect(4, 10, 56, 38, 6).fillStyle(0xffd36a).fillRect(28, 22, 8, 12); });
     mk('chestOpen', 64, 52, g => { g.fillStyle(0x3a2e18).fillRoundedRect(4, 18, 56, 30, 6).lineStyle(3, 0x8a7a4a).strokeRoundedRect(4, 18, 56, 30, 6); });
     mk('mine', 32, 32, g => { g.fillStyle(0x222222).fillCircle(16, 16, 11).lineStyle(2, 0xff5d5d).strokeCircle(16, 16, 11).fillStyle(0xff5d5d).fillCircle(16, 16, 4); });
-    mk('portal', 160, 160, g => { g.lineStyle(8, 0x5be37d, .9).strokeCircle(80, 80, 70).lineStyle(4, 0x9fe8b4, .5).strokeCircle(80, 80, 52).fillStyle(0x5be37d, .12).fillCircle(80, 80, 70); });
+    makeFxTextures(this);   // 背景・天体・ステーション・施設・入口の絵（fx.ts）
   }
   /** 部屋（宇宙・ダンジョン・コロシアム）の地形を作り直す */
   buildRoom() {
-    for (const o of this.roomObjs) o.destroy(); this.roomObjs = []; this.dLabels = [];
+    for (const o of this.roomObjs) o.destroy(); this.roomObjs = []; this.dLabels = []; this.spin = [];
     for (const a of this.propObjs.values()) for (const o of a) o.destroy(); this.propObjs.clear();
     for (const v of this.views.values()) this.dropView(v); this.views.clear();
     const L = S.layout, add = <T extends Phaser.GameObjects.GameObject>(o: T) => { this.roomObjs.push(o); return o; };
     if (L.kind === 'space') {
       const g = add(this.add.graphics());
+      this.spin = [];
       for (const s of STATIONS) {
-        g.fillStyle(0x5be37d, 0.05).fillCircle(s.x, s.y, s.safeR).lineStyle(6, 0x5be37d, 0.5).strokeCircle(s.x, s.y, s.safeR);
-        add(this.add.image(s.x, s.y, 'station').setScale(1.4));
-        add(this.add.text(s.x, s.y + 170, s.name, { fontSize: '28px', color: '#bff5cf', fontFamily: 'sans-serif' }).setOrigin(0.5));
+        // セーフティの境界: 薄い膜と、点線の光る縁
+        g.fillStyle(0x5be37d, 0.025).fillCircle(s.x, s.y, s.safeR);
+        for (let i = 0; i < 120; i++) { const a0 = (i / 120) * Math.PI * 2; g.lineStyle(i % 6 === 0 ? 10 : 5, 0x5be37d, i % 6 === 0 ? 0.7 : 0.35).beginPath().arc(s.x, s.y, s.safeR, a0, a0 + Math.PI / 150).strokePath(); }
+        const ring = add(this.add.image(s.x, s.y, 'stRing').setScale(0.75).setDepth(1)); this.spin.push(ring);
+        add(this.add.image(s.x, s.y, 'stHub').setScale(0.75).setDepth(1));
+        for (let i = 0; i < 4; i++) {      // 航行灯の点滅
+          const a = (i / 4) * Math.PI * 2 + Math.PI / 4, b = add(this.add.image(s.x + Math.cos(a) * 165, s.y + Math.sin(a) * 165, 'glow').setScale(0.5).setTint(i % 2 ? 0xff4a4a : 0x5be37d).setBlendMode(Phaser.BlendModes.ADD).setDepth(1));
+          this.tweens.add({ targets: b, alpha: 0.1, duration: 700, yoyo: true, repeat: -1, delay: i * 350 });
+        }
+        add(this.add.text(s.x, s.y + 260, s.name, { fontSize: '30px', color: '#d8ffe4', fontFamily: FONT_HEAD, fontStyle: 'bold', stroke: '#02140a', strokeThickness: 6 }).setOrigin(0.5).setShadow(0, 0, '#5be37d', 14, true, true).setDepth(2));
         for (const f of FACILITIES.filter(x => x.station === s.id)) {
           const col = '#' + FAC_COLOR[f.kind].toString(16).padStart(6, '0');
-          g.lineStyle(3, FAC_COLOR[f.kind], 0.55).strokeCircle(f.x, f.y, f.r);
-          if (f.kind === 'dock') { add(this.add.text(s.x, s.y + 205, 'ドック：円に入ると修理・給油（復活地点）', { fontSize: '18px', color: '#8fa3bd', fontFamily: 'sans-serif' }).setOrigin(0.5)); continue; }
-          g.lineStyle(10, 0x7f93ad, 0.25).lineBetween(s.x + (f.x - s.x) * 0.18, s.y + (f.y - s.y) * 0.18, s.x + (f.x - s.x) * 0.8, s.y + (f.y - s.y) * 0.8);
-          add(this.add.image(f.x, f.y, `fac_${f.kind}`).setScale(1.05));
-          add(this.add.text(f.x, f.y + f.r + 24, FAC_LABEL[f.kind], { fontSize: '26px', color: col, fontFamily: 'sans-serif', fontStyle: 'bold', stroke: '#000', strokeThickness: 4 }).setOrigin(0.5));
-          add(this.add.text(f.x, f.y + f.r + 56, FAC_DESC[f.kind], { fontSize: '17px', color: '#c9d6ea', fontFamily: 'sans-serif', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5));
+          for (let i = 0; i < 48; i++) { const a0 = (i / 48) * Math.PI * 2; g.lineStyle(3, FAC_COLOR[f.kind], 0.55).beginPath().arc(f.x, f.y, f.r, a0, a0 + Math.PI / 40).strokePath(); }
+          if (f.kind === 'dock') { add(this.add.text(s.x, s.y + 298, 'ドック：円に入ると修理・給油（復活地点）', { fontSize: '18px', color: '#8fa3bd', fontFamily: FONT }).setOrigin(0.5)); continue; }
+          // ステーションから施設へ伸びる連絡通路（ガイド灯つき）
+          const x0 = s.x + (f.x - s.x) * 0.2, y0 = s.y + (f.y - s.y) * 0.2, x1 = s.x + (f.x - s.x) * 0.8, y1 = s.y + (f.y - s.y) * 0.8;
+          g.lineStyle(16, 0x2a3242, 0.8).lineBetween(x0, y0, x1, y1).lineStyle(2, 0x8a96aa, 0.6).lineBetween(x0, y0, x1, y1);
+          for (let t = 0; t <= 1; t += 0.08) g.fillStyle(FAC_COLOR[f.kind], 0.7).fillCircle(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, 3.5);
+          add(this.add.image(f.x, f.y, `fac_${f.kind}`).setScale(1.0).setDepth(1));
+          add(this.add.text(f.x, f.y + f.r + 24, FAC_LABEL[f.kind], { fontSize: '28px', color: col, fontFamily: FONT, fontStyle: 'bold', stroke: '#000', strokeThickness: 5 }).setOrigin(0.5));
+          add(this.add.text(f.x, f.y + f.r + 56, FAC_DESC[f.kind], { fontSize: '17px', color: '#c9d6ea', fontFamily: FONT, stroke: '#000', strokeThickness: 3 }).setOrigin(0.5));
         }
       }
       for (const d of DUNGEONS) {
-        const s = add(this.add.image(d.x, d.y, `dg_${d.kind}`).setVisible(false));
-        const t = add(this.add.text(d.x, d.y + 140, `${DUNGEON_LABEL[d.kind]}  Lv${d.level}`, { fontSize: '22px', color: '#c9d6ea', fontFamily: 'sans-serif' }).setOrigin(0.5).setVisible(false));
+        const s = add(this.add.image(d.x, d.y, `dg_${d.kind}`).setScale(1.05).setVisible(false));
+        const t = add(this.add.text(d.x, d.y + 140, `${DUNGEON_LABEL[d.kind]}  Lv${d.level}`, { fontSize: '22px', color: '#c9d6ea', fontFamily: FONT }).setOrigin(0.5).setVisible(false));
         this.dLabels.push({ d, t, s });
       }
     } else {
@@ -489,13 +506,21 @@ class Space extends Phaser.Scene {
         planet: [0x14201a, 0x3a4a2a, 0x55683a, 0x9fcf6a], station: [0x101822, 0x3a4654, 0x56636f, 0x7f93ad], military: [0x1c1214, 0x4a2a2a, 0x6a3a36, 0xd05a4a],
         mining: [0x1e1810, 0x5a4a30, 0x7a6440, 0xffc04a], research: [0x161228, 0x34284e, 0x4a3a6e, 0xc77dff], derelict: [0x121416, 0x34383e, 0x4a4f56, 0x8a909a] };
       const th = TH[L.theme ?? ''] ?? [L.kind === 'arena' ? 0x1a1430 : 0x101822, 0x3a4654, 0x56636f, 0x7f93ad];
-      g.fillStyle(th[0], 0.88).fillRect(0, 0, L.w, L.h);
-      g.lineStyle(2, 0xffffff, 0.04); for (let x = 0; x <= L.w; x += 100) g.lineBetween(x, 0, x, L.h); for (let y = 0; y <= L.h; y += 100) g.lineBetween(0, y, L.w, y);
-      for (const w of L.walls) { g.fillStyle(0x000000, 0.4).fillRect(w.x + 10, w.y + 14, w.w, w.h); }
-      for (const w of L.walls) { g.fillStyle(th[1]).fillRect(w.x, w.y, w.w, w.h).fillStyle(th[2]).fillRect(w.x + 5, w.y + 5, Math.max(0, w.w - 10), Math.max(0, w.h - 10)).lineStyle(2, th[3], 0.55).strokeRect(w.x, w.y, w.w, w.h); }
-      g.lineStyle(8, L.kind === 'arena' ? 0xc77dff : 0xff5d5d, 0.6).strokeRect(0, 0, L.w, L.h);
-      if (L.exit) { add(this.add.image(L.exit.x, L.exit.y, 'portal')); add(this.add.text(L.exit.x, L.exit.y + 100, '出口（宇宙へ）', { fontSize: '22px', color: '#bff5cf', fontFamily: 'sans-serif' }).setOrigin(0.5)); }
-      if (L.kind === 'dungeon') add(this.add.text(L.w / 2, 60, L.title, { fontSize: '40px', color: '#c9d6ea', fontFamily: 'sans-serif' }).setOrigin(0.5).setAlpha(0.6));
+      // 床: 金属パネルの模様にテーマの色を掛ける
+      const lift = (c: number, k: number) => (Math.min(255, ((c >> 16) & 255) * k) << 16) | (Math.min(255, ((c >> 8) & 255) * k) << 8) | Math.min(255, (c & 255) * k);
+      g.setDepth(-5); add(this.add.tileSprite(0, 0, L.w, L.h, 'floor').setOrigin(0).setTint(lift(th[0], 2.2)).setAlpha(0.95).setDepth(-6));
+      for (const w of L.walls) g.fillStyle(0x000000, 0.45).fillRect(w.x + 12, w.y + 16, w.w, w.h);
+      const wg = add(this.add.graphics().setDepth(-4)), eg = add(this.add.graphics().setDepth(-3).setBlendMode(Phaser.BlendModes.ADD));
+      for (const w of L.walls) {
+        wg.fillStyle(th[1]).fillRect(w.x, w.y, w.w, w.h).fillStyle(th[2]).fillRect(w.x + 6, w.y + 6, Math.max(0, w.w - 12), Math.max(0, w.h - 12));
+        wg.fillStyle(0xffffff, 0.07).fillRect(w.x + 6, w.y + 6, Math.max(0, w.w - 12), 4).fillStyle(0x000000, 0.25).fillRect(w.x + 6, w.y + w.h - 10, Math.max(0, w.w - 12), 4);
+        if (w.w > 60 && w.h > 60) { wg.lineStyle(2, 0x000000, 0.25); for (let x = w.x + 40; x < w.x + w.w - 20; x += 60) wg.lineBetween(x, w.y + 8, x, w.y + w.h - 8); }
+        eg.lineStyle(3, th[3], 0.55).strokeRect(w.x + 1, w.y + 1, w.w - 2, w.h - 2);
+      }
+      const edge = L.kind === 'arena' ? 0xc77dff : 0xff5d5d;
+      eg.lineStyle(14, edge, 0.18).strokeRect(0, 0, L.w, L.h).lineStyle(4, edge, 0.8).strokeRect(0, 0, L.w, L.h);
+      if (L.exit) { const pt = add(this.add.image(L.exit.x, L.exit.y, 'portal').setBlendMode(Phaser.BlendModes.ADD)); this.spin.push(pt); add(this.add.text(L.exit.x, L.exit.y + 100, '出口（宇宙へ）', { fontSize: '22px', color: '#bff5cf', fontFamily: FONT }).setOrigin(0.5)); }
+      if (L.kind === 'dungeon') add(this.add.text(L.w / 2, 60, L.title, { fontSize: '44px', color: '#c9d6ea', fontFamily: FONT_HEAD }).setOrigin(0.5).setAlpha(0.6));
     }
   }
   dropView(v: View) { v.spr.destroy(); v.flame?.destroy(); v.label?.destroy(); v.bar?.destroy(); v.ring?.destroy(); }
@@ -505,20 +530,20 @@ class Space extends Phaser.Scene {
     const type = e[1];
     if (type === 1) {
       const pm = pmeta.get(e[0] as number) ?? { color: 'blue', name: '?' };
-      v = { spr: this.add.image(0, 0, `frame_${pm.color}`).setScale(0.5).setDepth(4), flame: this.add.image(0, 0, 'flame').setOrigin(1, 0.5).setScale(0.5).setDepth(3),
-        label: this.add.text(0, 0, pm.name, { fontSize: '16px', color: '#ffffff', fontFamily: 'sans-serif', stroke: '#000', strokeThickness: 3, resolution: Math.min(3, devicePixelRatio || 1) }).setOrigin(0.5).setDepth(7),
+      v = { spr: this.add.image(0, 0, `frame_${pm.color}`).setScale(0.5).setDepth(4), flame: this.add.image(0, 0, 'flame').setOrigin(1, 0.5).setScale(0.5).setDepth(3).setBlendMode(Phaser.BlendModes.ADD),
+        label: this.add.text(0, 0, pm.name, { fontSize: '16px', color: '#ffffff', fontFamily: FONT, stroke: '#000', strokeThickness: 3, resolution: Math.min(3, devicePixelRatio || 1) }).setOrigin(0.5).setDepth(7),
         bar: this.add.graphics().setDepth(7), ring: this.add.graphics().setDepth(4) };
     } else if (type === 3) {
       const T = ENEMY_TYPES[e[6] as number] ?? ENEMY_TYPES[0], gr = Number(e[7]) || 0;
       v = { spr: this.add.image(0, 0, `en_${T.id}`).setDepth(4), bar: this.add.graphics().setDepth(7), ring: this.add.graphics().setDepth(3),
-        label: T.boss || gr >= 2 ? this.add.text(0, 0, `${gr ? RARITY[gr] + '装備の' : ''}${T.name}`, { fontSize: T.boss ? '20px' : '14px', color: RARITY_COLOR[gr], fontFamily: 'sans-serif', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5).setDepth(7) : undefined };
+        label: T.boss || gr >= 2 ? this.add.text(0, 0, `${gr ? RARITY[gr] + '装備の' : ''}${T.name}`, { fontSize: T.boss ? '20px' : '14px', color: RARITY_COLOR[gr], fontFamily: FONT, stroke: '#000', strokeThickness: 3 }).setOrigin(0.5).setDepth(7) : undefined };
     }
     else if (type === 4) v = { spr: this.add.image(0, 0, 'wreck').setDepth(2) };
     else if (type === 5) v = { spr: this.add.image(0, 0, 'mine').setDepth(2) };
     else if (type === 6) v = { spr: this.add.image(0, 0, 'missile').setDepth(5).setScale(0.8) };
     else if (type === 8) {
       v = { spr: this.add.image(0, 0, `wreck${e[4]}`).setScale(92 / 128).setRotation(Number(e[5])).setDepth(2), ring: this.add.graphics().setDepth(3),
-        label: this.add.text(0, 0, '', { fontSize: '16px', color: '#ffd9a0', fontFamily: 'sans-serif', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5).setDepth(7) };
+        label: this.add.text(0, 0, '', { fontSize: '16px', color: '#ffd9a0', fontFamily: FONT, stroke: '#000', strokeThickness: 3 }).setOrigin(0.5).setDepth(7) };
     }
     else v = { spr: this.add.image(0, 0, 'chest').setDepth(2) };
     v.t = Number(type); this.views.set(e[0] as number, v); return v;
@@ -532,8 +557,12 @@ class Space extends Phaser.Scene {
     drawBarrier(this.meRing, mx, my, me.a, alive ? myBarrier() : 0);
     this.meFlame.setVisible(alive && Math.hypot(me.vx, me.vy) > 40).setTexture(me.bst ? 'flameB' : 'flame').setPosition(mx - Math.cos(me.a) * 22, my - Math.sin(me.a) * 22).setRotation(me.a);
     cam.centerOn(mx, my);
+    this.bg.update(cam, mx, my, S.layout.kind !== 'space' || !y?.safe, S.layout.kind === 'space', dt);
+    for (const o of this.spin) (o as Phaser.GameObjects.Image).rotation += dt * (o.texture.key === 'portal' ? 0.8 : 0.03);
+    this.meShadow.setVisible(alive).setTexture(`frame_${S.color}`).setPosition(mx + 10, my + 14).setRotation(me.a);
+    const mvMe = alive && Math.hypot(me.vx, me.vy) > 40;
+    if (mvMe) this.fx.trail(mx - Math.cos(me.a) * 26, my - Math.sin(me.a) * 26, HEX[S.color] ?? 0x7fd4ff, 1, !!me.bst);
     if (S.layout.kind === 'space' && (this.propT -= dt) <= 0) { this.propT = 0.25; this.updateProps(mx, my); }
-    document.body.style.backgroundPosition = `${-mx * 0.08}px ${-my * 0.08}px`;
     this.aimG.clear();
     if (alive && TOUCH && touch.w) { this.aimG.lineStyle(3, 0xffb547, 0.35); this.aimG.lineBetween(mx + Math.cos(me.a) * 40, my + Math.sin(me.a) * 40, mx + Math.cos(me.a) * 420, my + Math.sin(me.a) * 420); }
     if (alive && !TOUCH) { this.aimG.lineStyle(2, 0xffffff, 0.18); this.aimG.lineBetween(mx + Math.cos(me.a) * 40, my + Math.sin(me.a) * 40, mx + Math.cos(me.a) * 300, my + Math.sin(me.a) * 300); }
@@ -563,6 +592,7 @@ class Space extends Phaser.Scene {
       if (type === 5) v.spr.setAlpha(0.5 + 0.5 * Math.sin(performance.now() / 150));
       if (type === 1) {
         const mv = Math.hypot((eb[2] as number) - (ea[2] as number), (eb[3] as number) - (ea[3] as number)) > 1;
+        if (mv) this.fx.trail(x - Math.cos(v.spr.rotation) * 26, yy - Math.sin(v.spr.rotation) * 26, HEX[pmeta.get(id)?.color ?? 'blue'] ?? 0x7fd4ff, 1, !!eb[6]);
         v.flame!.setVisible(mv).setTexture(eb[6] ? 'flameB' : 'flame').setPosition(x - Math.cos(v.spr.rotation) * 22, yy - Math.sin(v.spr.rotation) * 22).setRotation(v.spr.rotation);
         const team = eb[8] as number;
         v.label!.setPosition(x, yy - 46).setScale(1 / cam.zoom).setColor(team ? (team === S.team ? '#7fd4ff' : '#ff8a8a') : '#ffffff');
@@ -587,20 +617,21 @@ class Space extends Phaser.Scene {
       const age = stt - bl.t0;
       if (age > 2.5) { bl.spr?.destroy(); bullets.delete(id); continue; }
       if (bl.own) continue;
-      if (!bl.spr) bl.spr = this.add.image(0, 0, bl.color ? `laser_${bl.color}` : 'plasma').setScale(0.8).setRotation(Math.atan2(bl.vy, bl.vx)).setDepth(5);
+      if (!bl.spr) bl.spr = this.add.image(0, 0, bl.color ? `laser_${bl.color}` : 'plasma').setScale(0.8).setRotation(Math.atan2(bl.vy, bl.vx)).setDepth(5).setBlendMode(Phaser.BlendModes.ADD);
       const bx = bl.x + bl.vx * age, by = bl.y + bl.vy * age;
       if (S.layout.kind === 'space' && propHit(bx, by)) { bl.spr.destroy(); bullets.delete(id); continue; }
       bl.spr.setPosition(bx, by);
     }
     for (let n = localBullets.length - 1; n >= 0; n--) {
       const lb = localBullets[n]; lb.x += lb.vx * dt; lb.y += lb.vy * dt; lb.life -= dt;
-      if (!lb.spr) lb.spr = this.add.image(lb.x, lb.y, `laser_${S.color}`).setScale(lb.big ? 1.3 : 0.8).setDepth(5);
+      if (!lb.spr) lb.spr = this.add.image(lb.x, lb.y, `laser_${S.color}`).setScale(lb.big ? 1.3 : 0.8).setDepth(5).setBlendMode(Phaser.BlendModes.ADD);
       lb.spr.setPosition(lb.x, lb.y).setRotation(Math.atan2(lb.vy, lb.vx));
       if (lb.life <= 0 || (S.layout.kind === 'space' && propHit(lb.x, lb.y)) || (S.layout.walls.length && S.layout.walls.some(w => lb.x > w.x && lb.x < w.x + w.w && lb.y > w.y && lb.y < w.y + w.h))) { lb.spr.destroy(); localBullets.splice(n, 1); }
     }
     for (const e of events.splice(0)) {
-      if (e.k === 'boom' || e.k === 'kill') this.add.sprite(e.x, e.y, 'boom').setScale(e.k === 'kill' || ('big' in e && e.big) ? 1.7 : 1).setDepth(8).play('boom');
-      else if (e.k === 'hit') { this.add.sprite(e.x, e.y, 'boom').setScale(0.3).setDepth(8).play('boom'); for (const lb of localBullets) if (Math.hypot(lb.x - e.x, lb.y - e.y) < 50) lb.life = 0; }
+      const near = 'x' in e && Math.hypot(e.x - mx, e.y - my) < 900;
+      if (e.k === 'boom' || e.k === 'kill') { const sz = e.k === 'kill' || ('big' in e && e.big) ? 1.7 : 1; this.add.sprite(e.x, e.y, 'boom').setScale(sz).setDepth(8).setBlendMode(Phaser.BlendModes.ADD).play('boom'); this.fx.boom(e.x, e.y, sz, near); }
+      else if (e.k === 'hit') { this.fx.boom(e.x, e.y, 0.3, near); for (const lb of localBullets) if (Math.hypot(lb.x - e.x, lb.y - e.y) < 50) lb.life = 0; }
       else if (e.k === 'emp') { const c = this.add.circle(e.x, e.y, 20).setStrokeStyle(6, 0x7fd4ff, 0.9).setDepth(8); this.tweens.add({ targets: c, radius: e.r, alpha: 0, duration: 500, onComplete: () => c.destroy() }); }
       else if (e.k === 'flare') { for (let i = 0; i < 8; i++) { const s = this.add.circle(e.x, e.y, 6, 0xffe08a).setDepth(8); const an = i * Math.PI / 4; this.tweens.add({ targets: s, x: e.x + Math.cos(an) * 140, y: e.y + Math.sin(an) * 140, alpha: 0, duration: 700, onComplete: () => s.destroy() }); } }
       if (e.k === 'kill') feed(`${e.a} → ${e.v} 撃墜`);
@@ -687,7 +718,8 @@ setInterval(() => {
   // レーダー
   const W = radar.width, R = W / 2, range = S.layout.kind === 'space' ? st.radar : Math.max(S.layout.w, S.layout.h) * 0.6, Sc = R / range;
   rc.clearRect(0, 0, W, W); rc.save(); rc.beginPath(); rc.arc(R, R, R - 2, 0, 7); rc.clip();
-  rc.strokeStyle = 'rgba(140,170,220,.2)'; for (const r of [R / 2, R - 2]) { rc.beginPath(); rc.arc(R, R, r, 0, 7); rc.stroke(); }
+  rc.strokeStyle = 'rgba(79,214,255,.22)'; rc.lineWidth = 1.5; for (const r of [R / 3, (R * 2) / 3, R - 2]) { rc.beginPath(); rc.arc(R, R, r, 0, 7); rc.stroke(); }
+  rc.beginPath(); rc.moveTo(R, 0); rc.lineTo(R, W); rc.moveTo(0, R); rc.lineTo(W, R); rc.strokeStyle = 'rgba(79,214,255,.12)'; rc.stroke();
   const pt = (x: number, yy: number) => [R + (x - me.x) * Sc, R + (yy - me.y) * Sc];
   if (S.layout.kind === 'space') {
     for (const s of STATIONS) { const [px, py] = pt(s.x, s.y); rc.fillStyle = 'rgba(91,227,125,.35)'; rc.beginPath(); rc.arc(px, py, Math.max(4, s.safeR * Sc), 0, 7); rc.fill(); }

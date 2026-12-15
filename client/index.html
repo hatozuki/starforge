@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="assets/ships/arrow_blue_128.png">
 <title>STARFORGE</title>
 <style>
-:root{--vw:calc(var(--vw) * 1);--vh:calc(var(--vh) * 1);--ink:#e6eef8;--mut:#8fa3bd;--acc:#ffb547;--safe:#5be37d;--haz:#ff5d5d;--pan:rgba(8,14,30,.82);--line:rgba(140,170,220,.25)}
+:root{--vw:1vw;--vh:1vh;--sal:env(safe-area-inset-left,0px);--sar:env(safe-area-inset-right,0px);--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);--ink:#e6eef8;--mut:#8fa3bd;--acc:#ffb547;--safe:#5be37d;--haz:#ff5d5d;--pan:rgba(8,14,30,.82);--line:rgba(140,170,220,.25)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;min-width:0;touch-action:manipulation}  /* manipulation = ダブルタップで拡大しない */
 html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;touch-action:none;-ms-touch-action:none;user-select:none;-webkit-user-select:none;
   background:#050816 url(assets/fx/starfield_tile_1024.png) repeat;color:var(--ink);font:15px/1.45 "Hiragino Sans","Noto Sans JP","Yu Gothic UI",system-ui,sans-serif}
@@ -366,6 +366,8 @@ body.phone .diag .slotw .cell.eq{width:8.75cqw;height:8.75cqw}
 </div></div>
 <div id="wp" class="hud hide"><i>➤</i><span id="wpTxt"></span></div>
 <canvas id="radar" class="hud hide" width="300" height="300"></canvas>
+<div id="radarSweep" class="hud hide" aria-hidden="true"></div>
+<div id="vignette" aria-hidden="true"></div>
 <div id="feed" class="hud hide"></div>
 <div id="arena" class="hud hide"></div>
 <div id="center" class="hud hide"><div><div class="big" id="cBig"></div><div class="sm" id="cSm"></div></div></div>
@@ -456,8 +458,9 @@ kbd{background:#0b1730;border:1px solid var(--line);border-radius:4px;padding:0 
 details{margin-top:12px;color:var(--mut);font-size:13px}summary{cursor:pointer;color:var(--ink)}
 </style>
 <div id="login">
-  <div><h1 id="logo">Star Forge</h1><p id="tagline">宇宙を探索し、戦利品を持ち帰れ。帰り道こそ最も危険だ。</p><div id="lstatus" role="status"></div></div>
-  <button id="playBtn" aria-label="出撃する">▷</button>
+  <div class="hero" aria-hidden="true"><i class="planet"></i><img src="assets/ships/frame_blue_256.png" alt=""><b class="thrust"></b></div>
+  <div><p class="kicker">DEEP SPACE PvPvE / SECTOR HELIOS</p><h1 id="logo">STARFORGE</h1><p id="tagline">宇宙を探索し、戦利品を持ち帰れ。帰り道こそ最も危険だ。</p><div id="lstatus" role="status"></div></div>
+  <button id="playBtn" aria-label="出撃する"><span>LAUNCH</span><small>出撃</small></button>
 </div>
 <div class="tico" id="titleIcons">
   <button class="ico gear" aria-label="設定" onclick="document.getElementById('settings').classList.remove('hide')">⚙</button>
@@ -486,6 +489,106 @@ details{margin-top:12px;color:var(--mut);font-size:13px}summary{cursor:pointer;c
   <div id="newsBody"></div>
 </div></div>
 
+
+<style>
+/* ================= SF テーマ（見た目の上書き。配置は上の規則のまま） ================= */
+:root{--cy:#4fd6ff;--cy2:rgba(79,214,255,.55);--line:rgba(79,214,255,.28);--pan:rgba(5,12,26,.8);--mut:#8aa4c4;--ink:#e4f2ff;
+  --cut:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
+html,body{font-family:"Rajdhani","Noto Sans JP","Hiragino Sans","Yu Gothic UI",system-ui,sans-serif;font-weight:500;
+  background:#02040b radial-gradient(ellipse at 70% 20%,rgba(60,40,140,.35),transparent 60%),radial-gradient(ellipse at 20% 80%,rgba(10,90,120,.3),transparent 55%)}
+html,body{background-image:radial-gradient(ellipse at 70% 20%,rgba(60,40,140,.35),transparent 60%),radial-gradient(ellipse at 20% 80%,rgba(10,90,120,.3),transparent 55%),url(assets/fx/starfield_tile_1024.png)}
+#vignette{position:fixed;inset:0;z-index:4;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,6,.55) 100%),
+  repeating-linear-gradient(0deg,rgba(255,255,255,.018) 0 1px,transparent 1px 3px)}
+#login~#vignette,#vignette{display:block}
+/* ボタン */
+button{background:linear-gradient(180deg,rgba(24,58,92,.92),rgba(10,26,46,.92));border:1px solid rgba(79,214,255,.32);border-radius:3px;letter-spacing:.02em;
+  transition:border-color .15s,box-shadow .15s,background .15s}
+button:not(:disabled):hover{border-color:var(--cy);box-shadow:0 0 12px rgba(79,214,255,.35),inset 0 0 10px rgba(79,214,255,.12)}
+button.pri{background:linear-gradient(180deg,#ffd27a,#ff9e2c);color:#1a0d00;clip-path:var(--cut);border-radius:0;text-shadow:0 1px 0 rgba(255,255,255,.35)}
+button.pri:not(:disabled):hover{box-shadow:none;filter:brightness(1.1)}
+input,select{background:rgba(4,12,26,.9);border:1px solid rgba(79,214,255,.3);border-radius:3px}
+input:focus,select:focus{border-color:var(--cy);box-shadow:0 0 10px rgba(79,214,255,.3);outline:0}
+kbd{font-family:"Orbitron",sans-serif;font-size:10px;border-color:var(--cy2);color:var(--cy)}
+/* HUD パネル: 角を切った枠と走査線 */
+.p{border-radius:0;clip-path:var(--cut);border:1px solid var(--line);
+  background:linear-gradient(135deg,rgba(14,34,60,.86),rgba(4,10,22,.78)),repeating-linear-gradient(0deg,rgba(79,214,255,.04) 0 1px,transparent 1px 4px);
+  box-shadow:inset 0 0 18px rgba(79,214,255,.08)}
+#hudL .p{position:relative;border-left:3px solid var(--cy)}
+#cr,#ping,#pos,#menuCredits,.qtyv,#arena{font-family:"Orbitron","Rajdhani",sans-serif;font-weight:700;letter-spacing:.04em}
+#cr{font-size:12px}#ping{font-size:10px;color:var(--mut)}
+.zone{border-radius:0;clip-path:polygon(6px 0,100% 0,calc(100% - 6px) 100%,0 100%);padding:1px 12px;letter-spacing:.08em}
+.zone.safe{background:linear-gradient(90deg,rgba(91,227,125,.35),rgba(91,227,125,.1));color:#b8ffcc}
+.zone.haz{background:linear-gradient(90deg,rgba(255,70,70,.45),rgba(255,70,70,.12));color:#ffc4c4;animation:hazP 2s ease-in-out infinite}
+@keyframes hazP{50%{background:linear-gradient(90deg,rgba(255,70,70,.65),rgba(255,70,70,.2))}}
+.lbl2{font-family:"Orbitron",sans-serif;font-size:9px;letter-spacing:.12em;color:var(--cy)}
+.bar{height:7px;border-radius:0;background:rgba(0,0,0,.55);border:1px solid rgba(79,214,255,.18);clip-path:polygon(0 0,100% 0,calc(100% - 5px) 100%,0 100%)}
+.bar i{border-radius:0;box-shadow:0 0 8px currentColor}
+.bar::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 9px,rgba(0,0,0,.55) 9px 11px);pointer-events:none}
+#hp{background:linear-gradient(90deg,#1fd17a,#7dffc0)!important;color:#3dffa0}
+#en{background:linear-gradient(90deg,#1a8cff,#7fe0ff)!important;color:#4fd6ff}
+#fu{color:#ffb547}
+#combat{font-weight:700;letter-spacing:.04em;text-shadow:0 0 8px rgba(255,93,93,.6)}
+/* レーダー: 走査する光 */
+#radar{background:radial-gradient(circle,rgba(8,40,60,.82),rgba(2,10,20,.85) 70%);border:1px solid var(--cy2);box-shadow:0 0 18px rgba(79,214,255,.25),inset 0 0 22px rgba(79,214,255,.15)}
+#radarSweep{position:fixed;z-index:5;pointer-events:none;top:calc(8px + var(--sat));right:calc(8px + var(--sar));width:min(150px,calc(var(--vw) * 28));aspect-ratio:1;border-radius:50%;
+  background:conic-gradient(from 0deg,rgba(79,214,255,.32),rgba(79,214,255,0) 22%,transparent);animation:sweep 3.2s linear infinite;mix-blend-mode:screen}
+body.phone #radarSweep{width:96px}
+@keyframes sweep{to{transform:rotate(360deg)}}
+#feed div{border-radius:0;clip-path:polygon(8px 0,100% 0,100% 100%,0 100%,0 8px);border-right:2px solid var(--cy2);background:linear-gradient(270deg,rgba(14,34,60,.9),rgba(5,12,26,.6))}
+#arena{border-radius:0;clip-path:var(--cut);background:linear-gradient(180deg,rgba(40,16,60,.92),rgba(10,6,24,.9));box-shadow:inset 0 0 18px rgba(199,125,255,.3)}
+#center .big{font-family:"Orbitron","Noto Sans JP",sans-serif;letter-spacing:.08em;color:#ff7a7a;text-shadow:0 0 24px rgba(255,60,60,.7),0 4px 20px #000}
+/* 右上のメニューと、スマホの攻撃ボタン */
+.mi{background:radial-gradient(circle at 50% 35%,rgba(30,70,110,.85),rgba(4,12,26,.85));border:1px solid var(--cy2);box-shadow:0 0 10px rgba(79,214,255,.2)}
+.mi svg{fill:#bfeaff;filter:drop-shadow(0 0 4px rgba(79,214,255,.6))}
+.mi small{font-family:"Rajdhani","Noto Sans JP",sans-serif;font-weight:700;letter-spacing:.05em}
+.atk{background:radial-gradient(circle at 50% 35%,rgba(30,60,100,.8),rgba(4,10,24,.82));border:2px solid var(--cy2);box-shadow:0 0 14px rgba(79,214,255,.3),inset 0 0 14px rgba(79,214,255,.18)}
+#atk0{border-color:#ffb547;box-shadow:0 0 18px rgba(255,181,71,.4),inset 0 0 16px rgba(255,181,71,.22)}
+.atk::before{content:"";position:absolute;inset:-7px;border-radius:50%;border:1px dashed rgba(79,214,255,.3);pointer-events:none}
+.atk.on{box-shadow:0 0 0 4px rgba(79,214,255,.25),0 0 24px rgba(79,214,255,.6)}
+.atk small{font-weight:700;letter-spacing:.04em}
+#hudB .prompt{border-radius:0;clip-path:var(--cut)}
+#hudB #actBtn{background:linear-gradient(180deg,#ffffff,#cfe6ff);color:#061426}
+/* 全画面メニュー（格納庫・持ち物・倉庫など） */
+#menu,.ovl{background:radial-gradient(ellipse at 80% 0%,rgba(40,60,150,.28),transparent 55%),radial-gradient(ellipse at 0% 100%,rgba(10,110,140,.2),transparent 50%),
+  linear-gradient(rgba(79,214,255,.035) 1px,transparent 1px) 0 0/40px 40px,linear-gradient(90deg,rgba(79,214,255,.035) 1px,transparent 1px) 0 0/40px 40px,linear-gradient(180deg,#030812,#060d1e)}
+.mhead{border-bottom:1px solid var(--line);margin-bottom:6px;position:relative}
+.mhead::after{content:"";position:absolute;left:0;bottom:-1px;width:120px;height:2px;background:var(--cy);box-shadow:0 0 8px var(--cy)}
+.mhead .ttl,.phead h2,.modal h2{font-family:"Orbitron","Noto Sans JP",sans-serif;letter-spacing:.06em;font-weight:700}
+#menuTabs button{border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:var(--mut);font-weight:700;letter-spacing:.04em}
+#menuTabs button:hover{box-shadow:none;color:#fff}
+#menuTabs button.on{background:linear-gradient(180deg,transparent,rgba(79,214,255,.16));border-bottom-color:var(--cy);color:#fff;text-shadow:0 0 8px rgba(79,214,255,.7)}
+.pbx{border-radius:0;clip-path:var(--cut);border:1px solid var(--line);background:linear-gradient(160deg,rgba(14,32,58,.55),rgba(4,10,22,.55))}
+.pbody h3,.modal h3,#menuBody h3{font-family:"Rajdhani","Noto Sans JP",sans-serif;font-weight:700;letter-spacing:.08em;color:var(--cy);text-transform:uppercase;border-left:3px solid var(--cy);padding-left:8px}
+.panel,.modal .box,#sheetBody{border-radius:0;clip-path:var(--cut);border:1px solid var(--cy2);background:linear-gradient(160deg,rgba(10,26,48,.98),rgba(3,8,18,.98))}
+.cell{border-radius:2px;border-color:rgba(79,214,255,.22);background:linear-gradient(160deg,rgba(10,24,44,.85),rgba(3,8,18,.85))}
+.cell.full{background:radial-gradient(circle at 50% 40%,rgba(40,80,130,.7),rgba(8,18,36,.9))}
+.cell.full:hover{border-color:var(--cy);box-shadow:0 0 10px rgba(79,214,255,.45)}
+.setrow{border-radius:0;clip-path:var(--cut)}
+.note{color:var(--mut)}
+/* タイトル画面 */
+#login{background:radial-gradient(ellipse at 50% 120%,rgba(255,140,60,.18),transparent 50%),radial-gradient(ellipse at 50% 40%,rgba(40,60,170,.25),rgba(2,4,12,.6) 70%);overflow:hidden}
+#login::before{content:"";position:absolute;inset:-50%;background:url(assets/fx/starfield_tile_1024.png);opacity:.5;animation:drift 120s linear infinite;z-index:-1}
+@keyframes drift{to{transform:translate(-1024px,-512px)}}
+.hero{position:absolute;inset:0;pointer-events:none;z-index:-1}
+.hero .planet{position:absolute;right:-12vmax;bottom:-30vmax;width:70vmax;height:70vmax;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#ffd9a0 0,#c8743a 25%,#5a2412 55%,#12060a 75%);box-shadow:0 0 120px rgba(255,140,60,.35),inset -40px -40px 120px rgba(0,0,0,.8);opacity:.85}
+.hero img{position:absolute;left:14%;top:58%;width:min(22vmin,180px);transform:rotate(-28deg);filter:drop-shadow(0 0 18px rgba(79,214,255,.5));animation:bob 5s ease-in-out infinite}
+.hero .thrust{position:absolute;left:calc(14% - min(9vmin,74px));top:calc(58% + min(13vmin,104px));width:min(12vmin,96px);height:min(3vmin,24px);border-radius:50%;
+  background:radial-gradient(ellipse at right,#fff,#7fe0ff 30%,rgba(79,214,255,0) 70%);transform:rotate(-28deg);filter:blur(2px);animation:bob 5s ease-in-out infinite,flick .12s steps(2) infinite}
+@keyframes bob{50%{translate:0 -10px}}@keyframes flick{50%{opacity:.7}}
+.kicker{margin:0 0 10px;text-align:center;font-family:"Orbitron",sans-serif;font-size:clamp(10px,calc(var(--vw) * 1.3),13px);letter-spacing:.45em;color:var(--cy);text-shadow:0 0 10px rgba(79,214,255,.7)}
+#logo{font-family:"Orbitron",sans-serif;font-weight:900;letter-spacing:.14em;margin-right:-.14em;font-size:clamp(38px,calc(var(--vw) * 8.2),112px);background:linear-gradient(180deg,#ffffff 15%,#bfe8ff 50%,#4fa8ff 70%,#ffb547 100%);-webkit-background-clip:text;background-clip:text;
+  filter:drop-shadow(0 0 22px rgba(79,170,255,.55)) drop-shadow(0 4px 0 rgba(0,0,0,.6))}
+#tagline{letter-spacing:.12em;color:#b8cce4;font-weight:600}
+#playBtn{position:relative;clip-path:polygon(18px 0,calc(100% - 18px) 0,100% 50%,calc(100% - 18px) 100%,18px 100%,0 50%);border-radius:0;border:0;
+  background:linear-gradient(180deg,rgba(255,200,110,.95),rgba(255,140,40,.95));color:#1a0b00;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;height:62px;box-shadow:none}
+#playBtn span{font-family:"Orbitron",sans-serif;font-weight:900;font-size:22px;letter-spacing:.3em;margin-right:-.3em;line-height:1.1}
+#playBtn small{font-size:11px;font-weight:700;letter-spacing:.3em;opacity:.75}
+#playBtn:hover{background:linear-gradient(180deg,#ffe0a0,#ffa040);filter:drop-shadow(0 0 16px rgba(255,170,60,.6))}
+#playBtn::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.55) 50%,transparent 70%);transform:translateX(-120%);animation:shine 3.2s ease-in-out infinite}
+@keyframes shine{60%,100%{transform:translateX(120%)}}
+.ico{border-radius:3px;background:rgba(6,18,36,.75);border:1px solid var(--cy2)}
+</style>
 <script type="module" src="./main.ts"></script>
 </body>
 </html>
