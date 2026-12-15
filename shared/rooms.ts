@@ -95,7 +95,13 @@ export function dungeonLayout(d: Dungeon): RoomLayout & { spots: { x: number; y:
   // 入口のまわりとボスのまわりは空ける
   const clear = (cx: number, cy: number, rad: number) => { walls = walls.filter(o => !(cx + rad > o.x && cx - rad < o.x + o.w && cy + rad > o.y && cy - rad < o.y + o.h)); };
   clear(160, H / 2, 260); clear(boss.x, boss.y, 200);
-  const free = (x: number, y: number, pad = 70) => x > pad && y > pad && x < W - pad && y < H - pad && !walls.some(o => x > o.x - pad && x < o.x + o.w + pad && y > o.y - pad && y < o.y + o.h + pad);
+  // 入口から行ける場所を調べる（洞窟の閉じた穴などに敵や宝箱を置かないため）
+  const RC = 40, rcols = Math.ceil(W / RC), rrows = Math.ceil(H / RC), reach = new Uint8Array(rcols * rrows);
+  const blocked = (cx: number, cy: number) => { const x = cx * RC + RC / 2, y = cy * RC + RC / 2; return x < 22 || y < 22 || x > W - 22 || y > H - 22 || walls.some(o => x > o.x - 24 && x < o.x + o.w + 24 && y > o.y - 24 && y < o.y + o.h + 24); };
+  { const st = [[Math.floor(160 / RC), Math.floor(H / 2 / RC)]]; reach[st[0][1] * rcols + st[0][0]] = 1;
+    while (st.length) { const [x, y] = st.pop()!; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= rcols || ny >= rrows || reach[ny * rcols + nx] || blocked(nx, ny)) continue; reach[ny * rcols + nx] = 1; st.push([nx, ny]); } } }
+  const reachable = (x: number, y: number) => !!reach[Math.floor(y / RC) * rcols + Math.floor(x / RC)];
+  const free = (x: number, y: number, pad = 70) => x > pad && y > pad && x < W - pad && y < H - pad && reachable(x, y) && !walls.some(o => x > o.x - pad && x < o.x + o.w + pad && y > o.y - pad && y < o.y + o.h + pad);
   const pick = (x0: number, x1: number) => { for (let i = 0; i < 400; i++) { const x = x0 + r() * (x1 - x0), y = 120 + r() * (H - 240); if (free(x, y, 110)) return { x, y }; } return null; };
   const spots: { x: number; y: number }[] = [];
   for (let i = 0, want = 3 + Math.min(9, Math.floor(d.level * 0.9) + Math.floor(r() * 2)); i < 600 && spots.length < want; i++) {
