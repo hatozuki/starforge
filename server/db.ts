@@ -1,6 +1,6 @@
 import Database from 'better-sqlite3';
 import { createHash, randomBytes } from 'node:crypto';
-import { DEFAULT_EQUIP, ITEMS, RECIPES, RENAMED, SLOTS, START_CREDITS, fitsSlot, type Cargo, type Equip, type Slot } from '../shared/defs';
+import { DEFAULT_EQUIP, ITEMS, RECIPES, RENAMED, item, rollKey, shopPrice, SLOTS, START_CREDITS, fitsSlot, type Cargo, type Equip, type Slot } from '../shared/defs';
 
 /** 失敗したときに画面へ出す理由つきの例外 */
 export class Refuse extends Error {}
@@ -61,7 +61,7 @@ export class Store {
     for (const r of old) { const s = String(r.loc).slice(6); if ((SLOTS as string[]).includes(s) && fitsSlot(r.def, s as Slot)) taken.add(r.account_id + ':' + s); }
     for (const r of old) {
       const s = String(r.loc).slice(6); if ((SLOTS as string[]).includes(s) && fitsSlot(r.def, s as Slot)) continue;
-      const k = ITEMS[r.def]?.stats?.kind;
+      const k = ITEMS[r.def.split('~')[0]]?.stats?.kind;
       const want: Slot[] = k === 'bullet' ? ['atkC', 'atkL', 'atkR'] : k === 'missile' || k === 'mine' ? ['atkL', 'atkR', 'atkC'] : k === 'emp' ? ['atkR', 'atkL', 'atkC']
         : SLOTS.filter(x => fitsSlot(r.def, x));
       const to = want.find(x => fitsSlot(r.def, x) && !taken.has(r.account_id + ':' + x));
@@ -133,7 +133,7 @@ export class Store {
   }
   private take(acc: number, def: string, loc: string, n: number) {
     if (n <= 0) return;
-    if (this.qty(acc, def, loc) < n) throw new Refuse(`${ITEMS[def]?.name ?? def}が足りません`);
+    if (this.qty(acc, def, loc) < n) throw new Refuse(`${item(def)?.name ?? def}が足りません`);
     this.db.prepare('UPDATE items SET qty=qty-? WHERE account_id=? AND def=? AND loc=?').run(n, acc, def, loc);
     this.db.prepare('DELETE FROM items WHERE account_id=? AND def=? AND loc=? AND qty=0').run(acc, def, loc);
   }
@@ -226,33 +226,37 @@ export class Store {
       for (const [d, n] of Object.entries(safe)) this.move(acc, d, 'safe', 'storage', n, 'dock');
     });
   }
-  craft(acc: number, recipeId: string, times: number) {
+  /** 製作。部品は1つずつレアリティと個体値が決まる（rnd を渡す） */
+  craft(acc: number, recipeId: string, times: number, rnd: () => number = Math.random) {
     const r = RECIPES.find(x => x.id === recipeId); if (!r) throw new Refuse('レシピがありません');
     times = Math.max(1, Math.min(20, times | 0));
+    const made: string[] = [];
     this.tx(() => {
       for (const [d, n] of Object.entries(r.need)) this.take(acc, d, 'storage', n * times);
-      this.add(acc, r.out, 'storage', r.n * times, 'craft');
+      if (ITEMS[r.out]?.part) for (let i = 0; i < r.n * times; i++) { const k = rollKey(r.out, rnd, 1); this.add(acc, k, 'storage', 1, 'craft'); made.push(k); }
+      else this.add(acc, r.out, 'storage', r.n * times, 'craft');
     });
-    return r.n * times;
+    return { n: r.n * times, made };
   }
   sell(acc: number, def: string, n: number) {
-    const it = ITEMS[def]; n = n | 0; if (!it || !it.price || n <= 0) throw new Refuse('売れません');
+    const it = item(def); n = n | 0; if (!it || !it.price || n <= 0) throw new Refuse('売れません');
     this.tx(() => { this.take(acc, def, 'storage', n); this.log(acc, def, n, 'storage', 'shop', 'sell'); this.db.prepare('UPDATE accounts SET credits=credits+? WHERE id=?').run(it.price * n, acc); });
     return it.price * n;
   }
   buy(acc: number, def: string, n: number) {
-    const it = ITEMS[def]; n = n | 0; if (!it?.buy || n <= 0 || n > 99) throw new Refuse('店では買えません');
+    const it = ITEMS[def], price = shopPrice(def); n = n | 0; if (!it || !price || n <= 0 || n > 99) throw new Refuse('店では買えません');
     this.tx(() => {
-      const cost = it.buy! * n;
+      const cost = price * n;
       if ((this.account(acc).credits as number) < cost) throw new Refuse('クレジットが足りません');
       this.db.prepare('UPDATE accounts SET credits=credits-? WHERE id=?').run(cost, acc);
-      this.add(acc, def, 'storage', n, 'buy', 'shop');
+      if (it.part) for (let i = 0; i < n; i++) this.add(acc, rollKey(def, Math.random, 0, 0), 'storage', 1, 'buy', 'shop');   // 店の部品はコモン
+      else this.add(acc, def, 'storage', n, 'buy', 'shop');
     });
   }
   // 取引所: 出品した品は market 表に「預かり」として移り、売れた瞬間に代金と品を1つのトランザクションで入れ替える
   list(acc: number, def: string, n: number, price: number) {
     n = n | 0; price = Math.round(price);
-    if (!ITEMS[def] || n <= 0 || price <= 0 || price > 1_000_000) throw new Refuse('出品の内容が正しくありません');
+    if (!item(def) || n <= 0 || price <= 0 || price > 1_000_000) throw new Refuse('出品の内容が正しくありません');
     this.tx(() => {
       if ((this.db.prepare('SELECT COUNT(*) c FROM market WHERE seller=?').get(acc) as any).c >= 10) throw new Refuse('出品は10件までです');
       this.take(acc, def, 'storage', n);

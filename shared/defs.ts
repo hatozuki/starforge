@@ -16,7 +16,7 @@ export const SLOT_JA: Record<Slot, string> = {
 };
 /** アイテムがその枠に付けられるか。フレアは後部の防御枠だけ */
 export const fitsSlot = (def: string | undefined, slot: Slot) => {
-  const it = def ? ITEMS[def] : undefined;
+  const it = def ? item(def) : undefined;
   if (!it?.part || it.part !== KIND_OF[slot]) return false;
   if (it.rearOnly && slot !== 'defB') return false;
   return true;
@@ -32,7 +32,7 @@ export function weaponGroups(eq: Equip): { def: string; slots: Slot[] }[] {
   const out: { def: string; slots: Slot[] }[] = [];
   for (const s of ['atkC', 'atkL', 'atkR'] as Slot[]) {
     const d = eq[s]; if (!d) continue;
-    const g = out.find(o => o.def === d); if (g) g.slots.push(s); else out.push({ def: d, slots: [s] });
+    const g = out.find(o => baseOf(o.def) === baseOf(d)); if (g) g.slots.push(s); else out.push({ def: d, slots: [s] });   // 同じ武器なら個体値が違っても1つのボタン
   }
   return out;
 }
@@ -42,6 +42,8 @@ export const DIR_SLOT: Slot[] = ['defC', 'defR', 'defB', 'defL'];   // 0前 1右
 export interface ItemDef {
   id: string; name: string; weight: number; price: number;     // weight = 1個の重さ(kg)、price = 店に売るときの値段（0なら売れない）
   part?: PartKind; rearOnly?: boolean; desc?: string; stats?: PartStats; buy?: number;  // part = 部品の種類、buy = 店で買える値段
+  /** 1つずつの部品だけ: レアリティ(0コモン〜4レジェンダリー)と、性能ごとの個体値(0〜100) */
+  rarity?: number; iv?: Partial<Record<keyof PartStats, number>>; base?: string;
 }
 export interface PartStats {
   dmg?: number; cd?: number; speed?: number; spread?: number; life?: number; ammo?: string;
@@ -136,20 +138,80 @@ export const DEFAULT_EQUIP: Equip = { atkC: 'laser_mk1', engine: 'engine_std', b
 export const START_CREDITS = 300;
 /** 燃料満タン(100%)の重さ。燃料は貯蔵タンクの下段に入り、弾薬と重さを分け合う */
 export const FUEL_KG = 2.0;
-export const itemName = (id: string) => ITEMS[id]?.name ?? id;
+// ======================= レアリティと個体値 =======================
+// 部品は1つずつ別物。アイテムの名前（キー）に「元の部品~レアリティ~種」を入れて、種から性能を毎回同じに計算する。
+// 例: laser_mk1~3~k2x9a = エピックのレーザー。数で数える仕組み（倉庫・取引所など）はそのまま使える。
+export const RARITY = ['コモン', 'アンコモン', 'レア', 'エピック', 'レジェンダリー'] as const;
+export const RARITY_COLOR = ['#b8c4d4', '#5be37d', '#4fb3ff', '#c77dff', '#ffb547'];
+/** 個体値は0〜100。レアリティごとの範囲は重ならない（コモン0〜19、アンコモン20〜39 … レジェンダリー80〜100） */
+export const IV_BAND = (r: number) => [r * 20, r === 4 ? 100 : r * 20 + 19] as const;
+export const baseOf = (key: string) => key.split('~')[0];
+/** 個体値で変わる性能と、0〜100 を実際の倍率にする式（良いほど値が大きい/クールダウンは短い） */
+const ROLL: Partial<Record<keyof PartStats, { ja: string; f: (base: number, q: number) => number; unit?: string; lowGood?: boolean; int?: boolean }>> = {
+  dmg: { ja: '攻撃力', f: (b, q) => Math.round(b * (0.8 + 0.5 * q) * 10) / 10 },
+  cd: { ja: 'クールダウン（連射の間隔）', f: (b, q) => Math.round(b * (1.2 - 0.4 * q) * 1000) / 1000, unit: '秒', lowGood: true },
+  radius: { ja: '効果範囲', f: (b, q) => Math.round(b * (0.85 + 0.35 * q)) },
+  guard: { ja: 'ダメージ軽減', f: (b, q) => Math.round((b + (q - 0.5) * 0.2) * 100) / 100 },
+  addSpeed: { ja: '巡航速度', f: (b, q) => Math.round(b * (0.7 + 0.6 * q)) },
+  boost: { ja: 'ブースト倍率', f: (b, q) => Math.round((1 + (b - 1) * (0.8 + 0.4 * q)) * 100) / 100 },
+  drain: { ja: 'ブーストの消費', f: (b, q) => Math.round(b * (1.15 - 0.3 * q)), lowGood: true },
+  turnMul: { ja: '旋回性能', f: (b, q) => Math.round((1 + (b - 1) * (0.6 + 0.8 * q)) * 100) / 100 },
+  addEquipKg: { ja: '重量限界', f: (b, q) => Math.round(b * (0.67 + 0.67 * q) * 2) / 2, unit: 'kg' },
+  addSlots: { ja: '保管庫のマス', f: (b, q) => Math.max(1, Math.round(b * (0.7 + 0.6 * q))), int: true },
+  addBankSlots: { ja: 'メモリーバンクのマス', f: (b, q) => Math.max(1, Math.round(b * (0.7 + 0.6 * q))), int: true },
+  addTankSlots: { ja: '貯蔵タンクのマス', f: (b, q) => Math.max(1, Math.round(b * (0.5 + 1.1 * q))), int: true },
+  addCargo: { ja: '保管庫の重さ', f: (b, q) => Math.round(b * (0.7 + 0.6 * q) * 2) / 2, unit: 'kg' },
+  addBank: { ja: 'メモリーバンクの重さ', f: (b, q) => Math.round(b * (0.7 + 0.6 * q) * 2) / 2, unit: 'kg' },
+  addTank: { ja: '貯蔵タンクの重さ', f: (b, q) => Math.round(b * (0.7 + 0.6 * q) * 2) / 2, unit: 'kg' },
+  radar: { ja: 'レーダー範囲', f: (b, q) => Math.round((1 + (b - 1) * (0.7 + 0.6 * q)) * 100) / 100, unit: '倍' },
+};
+export const STAT_JA = ROLL;
+const seedRng = (seed: string) => { let h = 2166136261; for (const c of seed) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return () => { h = Math.imul(h ^ (h >>> 15), 2246822507) ^ Math.imul(h ^ (h >>> 13), 3266489909); h ^= h >>> 16; return (h >>> 0) / 4294967296; }; };
+const itemCache = new Map<string, ItemDef | undefined>();
+/** アイテムの定義。部品なら、キーに入っているレアリティと個体値で性能を計算したもの。元の部品だけのキー（古い物）はコモンの中くらい */
+export function item(key: string): ItemDef | undefined {
+  if (itemCache.has(key)) return itemCache.get(key);
+  const [b, rs, seed] = key.split('~'), base = ITEMS[b];
+  if (base && key !== b && !(base.part && /^[0-4]$/.test(rs ?? '') && /^[0-9a-z]{1,8}$/.test(seed ?? ''))) { itemCache.set(key, undefined); return undefined; }
+  let out: ItemDef | undefined = base;
+  if (base?.part && base.stats && seed) {   // 種のない元の部品（最初の装備・古い物）は「標準品」: 元の性能そのまま
+    const r = Math.max(0, Math.min(4, Number(rs ?? 0) | 0)), [lo, hi] = IV_BAND(r), rnd = seedRng(seed ?? 'std');
+    const stats: PartStats = { ...base.stats }, iv: ItemDef['iv'] = {};
+    for (const k of Object.keys(base.stats) as (keyof PartStats)[]) {
+      const R = ROLL[k], v = base.stats[k]; if (!R || typeof v !== 'number') continue;
+      const val = Math.round(lo + rnd() * (hi - lo));
+      iv[k] = val; (stats as any)[k] = R.f(v, val / 100);
+    }
+    const rr = r;
+    out = { ...base, id: key, base: b, stats, iv, rarity: rr, price: Math.round(base.price * (1 + rr * 0.75)) };   // 売値はレアリティで上がる
+  }
+  if (itemCache.size > 5000) itemCache.clear();
+  itemCache.set(key, out); return out;
+}
+/** レアリティを引く。luck が大きいほど高いレアリティが出やすい（敵のレベルや製作） */
+export function rollRarity(rnd: () => number, luck = 0) {
+  const w = [60, 26, 10, 3.4, 0.6].map((x, i) => x * (1 + luck * i * 0.35)), t = w.reduce((a, b) => a + b, 0);
+  let x = rnd() * t; for (let i = 0; i < 5; i++) { if ((x -= w[i]) < 0) return i; } return 0;
+}
+/** 部品1つぶんのキーを作る（レアリティと種）。部品でない物はそのまま */
+export function rollKey(base: string, rnd: () => number, luck = 0, rarity?: number) {
+  if (!ITEMS[base]?.part) return base;
+  return `${base}~${rarity ?? rollRarity(rnd, luck)}~${Math.floor(rnd() * 2 ** 36).toString(36)}`;
+}
+export const itemName = (id: string) => item(id)?.name ?? id;
 /** 中身の重さ(kg)。小数第2位まで */
-export const kg = (c: Cargo) => Math.round(Object.entries(c).reduce((w, [k, n]) => w + (ITEMS[k]?.weight ?? 1) * n, 0) * 100) / 100;
+export const kg = (c: Cargo) => Math.round(Object.entries(c).reduce((w, [k, n]) => w + (item(k)?.weight ?? 1) * n, 0) * 100) / 100;
 export const cargoWeight = kg;
 export const fuelKg = (fuelPct: number) => Math.round(fuelPct * FUEL_KG) / 100;
 export const isAmmo = (def: string) => def.startsWith('ammo_');
 
 /** 1マスに重ねられる数。部品とチップは1個ずつ */
-export const stackOf = (def: string) => (ITEMS[def]?.part ? 1 : 20);
+export const stackOf = (def: string) => (item(def)?.part ? 1 : 20);
 /** 使っているマスの数 */
 export const slotsUsed = (c: Cargo) => Object.entries(c).reduce((n, [d, q]) => n + (q > 0 ? Math.ceil(q / stackOf(d)) : 0), 0);
 /** マスの数とkgの両方の上限を見て、あと何個入るか */
 export function canFit(c: Cargo, def: string, want: number, slotCap: number, kgCap: number) {
-  const w = ITEMS[def]?.weight ?? 1, st = stackOf(def), have = c[def] ?? 0;
+  const w = item(def)?.weight ?? 1, st = stackOf(def), have = c[def] ?? 0;
   const byKg = Math.floor((kgCap - kg(c)) / w + 1e-9);
   const freeSlots = slotCap - slotsUsed(c), room = (Math.ceil(have / st) * st - have) + Math.max(0, freeSlots) * st;
   return Math.max(0, Math.min(want, byKg, room));
@@ -180,7 +242,7 @@ export interface ShipStats {
 /** 装備から性能を計算する。サーバーと画面の両方で使う。
  *  積荷の重さは区画ごとの上限だけで、速さには関係しない。装備の重さは「重量限界」（基本9kg）まで */
 export function shipStats(eq: Equip): ShipStats {
-  const part = (s: Slot) => (eq[s] ? ITEMS[eq[s]!] : undefined);
+  const part = (s: Slot) => (eq[s] ? item(eq[s]!) : undefined);
   const cus = [part('cusL')?.stats ?? {}, part('cusR')?.stats ?? {}];
   const mods = [...cus, ...CHIP_SLOTS.map(s => part(s)?.stats ?? {})];     // 持ち物欄の拡張はカスタムとチップの両方から
   const sum = (k: keyof PartStats) => mods.reduce((a, c) => a + ((c[k] as number) ?? 0), 0);

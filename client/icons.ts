@@ -133,6 +133,7 @@ const DRAW: Record<string, (g: G) => void> = {
 
 /** アイテムのアイコン（data URL）。知らないアイテムは頭文字で描く */
 export function icon(def: string, name = '?'): string {
+  def = def.split('~')[0];   // レアリティ付きの部品も元の部品の絵
   const hit = cache.get(def); if (hit) return hit;
   const c = document.createElement('canvas'); c.width = 64; c.height = 64;
   const g = c.getContext('2d')!; g.lineJoin = 'round';

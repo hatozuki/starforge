@@ -1,5 +1,5 @@
 // 持ち物欄（マイクラのインベントリ）と、拠点の倉庫（チェスト）
-import { BOX_SLOTS, MAX_BOXES, ITEMS, KIND_JA, KIND_OF, CHIP_SLOTS, PART_KG, SLOT_JA, CHEST_SLOTS, fitsSlot, fuelKg, isAmmo, itemName, kg, shipStats, slotsUsed, stackOf, weaponGroups, type Cargo, type Slot } from '../shared/defs';
+import { BOX_SLOTS, MAX_BOXES, RARITY, RARITY_COLOR, item, ITEMS, KIND_JA, KIND_OF, CHIP_SLOTS, PART_KG, SLOT_JA, CHEST_SLOTS, fitsSlot, fuelKg, isAmmo, itemName, kg, shipStats, slotsUsed, stackOf, weaponGroups, type Cargo, type Slot } from '../shared/defs';
 import { icon } from './icons';
 import { S, el } from './state';
 import { closeSheet, sheet } from './ui';
@@ -30,7 +30,8 @@ function grid(c: Cargo, slots: number, onTap: Tap, onHold?: Tap, cls = '') {
     const cell = cells[i];
     if (!cell) { g.append(el('div', { class: 'cell' + (i >= slots ? ' over' : '') })); continue; }
     const [d, q] = cell;
-    const b = el('button', { class: 'cell full', title: `${itemName(d)} ×${c[d]}`, 'aria-label': `${itemName(d)} ${c[d]}個` },
+    const rr = item(d)?.rarity;
+    const b = el('button', { class: 'cell full', title: `${itemName(d)} ×${c[d]}${rr !== undefined ? `［${RARITY[rr]}］` : ''}`, 'aria-label': `${itemName(d)} ${c[d]}個`, style: rr !== undefined ? `border-color:${RARITY_COLOR[rr]};box-shadow:inset 0 -3px 0 ${RARITY_COLOR[rr]}` : undefined },
       el('img', { src: icon(d, itemName(d)), alt: '' }), q > 1 ? el('b', {}, String(q)) : null) as HTMLButtonElement;
     bindTap(b, e => onTap(d, c[d], e), onHold ? e => onHold(d, c[d], e) : undefined);
     g.append(b);
@@ -59,7 +60,9 @@ const GROUPS: { slots: Slot[]; x: number; y: number; to: [number, number] }[] = 
 const CELL = 14;   // 枠1つの幅（160分率）
 function slotCell(slot: Slot) {
   const cur = S.prof.equip[slot], kind = KIND_OF[slot];
-  const b = el('button', { class: 'cell eq k-' + kind + (cur ? ' full' : ''), title: `${SLOT_JA[slot]}${cur ? '：' + itemName(cur) : '（空き）'}`, 'aria-label': `${SLOT_JA[slot]} ${cur ? itemName(cur) : '空き'}` },
+  const rr = cur ? item(cur)?.rarity : undefined;
+  const b = el('button', { class: 'cell eq k-' + kind + (cur ? ' full' : ''), title: `${SLOT_JA[slot]}${cur ? '：' + itemName(cur) + (rr !== undefined ? `［${RARITY[rr]}］` : '') : '（空き）'}`, 'aria-label': `${SLOT_JA[slot]} ${cur ? itemName(cur) : '空き'}`,
+    style: rr !== undefined ? `border-color:${RARITY_COLOR[rr]};box-shadow:inset 0 -3px 0 ${RARITY_COLOR[rr]}` : undefined },
     cur ? el('img', { src: icon(cur, itemName(cur)), alt: '' }) : el('i', { class: 'ki' }, KIND_JA[kind].slice(0, 1)));
   b.onclick = () => pickPart(slot);
   return el('div', { class: 'slotw' }, b, kind === 'chip' ? null : el('small', {}, `${cur ? PART_KG.toFixed(1) : '0.0'}kg`));
@@ -90,7 +93,7 @@ export function shipPanel() {
     el('section', { class: 'hp' }, el('div', { class: 'phd' }, el('span', {}, '拡張チップ'), el('span', { class: 'note' }, '持ち物欄を広げる（重量限界に数えない）')),
       el('div', { class: 'pbx chips3' }, ...CHIP_SLOTS.map(s => {
         const cur = S.prof.equip[s], w = slotCell(s);
-        w.append(el('em', {}, cur ? ITEMS[cur].desc ?? '' : '空き'));
+        w.append(el('em', {}, cur ? item(cur)?.desc ?? '' : '空き'));
         return w;
       })))];
 }
@@ -124,13 +127,13 @@ export function renderInv() {
     el('div', { class: 'sub' }, '弾薬'),
     grid(y.ammo, s.tankSlots, (d, n) => sheet(itemName(d), `貯蔵タンクの弾薬（撃墜されると半分落とす）　${n}発`, [
       { label: '保管庫へ', run: k => move(d, 'ammo', 'cargo', k) },
-      ...(y.fac === 'storage' ? [{ label: '倉庫へ', run: (k: number) => move(d, 'ammo', 'storage', k) }] : [])], n), undefined, 'tank2'),
+      ...(y.fac === 'storage' ? [{ label: '倉庫へ', run: (k: number) => move(d, 'ammo', 'storage', k) }] : [])], n, d), undefined, 'tank2'),
     el('div', { class: 'sub' }, '燃料'), fuelBar,
     el('small', { class: 'note' }, `拠点のドックで ${S.prof.fuelLoad}% まで自動で補給（量はアウトフィッターで変更）。ハザードとダンジョンで減り、切れると速度が半分`)));
   const bank = el('section', { class: 'hp grow' }, head('メモリーバンク', kg(y.safeHold), s.bankCap, [slotsUsed(y.safeHold), s.bankSlots]), el('div', { class: 'pbx' },
     grid(y.safeHold, s.bankSlots, (d, n) => sheet(itemName(d), '撃墜されても失わない区画', [
       { label: '保管庫へ', run: k => move(d, 'safe', 'cargo', k) },
-      ...(y.fac === 'storage' ? [{ label: '倉庫へ', run: (k: number) => move(d, 'safe', 'storage', k) }] : [])], n))));
+      ...(y.fac === 'storage' ? [{ label: '倉庫へ', run: (k: number) => move(d, 'safe', 'storage', k) }] : [])], n, d))));
   mid.append(tank, bank);
 
   // 右: 戦利品・物資保管庫
@@ -144,23 +147,23 @@ export function renderInv() {
   body.append(left, mid, right);
 }
 function cargoSheet(d: string, n: number) {
-  const it = ITEMS[d], docked = S.you?.fac === 'storage';
+  const it = item(d)!, docked = S.you?.fac === 'storage';
   const acts: { label: string; run: (k: number) => void; cls?: string }[] = [];
   if (it.part) acts.push({ label: '装備する', run: () => act('equip', { def: d }), cls: 'pri' });
   if (isAmmo(d)) acts.push({ label: '貯蔵タンクへ', run: k => move(d, 'cargo', 'ammo', k), cls: 'pri' });
   acts.push({ label: 'メモリーバンクへ', run: k => move(d, 'cargo', 'safe', k) });
   if (docked) acts.push({ label: '倉庫へ', run: k => move(d, 'cargo', 'storage', k) });
   acts.push({ label: '宇宙に捨てる', run: k => act('drop', { def: d, n: k }) });
-  sheet(it.name, `${it.desc ?? ''}　1個 ${it.weight}kg`, acts, n);
+  sheet(it.name, '', acts, n, d);
 }
 function pickPart(slot: Slot) {
   const y = S.you, cur = S.prof.equip[slot]; if (!y) return;
   const cands = Object.keys(y.cargo).filter(d => y.cargo[d] > 0 && fitsSlot(d, slot) && d !== cur);
-  const acts = cands.map(d => ({ label: `${itemName(d)}${cur ? 'に付け替え' : 'を付ける'}`, run: () => act('equip', { def: d, slot }), cls: 'pri' }));
+  const acts = cands.map(d => ({ label: `${itemName(d)}${item(d)?.rarity !== undefined ? `［${RARITY[item(d)!.rarity!]}］` : ''}${cur ? 'に付け替え' : 'を付ける'}`, run: () => act('equip', { def: d, slot }), cls: 'pri' }));
   if (cur) acts.push({ label: '外して保管庫へ', run: () => act('unequip', { slot }), cls: '' });
   const kind = KIND_OF[slot], hint = slot === 'defB' ? 'バリアかフレア' : kind === 'def' ? 'バリア（フレアは後部だけ）' : `${KIND_JA[kind]}の部品`;
-  sheet(SLOT_JA[slot], cur ? `いま: ${itemName(cur)}　${ITEMS[cur].desc ?? ''}` :
-    (cands.length ? `${hint}を選んでください（どれも${PART_KG.toFixed(1)}kg）` : `戦利品・物資保管庫に付けられる${hint}がありません（倉庫から保管庫へ移すと付けられます）`), acts);
+  sheet(SLOT_JA[slot], cur ? `いま付けている: ${itemName(cur)}${cands.length ? '　（下のボタンで付け替え。付け替え候補の詳細は保管庫でタップ）' : ''}` :
+    (cands.length ? `${hint}を選んでください（どれも${PART_KG.toFixed(1)}kg）` : `戦利品・物資保管庫に付けられる${hint}がありません（倉庫から保管庫へ移すと付けられます）`), acts, 1, cur);
 }
 
 /* =========================== 物資保管倉庫・ハザードの保管箱（チェスト） =========================== */
@@ -185,21 +188,21 @@ export function renderChest() {
   const chest = el('section', { class: 'hp grow' }, el('div', { class: 'phd' }, el('span', {}, others ? 'チェスト（タップで持っていく）' : isBox ? '保管箱（偽装中はほかの人には残骸に見える）' : '物資保管倉庫（少量だけ安全に保管）'),
       el('span', { class: 'kgbar' + (over ? ' over' : '') }, `${slotsUsed(store)}/${cap}マス`)),
     el('div', { class: 'pbx' }, grid(store, cap, (d, n) => move(d, loc, toShip(d), n), (d, n) => {
-      const it = ITEMS[d], acts: { label: string; run: (k: number) => void; cls?: string }[] = [
+      const it = item(d)!, acts: { label: string; run: (k: number) => void; cls?: string }[] = [
         { label: '保管庫へ', run: k => move(d, loc, 'cargo', k), cls: 'pri' }, { label: 'メモリーバンクへ', run: k => move(d, loc, 'safe', k) }];
       if (isAmmo(d)) acts.unshift({ label: '貯蔵タンクへ', run: k => move(d, loc, 'ammo', k), cls: 'pri' });
-      sheet(it.name, `${it.desc ?? ''}　1個 ${it.weight}kg　${name}に${n}個`, acts, n);
+      sheet(it.name, `${name}に${n}個`, acts, n, d);
     }, 'big'),
     others ? el('p', { class: 'note' }, '偽装が解けた保管箱です。中身を持っていけます（空になると消えます）。') : isBox ? el('p', { class: 'note' }, 'ほかのプレイヤーに撃たれると偽装が解けてチェストになり、5分後にだれでも開けられるようになります。サーバーから離れても残ります。') : el('p', { class: 'note' }, `たくさんの物は、ハザードエリアに置く保管箱（${BOX_SLOTS}マス・最大${MAX_BOXES}個）へ。持ち物欄から置けます。`)));
   const put = (d: string, from: string, n: number) => { if (!others) move(d, from, loc, n); };
   const tank = el('section', { class: 'hp' }, head('貯蔵タンク', kg(y.ammo) + fuelKg(P.fuelLoad), s.tankCap),
-    el('div', { class: 'pbx' }, grid(y.ammo, s.tankSlots, (d, n) => put(d, 'ammo', n), (d, n) => sheet(itemName(d), '', [{ label: `${name}へ`, run: k => move(d, 'ammo', loc, k) }], n), 'tank2')));
+    el('div', { class: 'pbx' }, grid(y.ammo, s.tankSlots, (d, n) => put(d, 'ammo', n), (d, n) => sheet(itemName(d), '', [{ label: `${name}へ`, run: k => move(d, 'ammo', loc, k) }], n, d), 'tank2')));
   const bank = el('section', { class: 'hp' }, head('メモリーバンク', kg(y.safeHold), s.bankCap, [slotsUsed(y.safeHold), s.bankSlots]),
-    el('div', { class: 'pbx' }, grid(y.safeHold, s.bankSlots, (d, n) => put(d, 'safe', n), (d, n) => sheet(itemName(d), '', [{ label: `${name}へ`, run: k => move(d, 'safe', loc, k) }, { label: '保管庫へ', run: k => move(d, 'safe', 'cargo', k) }], n))));
+    el('div', { class: 'pbx' }, grid(y.safeHold, s.bankSlots, (d, n) => put(d, 'safe', n), (d, n) => sheet(itemName(d), '', [{ label: `${name}へ`, run: k => move(d, 'safe', loc, k) }, { label: '保管庫へ', run: k => move(d, 'safe', 'cargo', k) }], n, d))));
   const hold = el('section', { class: 'hp grow' }, head('戦利品・物資保管庫', kg(y.cargo), s.cargoCap, [slotsUsed(y.cargo), s.cargoSlots]),
     el('div', { class: 'pbx' }, grid(y.cargo, s.cargoSlots, (d, n) => put(d, 'cargo', n), (d, n) => sheet(itemName(d), '', [
       { label: `${name}へ`, run: k => move(d, 'cargo', loc, k), cls: 'pri' }, { label: 'メモリーバンクへ', run: k => move(d, 'cargo', 'safe', k) },
-      ...(ITEMS[d].part ? [{ label: '装備する', run: () => act('equip', { def: d }) }] : [])], n))));
+      ...(item(d)?.part ? [{ label: '装備する', run: () => act('equip', { def: d }) }] : [])], n, d))));
   const btns = others ? [] : isBox
     ? [el('button', { class: 'pri', onclick: () => { for (const [d, q] of Object.entries(y.cargo)) move(d, 'cargo', 'box', q); } }, '保管庫の中身を全部しまう'),
        el('button', { onclick: () => act('packBox', { id: S.box!.id }), disabled: slotsUsed(store) > 0 ? true : undefined }, '保管箱を片付ける（空のとき）')]

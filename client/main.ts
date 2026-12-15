@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { COLORS, DOCK_RADIUS, DT, PROTOCOL_VERSION, SHIP, TICK_HZ } from '../shared/constants';
 import { stepShip, type Input, type MoveEnv, type ShipState } from '../shared/physics';
 import { DUNGEONS, DUNGEON_LABEL, FACILITIES, FAC_COLOR, FAC_DESC, FAC_LABEL, PCELL, STATIONS, propHit, propsInCell, propsNear, safeAt, type FacKind } from '../shared/world';
-import { DIR_SLOT, ITEMS, itemName, kg, shipStats, weaponGroups } from '../shared/defs';
+import { DIR_SLOT, ITEMS, baseOf, item, itemName, kg, shipStats, weaponGroups } from '../shared/defs';
 import type { Ent, GameEvent, SSnap, ServerMsg } from '../shared/protocol';
 import { S, el } from './state';
 import { KIND_COLOR, closeMap, coord, drawMap, mapOpen, openMap, setupMap } from './map';
@@ -235,7 +235,7 @@ setInterval(() => {                         // 1秒に30回、入力を作って
     const canFire = !(S.layout.kind === 'space' && safeAt(me.x, me.y)) && !env.stunned;
     // 見た目だけの自弾（命中はサーバーが判定）。各枠の先端から、サーバーと同じ向きで出す
     if (canFire) weaponGroups(S.prof.equip).forEach((g, gi) => {
-      const st = ITEMS[g.def]?.stats; if (!(w & (1 << gi)) || st?.kind !== 'bullet') return;
+      const st = item(g.def)?.stats; if (!(w & (1 << gi)) || st?.kind !== 'bullet') return;
       for (const slot of g.slots) {
         if ((localCd[slot] ?? 0) > 0) continue; localCd[slot] = st.cd ?? 0.14;
         const side = slot === 'atkL' ? -1 : slot === 'atkR' ? 1 : 0, c = Math.cos(me.a), sn = Math.sin(me.a);
@@ -295,7 +295,7 @@ function drawBarrier(g: Phaser.GameObjects.Graphics, x: number, y: number, a: nu
     g.lineStyle(8, 0x7fd4ff, 0.15).beginPath().arc(x, y, 40, c - 0.65, c + 0.65).strokePath();
   }
 }
-const myBarrier = () => DIR_SLOT.reduce((b, s, i) => b | (S.prof.equip[s] === 'barrier' ? 1 << i : 0), 0);
+const myBarrier = () => DIR_SLOT.reduce((b, s, i) => b | (S.prof.equip[s] && baseOf(S.prof.equip[s]!) === 'barrier' ? 1 << i : 0), 0);
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const rngLite = (seed: number) => { let t = seed; return () => { t = (t * 1103515245 + 12345) >>> 0; return t / 4294967296; }; };
 const lerpAng = (a: number, b: number, t: number) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return a + d * t; };
@@ -550,7 +550,7 @@ setInterval(() => {
   const wl = $('#wpn'); wl.textContent = '';
   if (!groups.length) wl.textContent = '武器なし（「持ち物」で攻撃枠に付ける）';
   groups.forEach((g, gi) => {
-    const st = ITEMS[g.def].stats!, cd = y.wcd?.[gi] ?? 0, ammo = st.ammo ? ` ${y.ammo[st.ammo] ?? 0}発` : '';
+    const st = item(g.def)!.stats!, cd = y.wcd?.[gi] ?? 0, ammo = st.ammo ? ` ${y.ammo[st.ammo] ?? 0}発` : '';
     wl.append(el('div', {}, el('kbd', {}, KEYS[gi]), ` ${itemName(g.def)}${g.slots.length > 1 ? `×${g.slots.length}` : ''}${ammo}${(st.cd ?? 0) >= 1 && cd > 0 ? ` ${cd.toFixed(1)}s` : ''}`));
   });
   for (const [gi, id] of [[1, '#secBtn'], [2, '#utilBtn']] as const) {

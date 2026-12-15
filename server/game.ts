@@ -1,7 +1,7 @@
 import { AOI, BULLET_RADIUS, COLORS, COMBAT_FLAG_SEC, DOCK_RADIUS, DT, INTERACT_RADIUS, SECTOR, SHIP, SNAP_EVERY } from '../shared/constants';
 import { angDiff, collide, inWall, stepShip, type Input, type MoveEnv, type ShipState } from '../shared/physics';
 import { DUNGEONS, DUNGEON_LABEL, FAC_LABEL, STATIONS, WRECK_VARIANTS, facilityAt, propHit, propsNear, safeAt, sectorOf, type Dungeon, type FacKind } from '../shared/world';
-import { RECIPES, BOX_REVEAL_MIN, BOX_SLOTS, CHEST_SLOTS, MAX_BOXES, dailyShop, shopDay, shopPrice, DIR_SLOT, ITEMS, KIND_JA, LOADOUT_SLOTS, PART_KG, SLOT_JA, canFit, fitsSlot, fuelKg, isAmmo, itemName, kg, shipStats, slotsUsed, weaponGroups, type Cargo, type Equip, type ShipStats, type Slot, SLOTS } from '../shared/defs';
+import { RARITY, item, rollKey, baseOf, RECIPES, BOX_REVEAL_MIN, BOX_SLOTS, CHEST_SLOTS, MAX_BOXES, dailyShop, shopDay, shopPrice, DIR_SLOT, ITEMS, KIND_JA, LOADOUT_SLOTS, PART_KG, SLOT_JA, canFit, fitsSlot, fuelKg, isAmmo, itemName, kg, shipStats, slotsUsed, weaponGroups, type Cargo, type Equip, type ShipStats, type Slot, SLOTS } from '../shared/defs';
 import { ARENA, ARENA_SPAWNS, SPACE, dungeonLayout, findDungeon, type RoomLayout } from '../shared/rooms';
 import type { CAct, CStation, Ent, GameEvent, ServerMsg, YouState } from '../shared/protocol';
 import { Grid } from './grid';
@@ -21,7 +21,8 @@ interface Bullet { kind: 2; id: number; x: number; y: number; vx: number; vy: nu
 interface Mine { kind: 5; id: number; x: number; y: number; owner: number; arm: number; life: number; dmg: number; r: number; team: number; }
 interface Missile { kind: 6; id: number; x: number; y: number; vx: number; vy: number; a: number; life: number; owner: number; dmg: number; team: number; }
 interface Enemy { kind: 3; id: number; x: number; y: number; vx: number; vy: number; a: number; hp: number; max: number; cd: number; cd2: number; sub: number; lvl: number; hx: number; hy: number; phase: number; stun: number; dungeon?: Dungeon; }
-interface Wreck { kind: 4; id: number; x: number; y: number; cargo: Cargo; expire: number; noPick?: number; noPickUntil?: number; }
+/** roll = 敵の落とし物。部品は拾った瞬間にレアリティと個体値が決まる（値が大きいほど良い物が出やすい） */
+interface Wreck { kind: 4; id: number; x: number; y: number; cargo: Cargo; expire: number; noPick?: number; noPickUntil?: number; roll?: number; }
 interface Chest { kind: 7; id: number; x: number; y: number; opened: boolean; loot: Cargo; }
 /** ハザードに置いた保管箱。ほかの人には宇宙施設の残骸に見える。攻撃されると偽装が解け、5分後に中身が残骸として出てくる */
 export interface Box { kind: 8; id: number; acc: number; x: number; y: number; v: number; rot: number; exposedAt: number | null; n: number; }
@@ -29,10 +30,12 @@ type Entity = Player | Enemy | Wreck | Mine | Missile | Chest | Box;
 const BOX_R = 46;
 /** 保管箱の番号はDBの番号なので、ほかの実体の番号と重ならないようにずらして送る */
 const BOX_ENT = 1_000_000_000;
+/** 敵が落とす部品の候補 */
+const DROP_PARTS = Object.keys(ITEMS).filter(d => ITEMS[d].part && ITEMS[d].price > 0);
 interface Match { mode: '1v1' | '2v2'; teams: Player[][]; score: [number, number]; endAt: number; goal: number; over: boolean; }
 
 /** バリアを付けている方向（1前 2右 4後ろ 8左）。ほかのプレイヤーにも見える */
-const barrierBits = (eq: Equip) => DIR_SLOT.reduce((b, s, i) => b | (eq[s] === 'barrier' ? 1 << i : 0), 0);
+const barrierBits = (eq: Equip) => DIR_SLOT.reduce((b, s, i) => b | (eq[s] && baseOf(eq[s]!) === 'barrier' ? 1 << i : 0), 0);
 const IDLE: Input = { s: 0, mx: 0, my: 0, a: 0, w: 0, b: 0 };
 const d2 = (a: { x: number; y: number }, b: { x: number; y: number }) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
 const R = Math.random;
@@ -131,7 +134,7 @@ export class World {
     if (cmd === 'tp' && p.room === this.space) { const d = [...DUNGEONS].sort((x, y) => d2(p, x) - d2(p, y))[0]; Object.assign(p, { x: d.x - 200, y: d.y, vx: 0, vy: 0 }); this.toast(p, `${DUNGEON_LABEL[d.kind]} Lv${d.level} の前へ移動`); }
     else if (cmd === 'goto' && p.room === this.space) Object.assign(p, { x: Number(a) * 100, y: Number(b) * 100, vx: 0, vy: 0 });
     else if (cmd === 'expose') { const b = [...this.boxes.values()].sort((x, y) => d2(p, x) - d2(p, y))[0]; if (b) { b.exposedAt = Date.now() - (a === 'open' ? 6 * 60_000 : 0); this.store.setBoxExposed(b.id, b.exposedAt); } }
-    else if (cmd === 'give' && ITEMS[a]) { this.store.tx(() => (this.store as any).add(p.acc, a, 'storage', Number(b) || 1, 'dev')); this.sendProf(p); this.toast(p, `${itemName(a)}×${Number(b) || 1}を倉庫へ`); }
+    else if (cmd === 'give' && ITEMS[a]) { const rr = m.split(/\s+/)[3]; this.store.tx(() => { if (ITEMS[a].part) for (let i = 0; i < (Number(b) || 1); i++) (this.store as any).add(p.acc, rollKey(a, R, 0, rr ? Number(rr) : undefined), 'storage', 1, 'dev'); else (this.store as any).add(p.acc, a, 'storage', Number(b) || 1, 'dev'); }); this.sendProf(p); this.toast(p, `${itemName(a)}×${Number(b) || 1}を倉庫へ`); }
     else this.toast(p, '開発用コマンド: /tp（近くのダンジョンへ） /give アイテムID 個数', false);
   }
   private recalc(p: Player) {
@@ -218,7 +221,7 @@ export class World {
   /** 置き場所の間でアイテムを動かす: storage 拠点の倉庫 / cargo 戦利品・物資保管庫 / safe メモリーバンク / ammo 貯蔵タンク（弾薬） */
   private shipMove(p: Player, def: string, from: string, to: string, want: number) {
     const locs = ['storage', 'cargo', 'safe', 'ammo', 'box'];
-    if (!ITEMS[def] || !locs.includes(from) || !locs.includes(to) || from === to) throw new Refuse('移せません');
+    if (!item(def) || !locs.includes(from) || !locs.includes(to) || from === to) throw new Refuse('移せません');
     if ((from === 'storage' || to === 'storage') && p.fac !== 'storage') throw new Refuse('物資保管倉庫は、拠点の「物資保管倉庫」でだけ使えます');
     let boxLoc = '', boxOwner = p.acc, theBox: Box | undefined;
     if (from === 'box' || to === 'box') {
@@ -264,7 +267,7 @@ export class World {
   }
   /** 戦利品・物資保管庫にある部品を装備する（外れた部品は保管庫へ）。枠を省くと空いている合う枠に付ける */
   private equipFromCargo(p: Player, def: string, slotIn?: Slot) {
-    const it = ITEMS[def];
+    const it = item(def);
     if (!it?.part) throw new Refuse('装備できないアイテムです');
     if (!p.alive) throw new Refuse('撃墜中は装備を変えられません');
     if (!((p.cargo[def] ?? 0) > 0)) throw new Refuse('戦利品・物資保管庫にありません');
@@ -414,7 +417,8 @@ export class World {
           const r = RECIPES.find(x => x.id === String(m.def)); if (!r) throw new Refuse('レシピがありません');
           const times = Math.max(1, Math.min(20, (Number(m.n) || 1) | 0));
           this.storageRoom(p, r.out, r.n * times, Object.fromEntries(Object.entries(r.need).map(([d, q]) => [d, q * times])));
-          const n = this.store.craft(p.acc, String(m.def), Number(m.n) || 1); this.toast(p, `製作: ${itemName(String(m.def))}×${n}`); break; }
+          const c = this.store.craft(p.acc, String(m.def), Number(m.n) || 1, R);
+          this.toast(p, `製作: ${itemName(r.out)}×${c.n}` + (c.made.length ? `（${c.made.map(k => RARITY[item(k)?.rarity ?? 0]).join('・')}）` : '')); break; }
         case 'sell': { const c = this.store.sell(p.acc, String(m.def), Number(m.n) || 1); this.toast(p, `${c}クレジットで売った`); break; }
         case 'buy':
           if (!dailyShop().includes(String(m.def))) throw new Refuse('今日のショップにはありません（日本時間の0時に入れ替わり）');
@@ -526,7 +530,7 @@ export class World {
 
   /** 1つの枠から撃つ。左翼・右翼の武器は翼の先から出る。手動照準砲だけは狙った方向へ、ほかは機首の向きへ */
   private fireSlot(p: Player, slot: Slot, def: string, i: Input, now: number) {
-    const st = ITEMS[def]?.stats; if (!st) return;
+    const st = item(def)?.stats; if (!st) return;
     const room = p.room, side = slot === 'atkL' ? -1 : slot === 'atkR' ? 1 : 0;
     const c = Math.cos(p.a), s = Math.sin(p.a);
     const ox = p.x + c * (side ? 14 : 26) - s * side * 22, oy = p.y + s * (side ? 14 : 26) + c * side * 22;   // 翼の先端の位置
@@ -598,7 +602,7 @@ export class World {
     for (const e of room.grid.near(p.x, p.y, 60)) {
       if (e.kind !== 4 || d2(p, e) > 55 ** 2) continue;
       if (e.noPick === p.id && Date.now() < (e.noPickUntil ?? 0)) continue;     // 自分で捨てた直後は拾わない
-      e.cargo = this.loot(p, e.cargo);
+      e.cargo = this.loot(p, e.cargo, e.roll);
       if (!Object.keys(e.cargo).length) room.wrecks.delete(e.id);
     }
     if (room === this.space && this.tick % 15 === 0) this.discoverNear(p);
@@ -606,21 +610,30 @@ export class World {
     if ((p.saveT -= DT) <= 0) { p.saveT = 10; this.store.savePos(p.acc, room === this.space ? p.x : null, room === this.space ? p.y : null, p.hp, p.fuel); }
   }
   /** 積荷に入るだけ入れて、入らなかった分を返す */
-  private loot(p: Player, c: Cargo): Cargo {
-    let took = 0; const left: Cargo = {};
+  private loot(p: Player, c: Cargo, roll?: number): Cargo {
+    let took = 0; const left: Cargo = {}, got: string[] = [];
+    if (roll !== undefined) {                     // 敵の落とした部品は、拾ったときにレアリティと個体値が決まる
+      const c2: Cargo = {};
+      for (const [def, qty] of Object.entries(c)) {
+        if (ITEMS[def]?.part && !def.includes('~')) for (let i = 0; i < qty; i++) { const k = rollKey(def, R, roll); c2[k] = (c2[k] ?? 0) + 1; got.push(k); }
+        else c2[def] = (c2[def] ?? 0) + qty;
+      }
+      c = c2;
+    }
     for (const [def, qty] of Object.entries(c)) {
       const n = canFit(p.cargo, def, qty, p.st.cargoSlots, p.st.cargoCap);
       if (n > 0) { p.cargo[def] = (p.cargo[def] ?? 0) + n; took += n; this.store.log(p.acc, def, n, 'space', 'cargo', 'loot'); }
       if (qty - n > 0) left[def] = qty - n;
     }
     if (took) { this.store.setLoc(p.acc, 'cargo', p.cargo); this.recalc(p); p.ev.push({ k: 'msg', m: `回収 ${took}個` + (Object.keys(left).length ? '（戦利品・物資保管庫がいっぱい）' : '') }); }
+    for (const k of got) if (!left[k]) p.ev.push({ k: 'msg', m: `部品を手に入れた: ${itemName(k)}［${RARITY[item(k)?.rarity ?? 0]}］` });
     else if (Object.keys(left).length) p.ev.push({ k: 'msg', m: '戦利品・物資保管庫がいっぱいです' });
     return left;
   }
   /** life = 消えるまでの秒。プレイヤーが落とした物は10分、敵の戦利品は5分 */
-  private dropWreck(room: Room, x: number, y: number, cargo: Cargo, life = rules.wreckLifetimeSec) {
+  private dropWreck(room: Room, x: number, y: number, cargo: Cargo, life = rules.wreckLifetimeSec, roll?: number) {
     if (!Object.keys(cargo).length) return;
-    const id = this.id(); room.wrecks.set(id, { kind: 4, id, x, y, cargo, expire: Date.now() + life * 1000 });
+    const id = this.id(); room.wrecks.set(id, { kind: 4, id, x, y, cargo, expire: Date.now() + life * 1000, roll });
   }
   private respawn(p: Player) {
     const m = p.room.match;
@@ -707,7 +720,9 @@ export class World {
     } else if (kind === 'mining' || kind === 'planet') { add('ore_iron', 2 + Math.floor(R() * 3) + L); add('ore_crystal', Math.floor(R() * (1 + L / 3))); }
     else if (kind === 'research') { add('scrap', 1 + Math.floor(R() * 2)); add('core_chip', R() < 0.12 + L * 0.03 ? 1 : 0); }
     else { add('scrap', 1 + Math.floor(R() * (2 + L / 2))); add('ore_iron', Math.floor(R() * 3)); if (e.sub === 2) add('alloy', 1); }
-    this.dropWreck(room, e.x, e.y, loot);
+    // まれに部品を落とす（ボスは必ず）。レアリティは拾ったときに決まり、レベルが高い敵ほど良い物が出やすい
+    if (e.sub === 3 || R() < 0.06 + L * 0.012) add(DROP_PARTS[Math.floor(R() * DROP_PARTS.length)], 1);
+    this.dropWreck(room, e.x, e.y, loot, rules.wreckLifetimeSec, e.sub === 3 ? L * 0.6 + 2 : L * 0.35);
     this.near(room, e, { k: 'boom', x: Math.round(e.x), y: Math.round(e.y), big: e.sub === 3 ? 1 : undefined });
   }
   private killPlayer(room: Room, v: Player, by: Player | Enemy | null) {

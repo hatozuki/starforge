@@ -5,7 +5,7 @@ import { Store } from '../server/db';
 import { World, type Player } from '../server/game';
 import { STATIONS, DUNGEONS, FACILITIES, propsInCell, propsNear, type FacKind } from '../shared/world';
 import { COMBAT_FLAG_SEC, DOCK_RADIUS } from '../shared/constants';
-import { ITEMS, dailyShop, shopPrice, weaponGroups, CHEST_SLOTS } from '../shared/defs';
+import { ITEMS, dailyShop, shopPrice, weaponGroups, CHEST_SLOTS, item, rollKey, IV_BAND, baseOf } from '../shared/defs';
 
 const file = '/tmp/sf-test.db'; for (const s of ['', '-wal', '-shm']) rmSync(file + s, { force: true });
 const store = new Store(file), w = new World(store);
@@ -321,6 +321,31 @@ assert.ok(B.x > bx + 50, '再接続後、番号1からの操作が受け付け�
   s2.close(); const s3 = new Store(f2);
   const eq = s3.equip(acc); assert.deepEqual([eq.chip1, eq.chip2].sort(), ['chip_bank_slot', 'chip_cargo_slot']); assert.equal(eq.cusL, 'chip_radar'); assert.equal(s3.get(acc, 'storage').chip_tank_kg, 1);
   s3.close(); ok('古い拡張チップは新しいチップに置き換わり、チップ枠へ移る'); }
+
+// --- レアリティと個体値 ---
+{ let seed = 1; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (let r = 0; r < 5; r++) for (let i = 0; i < 200; i++) {
+    const it = item(rollKey('laser_mk1', rnd, 0, r))!; const [lo, hi] = IV_BAND(r);
+    assert.equal(it.rarity, r); for (const v of Object.values(it.iv!)) assert.ok(v! >= lo && v! <= hi, `個体値 ${v} が ${lo}〜${hi} の外`);
+  }
+  const best = (r: number) => Math.max(...Array.from({ length: 300 }, () => item(rollKey('laser_mk1', rnd, 0, r))!.stats!.dmg!));
+  const worst = (r: number) => Math.min(...Array.from({ length: 300 }, () => item(rollKey('laser_mk1', rnd, 0, r))!.stats!.dmg!));
+  for (let r = 0; r < 4; r++) assert.ok(best(r) <= worst(r + 1), `レアリティ${r}の最大が上のレアリティを超えた`);
+  ok('個体値はレアリティごとの範囲（コモン0〜19 … レジェンダリー80〜100）で、上のレアリティを超えない');
+  const c1 = item(rollKey('laser_mk1', rnd, 0, 4))!, c0 = item(rollKey('laser_mk1', rnd, 0, 0))!;
+  assert.ok(c1.stats!.cd! < c0.stats!.cd! && c1.stats!.dmg! > c0.stats!.dmg!); assert.ok(c1.price > c0.price); ok('攻撃系は攻撃力とクールダウン（連射）に個体値がある。良い物ほど高く売れる');
+  assert.equal(item('laser_mk1~9~zz'), undefined); assert.equal(item('ore_iron~1~ab'), undefined); ok('おかしなキーのアイテムは存在しない扱い');
+  const two = { atkC: rollKey('laser_mk1', rnd, 0, 1), atkL: rollKey('laser_mk1', rnd, 0, 3) } as any;
+  assert.equal(weaponGroups(two).length, 1); ok('同じ武器なら個体値が違ってもボタンは1つ');
+  // 製作で決まる
+  if (!A.alive) run(16); A.combat = 0; wipe(A); (store as any).tx(() => { (store as any).add(A.acc, 'alloy', 'storage', 5, 'test'); (store as any).add(A.acc, 'circuit', 'storage', 2, 'test'); });
+  stn(A, { t: 'st', k: 'craft', def: 'minigun', n: 1 }); const made = Object.keys(store.get(A.acc, 'storage')).find(d => baseOf(d) === 'minigun')!;
+  assert.ok(made && made.includes('~') && item(made)!.rarity! >= 0); ok('製作した部品はその場でレアリティと個体値が決まる');
+  // 敵の落とし物は拾ったときに決まる
+  wipe(A); place(A, st.x + 9000, st.y + 6000); w.space.enemies.clear();
+  (w as any).dropWreck(w.space, A.x + 20, A.y, { barrier: 2, scrap: 3 }, 300, 3); hold(A); w.step();
+  const got = Object.keys(A.cargo).filter(d => baseOf(d) === 'barrier'); assert.equal(got.length >= 1, true); assert.ok(got.every(d => d.includes('~'))); assert.equal(A.cargo.scrap, 3);
+  ok('敵が落とした部品は、拾ったときにレアリティと個体値が決まる'); wipe(A); }
 
 // --- 残骸・遮蔽物、復活時間 ---
 { let rock: any = null; for (let cx = 20; cx < 160 && !rock; cx++) rock = propsInCell(cx, 40).find(o => o.kind === 0);

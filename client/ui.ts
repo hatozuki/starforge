@@ -1,5 +1,5 @@
 // 格納庫（出撃準備）・製作・ショップ・取引所・コロシアム・飛行中の積荷パネル・チャット・お知らせ
-import { CHEST_SLOTS, FUEL_KG, LOADOUT_SLOTS, SLOTS, SLOT_JA, ITEMS, RECIPES, SHOP_ALWAYS, dailyShop, fuelKg, isAmmo, itemName, shipStats, shopPrice } from '../shared/defs';
+import { CHEST_SLOTS, FUEL_KG, KIND_JA, LOADOUT_SLOTS, RARITY, RARITY_COLOR, SLOTS, SLOT_JA, STAT_JA, item, ITEMS, RECIPES, SHOP_ALWAYS, dailyShop, fuelKg, isAmmo, itemName, shipStats, shopPrice } from '../shared/defs';
 import { S, el } from './state';
 import { icon } from './icons';
 import { shipPanel } from './inv';
@@ -46,10 +46,13 @@ const st = (k: string, extra: object = {}) => S.send({ t: 'st', k, ...extra });
 const row = (...kids: (Node | string | null | false)[]) => el('div', { class: 'mrow' }, ...kids);
 const fmt = (x: number) => x.toFixed(1);
 /* ---------- 選択シート（アイテムをタップしたときの操作） ---------- */
-export function sheet(title: string, sub: string, actions: { label: string; run: (n: number) => void; max?: number; cls?: string }[], maxN = 1) {
+/** key を渡すとアイテムの詳細（レアリティ・付ける場所・性能と個体値）も出す */
+export function sheet(title: string, sub: string, actions: { label: string; run: (n: number) => void; max?: number; cls?: string }[], maxN = 1, key?: string) {
   const s = $('#sheet'), body = $('#sheetBody'); body.textContent = '';
   let n = 1;
-  body.append(el('h3', {}, title), el('p', { class: 'note' }, sub));
+  body.append(el('h3', {}, title));
+  if (key) body.append(itemInfo(key));
+  if (sub) body.append(el('p', { class: 'note' }, sub));
   const qty = el('div', { class: 'qty' });
   if (maxN > 1) {
     const out = el('b', {}, '1');
@@ -64,6 +67,47 @@ export function sheet(title: string, sub: string, actions: { label: string; run:
   s.classList.remove('hide');
 }
 export function closeSheet() { $('#sheet').classList.add('hide'); }
+
+/* ---------- アイテムの詳細 ---------- */
+/** どこに付ける・入れる物か */
+export function placeOf(key: string) {
+  const it = item(key); if (!it) return '';
+  if (it.part === 'atk') return '攻撃枠（左翼・機首・右翼の先端）に付ける';
+  if (it.part === 'def') return it.rearOnly ? '防御枠のうち、後部（中央の下）だけに付ける' : '防御枠（左翼・機首・右翼の先端と後部）に付ける';
+  if (it.part === 'cus') return 'カスタム枠（左右の翼の胴）に付ける';
+  if (it.part === 'engine') return 'エンジン枠（中央の下）に付ける';
+  if (it.part === 'booster') return 'ブースター枠（中央の下）に付ける';
+  if (it.part === 'chip') return '拡張チップ枠（3つ）に付ける。持ち物欄を広げる';
+  if (isAmmo(key)) return '貯蔵タンク（弾薬）に入れて使う';
+  return '素材。ファブリケーターで加工・製作に使う。トレーディングポストで売れる';
+}
+const KIND_TXT: Record<string, string> = { bullet: '弾を撃つ', missile: '追尾するミサイル', mine: '後ろに置く地雷', emp: '周りを止める電磁波', flare: 'ミサイルを撃ち落とす', barrier: '付けた方向のダメージを減らす' };
+export function itemInfo(key: string): HTMLElement {
+  const it = item(key); if (!it) return el('p', { class: 'note' }, key);
+  const box = el('div', { class: 'iinfo' });
+  if (it.part) {
+    const r = it.rarity;
+    box.append(el('div', { class: 'irow' }, r === undefined ? el('span', { class: 'rar', style: 'background:#55606c' }, '標準品') : el('span', { class: 'rar', style: `background:${RARITY_COLOR[r]}` }, RARITY[r]),
+      el('span', { class: 'note' }, `${KIND_JA[it.part]}の部品　${it.weight}kg${it.stats?.kind ? `　${KIND_TXT[it.stats.kind] ?? ''}` : ''}`)));
+  }
+  box.append(el('p', { class: 'iplace' }, '📍 ' + placeOf(key)));
+  if (it.desc) box.append(el('p', { class: 'note' }, it.desc));
+  // 性能と個体値（0〜100）。レアリティごとの範囲の中で決まる
+  const stats = it.stats ?? {};
+  const lines = (Object.keys(STAT_JA) as (keyof typeof STAT_JA)[]).filter(k => typeof (stats as any)[k] === 'number');
+  if (lines.length) {
+    const tb = el('div', { class: 'istats' });
+    for (const k of lines) {
+      const R = STAT_JA[k]!, v = (stats as any)[k] as number, iv = it.iv?.[k];
+      const shown = k === 'guard' ? `${Math.round(v * 100)}%` : k === 'cd' ? `${v.toFixed(2)}${R.unit}` : `${v}${R.unit ?? ''}`;
+      tb.append(el('span', {}, R.ja), el('b', {}, shown),
+        iv === undefined ? el('small', { class: 'note' }, '—') : el('span', { class: 'ivbar', title: `個体値 ${iv}/100` }, el('i', { style: `width:${iv}%;background:${RARITY_COLOR[it.rarity ?? 0]}` }), el('em', {}, String(iv))));
+    }
+    box.append(tb, el('p', { class: 'note' }, it.iv ? '右の数字は個体値（0〜100）。レアリティごとに範囲が決まっていて、上のレアリティは超えません。' : '標準品は個体値のない基本の性能です。'));
+  }
+  if (it.price) box.append(el('p', { class: 'note' }, `売値 ${it.price} cr`));
+  return box;
+}
 
 /* ---------- 格納庫と拠点メニュー ---------- */
 const TABS: [string, string][] = [['ship', 'アウトフィッター'], ['craft', 'ファブリケーター'], ['shop', 'ショップ'], ['sell', '売る'], ['market', '取引所'], ['arena', 'コロシアム']];
@@ -102,17 +146,17 @@ export function renderMenu() {
     body.append(el('p', { class: 'note' }, `トレーディングポスト：品ぞろえは毎日（日本時間の0時）入れ替わります。★は今日だけの品。買った物は物資保管倉庫に入ります（${CHEST_SLOTS}マス）。`));
     for (const id of today) {
       const it = ITEMS[id], price = shopPrice(id);
-      body.append(row(el('b', {}, `${daily.has(id) ? '★ ' : ''}${it.name}`), el('small', { class: 'desc' }, `${it.desc ?? (isAmmo(it.id) ? '弾薬' : '')}　${it.weight}kg`), el('span', { class: 'qtyv' }, `${price} cr`),
+      body.append(row(el('b', { class: 'link', onclick: () => sheet(it.name, it.part ? 'ショップで買う部品はコモン（個体値はランダム）。下は標準の性能です。' : '', [], 1, id) }, `${daily.has(id) ? '★ ' : ''}${it.name}`), el('small', { class: 'desc' }, `${it.desc ?? (isAmmo(it.id) ? '弾薬' : '')}　${it.weight}kg`), el('span', { class: 'qtyv' }, `${price} cr`),
         btn('買う', () => st('buy', { def: it.id, n: 1 }), '', P.credits < price), isAmmo(it.id) ? btn('×10', () => st('buy', { def: it.id, n: 10 }), '', P.credits < price * 10) : null));
     }
   } else if (tab === 'sell') {
     body.append(el('p', { class: 'note' }, '物資保管倉庫の中身を店に売るか、取引所に出品します。'));
     if (!owned.length) body.append(el('p', { class: 'note' }, '物資保管倉庫は空です。'));
     for (const [d, n] of owned) {
-      const it = ITEMS[d];
+      const it = item(d)!;
       body.append(row(el('b', {}, `${it?.name ?? d} ×${n}`), el('span', { class: 'qtyv' }, it?.price ? `1個 ${it.price} cr` : '売れない'),
-        btn('売る', () => sheet(it.name, `店に売る（1個 ${it.price} cr）`, [{ label: '売る', run: k => st('sell', { def: d, n: k }), cls: 'pri' }], n), '', !it?.price),
-        btn('出品…', () => sheet(it.name, '取引所に出品する数', [{ label: '次へ', run: k => setTimeout(() => listPrompt(d, k), 0), cls: 'pri' }], n))));
+        btn('売る', () => sheet(it.name, `店に売る（1個 ${it.price} cr）`, [{ label: '売る', run: k => st('sell', { def: d, n: k }), cls: 'pri' }], n, d), '', !it?.price),
+        btn('出品…', () => sheet(it.name, '取引所に出品する数', [{ label: '次へ', run: k => setTimeout(() => listPrompt(d, k), 0), cls: 'pri' }], n, d))));
     }
   } else if (tab === 'market') {
     body.append(row(el('span', { class: 'note' }, 'プレイヤー同士の取引所。出品は「売る」タブから。'), btn('更新', () => st('market'))));
@@ -165,7 +209,7 @@ function namePrompt(def: string, done: (name: string) => void, sub: string) {
 }
 export function listPrompt(def: string, n: number) {
   const s = $('#sheet'), body = $('#sheetBody'); body.textContent = '';
-  const price = el('input', { type: 'number', min: '1', value: String(Math.max(1, (ITEMS[def]?.price ?? 10) * 2 * n)), class: 'num', 'aria-label': '価格' }) as HTMLInputElement;
+  const price = el('input', { type: 'number', min: '1', value: String(Math.max(1, (item(def)?.price ?? 10) * 2 * n)), class: 'num', 'aria-label': '価格' }) as HTMLInputElement;
   body.append(el('h3', {}, `${itemName(def)} ×${n} を出品`), el('p', { class: 'note' }, '売れると代金が自動で入ります（出品は10件まで）。'),
     el('div', { class: 'qty' }, el('span', {}, '価格（合計）'), price, el('span', {}, 'cr')),
     el('div', { class: 'acts' }, btn('出品する', () => { st('list', { def, n, price: Number(price.value) }); closeSheet(); }, 'pri'), btn('やめる', closeSheet, 'ghost')));
