@@ -1,5 +1,5 @@
 // 格納庫（出撃準備）・製作・ショップ・取引所・コロシアム・飛行中の積荷パネル・チャット・お知らせ
-import { rarityOdds, CHEST_SLOTS, FUEL_KG, KIND_JA, LOADOUT_SLOTS, RARITY, RARITY_COLOR, SLOTS, SLOT_JA, STAT_JA, item, ITEMS, RECIPES, SHOP_ALWAYS, dailyShop, fuelKg, isAmmo, itemName, shipStats, shopPrice } from '../shared/defs';
+import { type Cargo, rarityOdds, CHEST_SLOTS, FUEL_KG, KIND_JA, LOADOUT_SLOTS, RARITY, RARITY_COLOR, SLOTS, SLOT_JA, STAT_JA, item, ITEMS, RECIPES, SHOP_ALWAYS, dailyShop, fuelKg, isAmmo, itemName, shipStats, shopPrice } from '../shared/defs';
 import { S, el } from './state';
 import { icon } from './icons';
 import { shipPanel } from './inv';
@@ -186,14 +186,23 @@ export function renderMenu() {
         btn('買う', () => st('buy', { def: it.id, n: 1 }), '', P.credits < price), isAmmo(it.id) ? btn('×10', () => st('buy', { def: it.id, n: 10 }), '', P.credits < price * 10) : null));
     }
   } else if (tab === 'sell') {
-    body.append(el('p', { class: 'note' }, '物資保管倉庫の中身を店に売るか、取引所に出品します。'));
-    if (!owned.length) body.append(el('p', { class: 'note' }, '物資保管倉庫は空です。'));
-    for (const [d, n] of owned) {
-      const it = item(d)!;
-      body.append(row(el('b', {}, `${it?.name ?? d} ×${n}`), el('span', { class: 'qtyv' }, it?.price ? `1個 ${it.price} cr` : '売れない'),
-        btn('売る', () => sheet(it.name, `店に売る（1個 ${it.price} cr）`, [{ label: '売る', run: k => st('sell', { def: d, n: k }), cls: 'pri' }], n, d), '', !it?.price),
-        btn('出品…', () => sheet(it.name, '取引所に出品する数', [{ label: '次へ', run: k => setTimeout(() => listPrompt(d, k), 0), cls: 'pri' }], n, d))));
+    // 物資保管倉庫と手持ち（戦利品・物資保管庫・メモリーバンク）の中身を、店に売るか取引所に出品する
+    body.append(el('p', { class: 'note' }, '物資保管倉庫と、手持ち（戦利品・物資保管庫・メモリーバンク）の物を売れます。付けている部品は外してから。'));
+    const y = S.you, groups: [string, string, Cargo][] = [['cargo', '戦利品・物資保管庫', y?.cargo ?? {}], ['safe', 'メモリーバンク', y?.safeHold ?? {}], ['storage', '物資保管倉庫', P.storage]];
+    let any = false;
+    for (const [from, label, c] of groups) {
+      const list = Object.entries(c).filter(([, n]) => n > 0); if (!list.length) continue; any = true;
+      body.append(el('h3', {}, label));
+      for (const [d, n] of list) {
+        const it = item(d)!, rr = it.rarity;
+        body.append(row(el('img', { class: 'sicon', src: icon(d, it.name), alt: '', style: rr !== undefined ? `border-color:${RARITY_COLOR[rr]}` : undefined }),
+          el('b', { class: 'link', onclick: () => sheet(it.name, '', [], 1, d) }, `${it.name}${rr !== undefined ? `［${RARITY[rr]}］` : ''} ×${n}`),
+          el('span', { class: 'qtyv' }, it.price ? `1個 ${it.price} cr` : '売れない'),
+          btn('売る', () => sheet(it.name, `店に売る（1個 ${it.price} cr）`, [{ label: '売る', run: k => st('sell', { def: d, n: k, from }), cls: 'pri' }], n, d), 'pri', !it.price),
+          btn('出品…', () => sheet(it.name, '取引所に出品する数', [{ label: '次へ', run: k => setTimeout(() => listPrompt(d, k, from), 0), cls: 'pri' }], n, d))));
+      }
     }
+    if (!any) body.append(el('p', { class: 'note' }, '売れる物がありません。'));
   } else if (tab === 'market') {
     body.append(row(el('span', { class: 'note' }, 'プレイヤー同士の取引所。出品は「売る」タブから。'), btn('更新', () => st('market'))));
     if (!S.market.length) body.append(el('p', { class: 'note' }, 'いまは出品がありません。'));
@@ -247,12 +256,12 @@ function namePrompt(def: string, done: (name: string) => void, sub: string) {
     el('div', { class: 'acts' }, btn('決定', () => { done(inp.value.trim() || def); closeSheet(); }, 'pri'), btn('やめる', closeSheet, 'ghost')));
   s.classList.remove('hide'); setTimeout(() => inp.select(), 50);
 }
-export function listPrompt(def: string, n: number) {
+export function listPrompt(def: string, n: number, from = 'storage') {
   const s = $('#sheet'), body = $('#sheetBody'); body.textContent = '';
   const price = el('input', { type: 'number', min: '1', value: String(Math.max(1, (item(def)?.price ?? 10) * 2 * n)), class: 'num', 'aria-label': '価格' }) as HTMLInputElement;
   body.append(el('h3', {}, `${itemName(def)} ×${n} を出品`), el('p', { class: 'note' }, '売れると代金が自動で入ります（出品は10件まで）。'),
     el('div', { class: 'qty' }, el('span', {}, '価格（合計）'), price, el('span', {}, 'cr')),
-    el('div', { class: 'acts' }, btn('出品する', () => { st('list', { def, n, price: Number(price.value) }); closeSheet(); }, 'pri'), btn('やめる', closeSheet, 'ghost')));
+    el('div', { class: 'acts' }, btn('出品する', () => { st('list', { def, n, price: Number(price.value), from }); closeSheet(); }, 'pri'), btn('やめる', closeSheet, 'ghost')));
   s.classList.remove('hide');
 }
 

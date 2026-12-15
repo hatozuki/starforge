@@ -439,12 +439,19 @@ export class World {
         }
         case 'loadSet': this.swapSet(p, Math.floor(Number(m.n))); break;
         case 'craft': this.craft(p, String(m.def), Number(m.n) || 1); break;
-        case 'sell': { const c = this.store.sell(p.acc, String(m.def), Number(m.n) || 1); this.toast(p, `${c}クレジットで売った`); break; }
+        case 'sell': case 'list': {
+          // 物資保管倉庫だけでなく、手持ち（戦利品・物資保管庫・メモリーバンク）からも売れる
+          const from = ['cargo', 'safe'].includes(String(m.from)) ? String(m.from) : 'storage';
+          if (from !== 'storage') { this.store.setLoc(p.acc, 'cargo', p.cargo); this.store.setLoc(p.acc, 'safe', p.safe); }
+          if (m.k === 'sell') { const c = this.store.sell(p.acc, String(m.def), Number(m.n) || 1, from); this.toast(p, `${c}クレジットで売った`); }
+          else { this.store.list(p.acc, String(m.def), Number(m.n) || 1, Number(m.price) || 0, from); this.toast(p, '取引所に出品した'); this.sendMarket(p); }
+          if (from !== 'storage') { p.cargo = this.store.get(p.acc, 'cargo'); p.safe = this.store.get(p.acc, 'safe'); this.recalc(p); }
+          break;
+        }
         case 'buy':
           if (!dailyShop().includes(String(m.def))) throw new Refuse('今日のショップにはありません（日本時間の0時に入れ替わり）');
           this.storageRoom(p, String(m.def), Number(m.n) || 1);
           this.store.buy(p.acc, String(m.def), Number(m.n) || 1); this.toast(p, `${itemName(String(m.def))}を買った（倉庫へ）`); break;
-        case 'list': this.store.list(p.acc, String(m.def), Number(m.n) || 1, Number(m.price) || 0); this.toast(p, '取引所に出品した'); this.sendMarket(p); break;
         case 'buyl': {
           const want = this.store.market().find((x: any) => x.id === Number(m.id)) as any; if (want) this.storageRoom(p, want.def, want.qty);
           const l = this.store.buyListing(p.acc, Number(m.id)); this.toast(p, `${itemName(l.def)}×${l.qty}を買った`);

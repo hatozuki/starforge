@@ -238,9 +238,11 @@ export class Store {
     });
     return { n: r.n * times, made };
   }
-  sell(acc: number, def: string, n: number) {
+  /** from = どこから売るか（物資保管倉庫・戦利品・物資保管庫・メモリーバンク） */
+  sell(acc: number, def: string, n: number, from = 'storage') {
     const it = item(def); n = n | 0; if (!it || !it.price || n <= 0) throw new Refuse('売れません');
-    this.tx(() => { this.take(acc, def, 'storage', n); this.log(acc, def, n, 'storage', 'shop', 'sell'); this.db.prepare('UPDATE accounts SET credits=credits+? WHERE id=?').run(it.price * n, acc); });
+    if (!['storage', 'cargo', 'safe'].includes(from)) throw new Refuse('売れません');
+    this.tx(() => { this.take(acc, def, from, n); this.log(acc, def, n, from, 'shop', 'sell'); this.db.prepare('UPDATE accounts SET credits=credits+? WHERE id=?').run(it.price * n, acc); });
     return it.price * n;
   }
   buy(acc: number, def: string, n: number) {
@@ -254,14 +256,14 @@ export class Store {
     });
   }
   // 取引所: 出品した品は market 表に「預かり」として移り、売れた瞬間に代金と品を1つのトランザクションで入れ替える
-  list(acc: number, def: string, n: number, price: number) {
+  list(acc: number, def: string, n: number, price: number, from = 'storage') {
     n = n | 0; price = Math.round(price);
-    if (!item(def) || n <= 0 || price <= 0 || price > 1_000_000) throw new Refuse('出品の内容が正しくありません');
+    if (!item(def) || n <= 0 || price <= 0 || price > 1_000_000 || !['storage', 'cargo', 'safe'].includes(from)) throw new Refuse('出品の内容が正しくありません');
     this.tx(() => {
       if ((this.db.prepare('SELECT COUNT(*) c FROM market WHERE seller=?').get(acc) as any).c >= 10) throw new Refuse('出品は10件までです');
-      this.take(acc, def, 'storage', n);
+      this.take(acc, def, from, n);
       this.db.prepare('INSERT INTO market(seller,def,qty,price,created_at) VALUES(?,?,?,?,?)').run(acc, def, n, price, Date.now());
-      this.log(acc, def, n, 'storage', 'market', 'list');
+      this.log(acc, def, n, from, 'market', 'list');
     });
   }
   buyListing(acc: number, id: number) {

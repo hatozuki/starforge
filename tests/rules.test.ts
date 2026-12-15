@@ -354,6 +354,15 @@ assert.ok(B.x > bx + 50, '再接続後、番号1からの操作が受け付け�
   for (let i = 0; i < CHEST_SLOTS; i++) (store as any).tx(() => (store as any).add(A.acc, rollKey('flare', rnd, 0, 0), 'storage', 1, 'test'));
   (store as any).tx(() => (store as any).add(A.acc, 'ore_iron', 'cargo', 3, 'test')); A.cargo = store.get(A.acc, 'cargo');
   stn(A, { t: 'st', k: 'craft', def: 'alloy', n: 1 }); assert.equal(A.cargo.alloy, 1); ok('倉庫がいっぱいのときは、できた物を戦利品・物資保管庫に入れる');
+  // 売る・出品は手持ちからもできる
+  wipe(A); (store as any).tx(() => { (store as any).add(A.acc, 'alloy', 'cargo', 4, 'test'); (store as any).add(A.acc, 'circuit', 'safe', 2, 'test'); }); A.cargo = store.get(A.acc, 'cargo'); A.safe = store.get(A.acc, 'safe');
+  const cr0 = store.account(A.acc).credits as number;
+  stn(A, { t: 'st', k: 'sell', def: 'alloy', n: 3, from: 'cargo' }); assert.equal(A.cargo.alloy, 1); assert.equal(store.account(A.acc).credits, cr0 + ITEMS.alloy.price * 3);
+  stn(A, { t: 'st', k: 'sell', def: 'circuit', n: 1, from: 'safe' }); assert.equal(A.safe.circuit, 1); assert.equal(store.get(A.acc, 'safe').circuit, 1);
+  stn(A, { t: 'st', k: 'list', def: 'alloy', n: 1, price: 50, from: 'cargo' }); assert.equal(A.cargo.alloy, undefined); assert.ok(store.market().some((l: any) => l.def === 'alloy' && l.seller === A.acc));
+  stn(A, { t: 'st', k: 'sell', def: 'alloy', n: 5, from: 'cargo' }); assert.equal(last('a', 'toast').ok, false);
+  ok('トレーディングポストでは、戦利品・物資保管庫とメモリーバンクの物も売ったり出品したりできる');
+  for (const l of store.market().filter((l: any) => l.seller === A.acc) as any[]) stn(A, { t: 'st', k: 'cancel', id: l.id });
   wipe(A); (store as any).db.prepare("DELETE FROM items WHERE account_id=? AND loc='safe'").run(A.acc); A.safe = {};
   // 敵の落とし物は拾ったときに決まる
   wipe(A); place(A, st.x + 9000, st.y + 6000); w.space.enemies.clear();
