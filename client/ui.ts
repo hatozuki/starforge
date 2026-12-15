@@ -1,5 +1,5 @@
 // 格納庫（出撃準備）・製作・ショップ・取引所・コロシアム・飛行中の積荷パネル・チャット・お知らせ
-import { CHEST_SLOTS, FUEL_KG, KIND_JA, LOADOUT_SLOTS, RARITY, RARITY_COLOR, SLOTS, SLOT_JA, STAT_JA, item, ITEMS, RECIPES, SHOP_ALWAYS, dailyShop, fuelKg, isAmmo, itemName, shipStats, shopPrice } from '../shared/defs';
+import { rarityOdds, CHEST_SLOTS, FUEL_KG, KIND_JA, LOADOUT_SLOTS, RARITY, RARITY_COLOR, SLOTS, SLOT_JA, STAT_JA, item, ITEMS, RECIPES, SHOP_ALWAYS, dailyShop, fuelKg, isAmmo, itemName, shipStats, shopPrice } from '../shared/defs';
 import { S, el } from './state';
 import { icon } from './icons';
 import { shipPanel } from './inv';
@@ -68,6 +68,48 @@ export function sheet(title: string, sub: string, actions: { label: string; run:
 }
 export function closeSheet() { $('#sheet').classList.add('hide'); }
 
+/* ---------- ファブリケーター ---------- */
+const FAB_CATS: [string, string, (d: string) => boolean][] = [
+  ['all', 'すべて', () => true], ['atk', '攻撃', d => ITEMS[d].part === 'atk'], ['def', '防御', d => ITEMS[d].part === 'def'],
+  ['move', 'エンジン・ブースター', d => ITEMS[d].part === 'engine' || ITEMS[d].part === 'booster'], ['cus', 'カスタム', d => ITEMS[d].part === 'cus'],
+  ['chip', '拡張チップ', d => ITEMS[d].part === 'chip'], ['mat', '素材・弾薬', d => !ITEMS[d].part],
+];
+let fabCat = 'all';
+const KIND_COLOR: Record<string, string> = { atk: '#ff7a6e', def: '#7fd4ff', cus: '#c9a8ff', engine: '#ffbe5a', booster: '#ffbe5a', chip: '#5be37d' };
+/** 材料の持っている数（倉庫＋戦利品・物資保管庫＋メモリーバンク） */
+function haveOf(d: string) {
+  const y = S.you, st0 = S.prof.storage[d] ?? 0, c = y?.cargo[d] ?? 0, b = y?.safeHold[d] ?? 0;
+  return { all: st0 + c + b, st: st0, hand: c + b };
+}
+function renderFab(body: HTMLElement) {
+  const odds = rarityOdds(1);
+  body.append(el('p', { class: 'note' }, '材料は 物資保管倉庫 → 戦利品・物資保管庫 → メモリーバンク の順に使います。できた物は倉庫へ（いっぱいなら戦利品・物資保管庫へ）。部品は作ったときにレアリティと個体値が決まります。'),
+    el('div', { class: 'odds' }, ...RARITY.map((r, i) => el('span', { style: `color:${RARITY_COLOR[i]}` }, `${r} ${odds[i]}%`))));
+  const chips = el('div', { class: 'fabcats' });
+  for (const [k, label] of FAB_CATS) chips.append(el('button', { class: k === fabCat ? 'on' : '', onclick: () => { fabCat = k; renderMenu(); } }, label));
+  body.append(chips);
+  const grid = el('div', { class: 'fabgrid' });
+  const cat = FAB_CATS.find(c => c[0] === fabCat)!;
+  for (const r of RECIPES.filter(r => cat[2](r.out))) {
+    const it = ITEMS[r.out], times = (k: number) => Object.entries(r.need).every(([d, n]) => haveOf(d).all >= n * k);
+    const mats = el('div', { class: 'mats' }, ...Object.entries(r.need).map(([d, n]) => {
+      const h = haveOf(d), ok = h.all >= n;
+      return el('span', { class: 'mat' + (ok ? '' : ' short'), title: `${itemName(d)}: 倉庫${h.st}・手持ち${h.hand}` }, el('img', { src: icon(d, itemName(d)), alt: '' }),
+        el('span', {}, itemName(d)), el('b', {}, `${h.all}/${n}`));
+    }));
+    const open = () => sheet(`${it.name}${r.n > 1 ? ` ×${r.n}` : ''}`, it.part ? `作るとレアリティと個体値が決まります（${RARITY.map((x, i) => `${x}${odds[i]}%`).join('・')}）。下は標準の性能です。` : '',
+      [{ label: '作る', run: () => st('craft', { def: r.id, n: 1 }), cls: 'pri' }, ...(it.part ? [] : [{ label: '×5 作る', run: () => st('craft', { def: r.id, n: 5 }) }])], 1, r.out);
+    grid.append(el('div', { class: 'fabcard' + (times(1) ? ' can' : '') },
+      el('button', { class: 'fabhead', onclick: open, 'aria-label': `${it.name}の詳細` }, el('img', { src: icon(r.out, it.name), alt: '' }),
+        el('div', {}, el('b', {}, `${it.name}${r.n > 1 ? ` ×${r.n}` : ''}`),
+          el('div', { class: 'tags' }, it.part ? el('span', { class: 'kt', style: `color:${KIND_COLOR[it.part]};border-color:${KIND_COLOR[it.part]}` }, KIND_JA[it.part]) : el('span', { class: 'kt' }, isAmmo(r.out) ? '弾薬' : '素材'), el('small', {}, '詳細 ›')),
+          el('small', { class: 'place' }, placeOf(r.out)))),
+      el('p', { class: 'fdesc' }, it.desc ?? ''), mats,
+      el('div', { class: 'fbtn' }, btn('作る', () => st('craft', { def: r.id, n: 1 }), 'pri', !times(1)), it.part ? null : btn('×5', () => st('craft', { def: r.id, n: 5 }), '', !times(5)))));
+  }
+  body.append(grid);
+}
+
 /* ---------- アイテムの詳細 ---------- */
 /** どこに付ける・入れる物か */
 export function placeOf(key: string) {
@@ -134,13 +176,7 @@ export function renderMenu() {
   const P = S.prof, store = P.storage;
   const owned = Object.entries(store).filter(([, n]) => n > 0).sort(([a], [b]) => a.localeCompare(b));
   if (tab === 'craft') {
-    body.append(el('p', { class: 'note' }, `ファブリケーター：物資保管倉庫の素材から作ります。作った物は倉庫に入ります（倉庫は${CHEST_SLOTS}マス）。`));
-    for (const r of RECIPES) {
-      const can = (k: number) => Object.entries(r.need).every(([d, n]) => (store[d] ?? 0) >= n * k);
-      const need = Object.entries(r.need).map(([d, n]) => `${itemName(d)} ${store[d] ?? 0}/${n}`).join('、');
-      body.append(row(el('b', {}, `${itemName(r.out)}${r.n > 1 ? ` ×${r.n}` : ''}`), el('small', { class: 'desc' }, need),
-        btn('作る', () => st('craft', { def: r.id, n: 1 }), '', !can(1)), btn('×5', () => st('craft', { def: r.id, n: 5 }), '', !can(5))));
-    }
+    renderFab(body);
   } else if (tab === 'shop') {
     const today = dailyShop(P.shopDay || undefined), daily = new Set(today.slice(SHOP_ALWAYS.length));
     body.append(el('p', { class: 'note' }, `トレーディングポスト：品ぞろえは毎日（日本時間の0時）入れ替わります。★は今日だけの品。買った物は物資保管倉庫に入ります（${CHEST_SLOTS}マス）。`));

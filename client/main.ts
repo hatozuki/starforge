@@ -7,6 +7,7 @@ import type { Ent, GameEvent, SSnap, ServerMsg } from '../shared/protocol';
 import { S, el } from './state';
 import { KIND_COLOR, closeMap, coord, drawMap, mapOpen, openMap, setupMap } from './map';
 import { closeMenu, closeSheet, feed, hasUnread, menuOpen, openChat, openMenu, renderMenu, renderNews, setupChat } from './ui';
+import { icon } from './icons';
 import { makeEnemyTextures } from './enemyArt';
 import { ENEMY_TYPES } from '../shared/enemies';
 import { RARITY, RARITY_COLOR } from '../shared/defs';
@@ -18,6 +19,36 @@ const store = {
   set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* 保存できない環境でも遊べる */ } },
 };
 const TOUCH = matchMedia('(pointer: coarse)').matches;
+
+/* ================= スマホは横画面に固定 =================
+ * Android: 出撃のときに全画面にして画面の向きを横にロックする。
+ * iPhone など向きをロックできないとき: 縦持ちなら画面全体を90度回して横画面として表示する。
+ * 回しているときは、指の位置（画面の座標）をゲームの座標に変換する（toApp）。 */
+let rotated = false;
+let game: Phaser.Game | null = null;
+export const isRotated = () => rotated;
+/** 画面上の点 → 横画面にしたアプリの中の点 */
+export function toApp(x: number, y: number) { return rotated ? { x: y, y: innerWidth - x } : { x, y }; }
+function applyOrientation() {
+  rotated = TOUCH && innerHeight > innerWidth;
+  const W = rotated ? innerHeight : innerWidth, H = rotated ? innerWidth : innerHeight;
+  document.documentElement.classList.toggle('rot', rotated);
+  const b = document.body.style;
+  if (rotated) { b.width = W + 'px'; b.height = H + 'px'; b.transform = `translate(${innerWidth}px,0) rotate(90deg)`; }
+  else { b.width = b.height = b.transform = ''; }
+  document.documentElement.style.setProperty('--vw', W / 100 + 'px'); document.documentElement.style.setProperty('--vh', H / 100 + 'px');
+  document.body.classList.toggle('phone', TOUCH && H <= 520);
+  game?.scale.resize(W, H);
+}
+addEventListener('resize', () => applyOrientation());
+addEventListener('orientationchange', () => setTimeout(applyOrientation, 200));
+applyOrientation();
+/** Android などで使える: 全画面にして横向きにロック（できなければ何もしない） */
+function lockLandscape() {
+  if (!TOUCH) return;
+  const o = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
+  document.documentElement.requestFullscreen?.({ navigationUI: 'hide' } as FullscreenOptions).then(() => o.lock?.('landscape')).catch(() => {}).finally(() => setTimeout(applyOrientation, 300));
+}
 const HEX: Record<string, number> = { red: 0xff5d5d, blue: 0x4fb3ff, green: 0x5be37d, yellow: 0xffcf3f, purple: 0xc77dff, pink: 0xff8fd0, cyan: 0x3fe0d0, orange: 0xff9a3c };
 // 接続先: ?server=wss://... > ビルド時の VITE_SERVER_URL > この画面と同じ場所
 const SERVER_URL = new URLSearchParams(location.search).get('server') || (import.meta as any).env?.VITE_SERVER_URL || `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
@@ -34,6 +65,7 @@ $('#bellBtn').onclick = () => { renderNews(); $('#news').classList.remove('hide'
 $('#codeBtn').onclick = () => S.send({ t: 'st', k: 'code' });
 let transferCode = '';
 $('#playBtn').onclick = () => {
+  lockLandscape();
   myName = $<HTMLInputElement>('#name').value.trim().slice(0, 12);
   if (!myName) { $('#settings').classList.remove('hide'); $<HTMLInputElement>('#name').focus(); $('#lstatus').textContent = 'はじめにパイロット名を決めてください'; return; }
   store.set('sf_name', myName);
@@ -95,7 +127,7 @@ function onMsg(m: ServerMsg) {
       S.myId = m.id; S.name = m.name; S.color = m.color; store.set('sf_token', m.token);
       pending.length = 0; snaps.length = 0; havePred = false;
       $('#login').classList.add('hide'); $('#titleIcons').classList.add('hide'); $('#netmsg').textContent = ''; $('#codeIssue').classList.remove('hide');
-      for (const id of ['#hudL', '#radar', '#feed', '#hudB']) $(id).classList.remove('hide');
+      for (const id of ['#hudL', '#radar', '#feed', '#hudB', '#menuIcons']) $(id).classList.remove('hide');
       if (TOUCH) setupTouch();
       startGame(); break;
     case 'room':
@@ -173,7 +205,8 @@ const estServerTime = () => serverTime + (performance.now() - recvAt) / 1000;
 /* ================= 入力（PCとスマホ） ================= */
 const keys: Record<string, boolean> = {};
 const mouse = { x: innerWidth / 2, y: innerHeight / 2, l: false, r: false };
-const touch = { mx: 0, my: 0, aim: 0, fire: false, aimActive: false, boost: false, w2: false, w3: false };
+/** スマホの操作の状態。w = 押している攻撃ボタン(ビット)、manual = 引っぱって狙っている */
+const touch = { mx: 0, my: 0, aim: 0, w: 0, manual: false, boost: false };
 const typing = (e: Event) => ['INPUT', 'SELECT', 'TEXTAREA'].includes((e.target as HTMLElement).tagName);
 addEventListener('keydown', e => {
   if (typing(e) || !game) return;
@@ -182,7 +215,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyF') interact();
   if (e.code === 'KeyB' || e.code === 'KeyC') toggleFacility();
   if (e.code === 'KeyE' || e.code === 'Tab') toggleInv();
-  if (e.code === 'KeyM') { if (mapOpen()) closeMap(); else openMap({ x: me.x, y: me.y }); }
+  if (e.code === 'KeyM') { if (mapOpen()) closeMap(); else openMap(mapMe, toApp); }
   if (e.code === 'Enter') { e.preventDefault(); openChat(); }
   if (e.code === 'Escape') { if (!$('#sheet').classList.contains('hide')) closeSheet(); else { closeMap(); closeMenu(); closeInv(); closeChest(); } }
 });
@@ -209,7 +242,10 @@ function toggleFacility() {
 }
 function toggleInv() { if (invOpen()) closeInv(); else { closeMenu(); openInv(); } }
 $('#menuClose').onclick = closeMenu; $('#invClose').onclick = closeInv; $('#chestClose').onclick = closeChest;
-$('#invBtn').onclick = toggleInv; $('#facBtn').onclick = toggleFacility; $('#mapBtn').onclick = () => openMap({ x: me.x, y: me.y });
+$('#gearBtn').onclick = () => $('#settings').classList.remove('hide');
+$('#invBtn').onclick = toggleInv; $('#facBtn').onclick = toggleFacility; $('#mapBtn').onclick = () => openMap(mapMe, toApp);
+/** 星図に渡す自分の位置（開いている間ずっと最新を描く） */
+function mapMe() { return { x: me.x, y: me.y, a: me.a }; }
 setupMap(); $('#actBtn').onclick = interact;
 (window as any).__openInv = () => { closeMenu(); openInv(); };
 setupChat();
@@ -222,7 +258,11 @@ setInterval(() => {                         // 1秒に30回、入力を作って
   const busy = menuOpen() || mapOpen() || invOpen() || chestOpen();
   // 武器ボタン: 1つ目=右スティック/左クリック、2つ目=ボタン/右クリック/Q、3つ目=ボタン/Space
   let mx = 0, my = 0, a = me.a, w = 0, b: 0 | 1 = 0;
-  if (TOUCH) { mx = touch.mx; my = touch.my; a = touch.aimActive ? touch.aim : Math.hypot(mx, my) > 0.2 ? Math.atan2(my, mx) : me.a; w = (touch.fire ? 1 : 0) | (touch.w2 ? 2 : 0) | (touch.w3 ? 4 : 0); b = touch.boost ? 1 : 0; }
+  if (TOUCH) {
+    mx = touch.mx; my = touch.my; w = touch.w; b = touch.boost ? 1 : 0;
+    const auto = touch.w && !touch.manual ? autoAim() : null;
+    a = touch.manual ? touch.aim : auto ?? (Math.hypot(mx, my) > 0.2 ? Math.atan2(my, mx) : me.a);
+  }
   else if (!busy) {
     mx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
     my = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
@@ -251,44 +291,77 @@ setInterval(() => {                         // 1秒に30回、入力を作って
   S.send({ t: 'in', ...i });
 }, 1000 / TICK_HZ);
 
+/** スマホの操作（ブロスタ・原神ふう）
+ *  左半分: なぞると移動（離すと左下の定位置に戻るスティック）
+ *  右下: 攻撃ボタン（武器の種類ごと）。押したままだと近くの敵を自動で狙って撃つ。押したまま引っぱると、その方向を狙って撃つ
+ *  ブースト: 押している間 */
 function setupTouch() {
-  const t = $('#touch'), sl = $('#stickL'), sr = $('#stickR');
-  for (const id of ['#touch', '#tbtns', '#hintL', '#hintR']) $(id).classList.remove('hide');
+  document.body.classList.add('touch');
+  const t = $('#touch'), sl = $('#stickL'), ring = $('#aimRing');
+  for (const id of ['#touch', '#tact', '#hintL', '#hintR']) $(id).classList.remove('hide');
   if ('requestFullscreen' in document.documentElement) $('#fsBtn').classList.remove('hide');
-  const sticks = new Map<number, { side: 'L' | 'R'; x: number; y: number }>();
-  const R = 56;
+  const R = 56, AH = () => rotated ? innerWidth : innerHeight;
+  const rest = () => { sl.classList.remove('hide'); sl.classList.add('rest'); sl.style.left = '110px'; sl.style.top = (AH() - 110) + 'px'; (sl.firstElementChild as HTMLElement).style.transform = ''; };
+  rest(); addEventListener('resize', () => { if (stick === null) rest(); });
+  let stick: { id: number; x: number; y: number } | null = null;
   t.onpointerdown = e => {
-    const side = e.clientX < innerWidth / 2 ? 'L' : 'R';
-    if ([...sticks.values()].some(s => s.side === side)) return;
-    sticks.set(e.pointerId, { side, x: e.clientX, y: e.clientY });
-    const s = side === 'L' ? sl : sr; s.classList.remove('hide'); s.style.left = e.clientX + 'px'; s.style.top = e.clientY + 'px'; (s.firstElementChild as HTMLElement).style.transform = '';
-    $(side === 'L' ? '#hintL' : '#hintR').classList.add('hide');
-    t.setPointerCapture(e.pointerId);
+    if (stick) return;
+    const P = toApp(e.clientX, e.clientY);
+    stick = { id: e.pointerId, x: P.x, y: P.y };
+    sl.classList.remove('rest'); sl.style.left = P.x + 'px'; sl.style.top = P.y + 'px'; (sl.firstElementChild as HTMLElement).style.transform = '';
+    $('#hintL').classList.add('hide'); t.setPointerCapture(e.pointerId);
   };
   t.onpointermove = e => {
-    const s = sticks.get(e.pointerId); if (!s) return;
-    let dx = e.clientX - s.x, dy = e.clientY - s.y; const d = Math.hypot(dx, dy);
+    if (!stick || stick.id !== e.pointerId) return;
+    const P = toApp(e.clientX, e.clientY);
+    let dx = P.x - stick.x, dy = P.y - stick.y; const d = Math.hypot(dx, dy);
     if (d > R) { dx = dx / d * R; dy = dy / d * R; }
-    ((s.side === 'L' ? sl : sr).firstElementChild as HTMLElement).style.transform = `translate(${dx}px,${dy}px)`;
-    if (s.side === 'L') { touch.mx = dx / R; touch.my = dy / R; }
-    else if (d > 12) { touch.aim = Math.atan2(dy, dx); touch.aimActive = true; touch.fire = d > 24; }
+    (sl.firstElementChild as HTMLElement).style.transform = `translate(${dx}px,${dy}px)`;
+    touch.mx = dx / R; touch.my = dy / R;
   };
-  const end = (e: PointerEvent) => {
-    const s = sticks.get(e.pointerId); if (!s) return; sticks.delete(e.pointerId);
-    (s.side === 'L' ? sl : sr).classList.add('hide');
-    if (s.side === 'L') { touch.mx = touch.my = 0; } else { touch.fire = false; touch.aimActive = false; }
-  };
+  const end = (e: PointerEvent) => { if (!stick || stick.id !== e.pointerId) return; stick = null; touch.mx = touch.my = 0; rest(); };
   t.onpointerup = end; t.onpointercancel = end;
-  const hold = (id: string, key: 'boost' | 'w2' | 'w3') => { const b = $(id); b.onpointerdown = e => { e.preventDefault(); touch[key] = true; }; b.onpointerup = b.onpointercancel = b.onpointerleave = () => { touch[key] = false; }; };
-  hold('#boostBtn', 'boost'); hold('#secBtn', 'w2'); hold('#utilBtn', 'w3');
+  // 攻撃ボタン
+  ['#atk0', '#atk1', '#atk2'].forEach((id, gi) => {
+    const b = $(id); let pid = -1, cx = 0, cy = 0;
+    b.onpointerdown = e => {
+      e.preventDefault(); pid = e.pointerId; b.setPointerCapture(pid); b.classList.add('on');
+      const r = b.getBoundingClientRect(), c = toApp(r.left + r.width / 2, r.top + r.height / 2); cx = c.x; cy = c.y;
+      touch.w |= 1 << gi; touch.manual = false; $('#hintR').classList.add('hide');
+    };
+    b.onpointermove = e => {
+      if (e.pointerId !== pid) return;
+      const P = toApp(e.clientX, e.clientY), dx = P.x - cx, dy = P.y - cy, d = Math.hypot(dx, dy);
+      if (d > 18) {                       // 引っぱった方向を狙う
+        touch.manual = true; touch.aim = Math.atan2(dy, dx);
+        ring.classList.remove('hide'); ring.style.left = cx + 'px'; ring.style.top = cy + 'px';
+        const k = Math.min(d, 60) / d; (ring.firstElementChild as HTMLElement).style.transform = `translate(${dx * k}px,${dy * k}px)`;
+      }
+    };
+    const up = (e: PointerEvent) => { if (e.pointerId !== pid) return; pid = -1; b.classList.remove('on'); touch.w &= ~(1 << gi); if (!touch.w) { touch.manual = false; ring.classList.add('hide'); } };
+    b.onpointerup = up; b.onpointercancel = up;
+  });
+  const bb = $('#boostBtn');
+  bb.onpointerdown = e => { e.preventDefault(); touch.boost = true; bb.classList.add('on'); };
+  bb.onpointerup = bb.onpointercancel = bb.onpointerleave = () => { touch.boost = false; bb.classList.remove('on'); };
   $('#chatBtn').onclick = openChat;
-  $('#fsBtn').onclick = () => { document.documentElement.requestFullscreen?.().catch(() => {}); };
-  const orient = () => $('#rotate').classList.toggle('hide', innerWidth >= innerHeight);
-  addEventListener('resize', orient); orient();
+  $('#fsBtn').onclick = () => lockLandscape();
+}
+/** 近くの敵（敵NPCと、撃てるプレイヤー）の方向。いなければ null */
+function autoAim(): number | null {
+  if (!scene) return null;
+  let best: number | null = null, bd = 950 ** 2;
+  for (const v of scene.views.values()) {
+    if (v.t !== 3 && v.t !== 1) continue;
+    if (v.t === 1 && S.layout.kind === 'space' && (safeAt(v.spr.x, v.spr.y) || safeAt(me.x, me.y))) continue;
+    if (!v.spr.visible) continue;
+    const q = (v.spr.x - me.x) ** 2 + (v.spr.y - me.y) ** 2; if (q < bd) { bd = q; best = Math.atan2(v.spr.y - me.y, v.spr.x - me.x); }
+  }
+  return best;
 }
 
 /* ================= 描画（Phaser） ================= */
-interface View { spr: Phaser.GameObjects.Image; flame?: Phaser.GameObjects.Image; label?: Phaser.GameObjects.Text; bar?: Phaser.GameObjects.Graphics; ring?: Phaser.GameObjects.Graphics; }
+interface View { t?: number; spr: Phaser.GameObjects.Image; flame?: Phaser.GameObjects.Image; label?: Phaser.GameObjects.Text; bar?: Phaser.GameObjects.Graphics; ring?: Phaser.GameObjects.Graphics; }
 /** バリアを付けた方向（1前 2右 4後ろ 8左）に青い弧を描く */
 function drawBarrier(g: Phaser.GameObjects.Graphics, x: number, y: number, a: number, bits: number) {
   g.clear(); if (!bits) return;
@@ -326,7 +399,7 @@ class Space extends Phaser.Scene {
     this.meRing = this.add.graphics().setDepth(6);
     this.meFlame = this.add.image(0, 0, 'flame').setOrigin(1, 0.5).setScale(0.5).setDepth(5);
     this.meSpr = this.add.image(0, 0, `frame_${S.color}`).setScale(0.5).setDepth(6);
-    this.scale.on('resize', () => this.fitZoom()); this.fitZoom();
+    this.scale.on('resize', (sz: Phaser.Structs.Size) => { this.cameras.resize(sz.width, sz.height); this.fitZoom(); }); this.fitZoom();
     scene = this; this.buildRoom();
   }
   /** 画面の周りのセルの残骸・小惑星だけ置く（宇宙全体は広すぎるので） */
@@ -448,7 +521,7 @@ class Space extends Phaser.Scene {
         label: this.add.text(0, 0, '', { fontSize: '16px', color: '#ffd9a0', fontFamily: 'sans-serif', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5).setDepth(7) };
     }
     else v = { spr: this.add.image(0, 0, 'chest').setDepth(2) };
-    this.views.set(e[0] as number, v); return v;
+    v.t = Number(type); this.views.set(e[0] as number, v); return v;
   }
   update(_t: number, dms: number) {
     const dt = dms / 1000, cam = this.cameras.main;
@@ -462,6 +535,7 @@ class Space extends Phaser.Scene {
     if (S.layout.kind === 'space' && (this.propT -= dt) <= 0) { this.propT = 0.25; this.updateProps(mx, my); }
     document.body.style.backgroundPosition = `${-mx * 0.08}px ${-my * 0.08}px`;
     this.aimG.clear();
+    if (alive && TOUCH && touch.w) { this.aimG.lineStyle(3, 0xffb547, 0.35); this.aimG.lineBetween(mx + Math.cos(me.a) * 40, my + Math.sin(me.a) * 40, mx + Math.cos(me.a) * 420, my + Math.sin(me.a) * 420); }
     if (alive && !TOUCH) { this.aimG.lineStyle(2, 0xffffff, 0.18); this.aimG.lineBetween(mx + Math.cos(me.a) * 40, my + Math.sin(me.a) * 40, mx + Math.cos(me.a) * 300, my + Math.sin(me.a) * 300); }
     for (const o of this.dLabels) { const near = Math.abs(o.d.x - mx) < 2500 && Math.abs(o.d.y - my) < 2000; o.s.setVisible(near); o.t.setVisible(near); }
     // 他の実体: 約100ミリ秒前を補間して表示
@@ -536,10 +610,9 @@ class Space extends Phaser.Scene {
   }
 }
 
-let game: Phaser.Game | null = null;
 function startGame() {
   if (game) { scene?.buildRoom(); return; }
-  game = new Phaser.Game({ type: Phaser.AUTO, parent: 'game', transparent: true, scale: { mode: Phaser.Scale.RESIZE, width: innerWidth, height: innerHeight },
+  game = new Phaser.Game({ type: Phaser.AUTO, parent: 'game', transparent: true, scale: { mode: Phaser.Scale.NONE, width: rotated ? innerHeight : innerWidth, height: rotated ? innerWidth : innerHeight },   // 大きさは applyOrientation で合わせる（回していると親の大きさが逆に見えるため）
     fps: { target: 60 }, render: { antialias: true, powerPreference: 'high-performance' }, scene: [Space], input: { keyboard: false, mouse: false, touch: false } });
 }
 
@@ -551,6 +624,7 @@ function renderOverlaysThrottled() {           // 持ち物・倉庫は中身が
   if (key !== lastKey) { lastKey = key; renderInv(); renderChest(); }
 }
 const radar = $<HTMLCanvasElement>('#radar'), rc = radar.getContext('2d')!;
+radar.onclick = () => openMap(mapMe, toApp);   // ミニマップをタップで星図
 setInterval(() => {
   const y = S.you; if (!y) return;
   const st = moveEnv().st;
@@ -566,16 +640,20 @@ setInterval(() => {
   $('#cw').textContent = `${kg(y.cargo).toFixed(1)}/${st.cargoCap}kg`;
   $('#spd').textContent = `速度 ${Math.round(st.speed)}${me.fuel <= 0 ? '（燃料切れ）' : ''}`;
   // 武器ボタン（武器の種類ごと）
-  const groups = weaponGroups(S.prof.equip), KEYS = TOUCH ? ['右スティック', 'ボタン2', 'ボタン3'] : ['左クリック', '右クリック/Q', 'Space'];
+  const groups = weaponGroups(S.prof.equip), KEYS = ['左クリック', '右クリック/Q', 'Space'];
   const wl = $('#wpn'); wl.textContent = '';
   if (!groups.length) wl.textContent = '武器なし（「持ち物」で攻撃枠に付ける）';
   groups.forEach((g, gi) => {
     const st = item(g.def)!.stats!, cd = y.wcd?.[gi] ?? 0, ammo = st.ammo ? ` ${y.ammo[st.ammo] ?? 0}発` : '';
     wl.append(el('div', {}, el('kbd', {}, KEYS[gi]), ` ${itemName(g.def)}${g.slots.length > 1 ? `×${g.slots.length}` : ''}${ammo}${(st.cd ?? 0) >= 1 && cd > 0 ? ` ${cd.toFixed(1)}s` : ''}`));
   });
-  for (const [gi, id] of [[1, '#secBtn'], [2, '#utilBtn']] as const) {
-    const g = groups[gi], btn = $(id); btn.classList.toggle('hide', !g);
-    if (g) btn.textContent = itemName(g.def).replace('追跡', '').slice(0, 4);
+  if (TOUCH) for (let gi = 0; gi < 3; gi++) {             // 攻撃ボタン: 武器の絵・名前・弾数・待ち時間の輪
+    const g = groups[gi], btn = $(`#atk${gi}`); btn.classList.toggle('hide', !g && gi > 0); btn.classList.toggle('empty', !g);
+    if (!g) { if (gi === 0) { (btn.querySelector('small') as HTMLElement).textContent = '武器なし'; (btn.querySelector('img') as HTMLImageElement).removeAttribute('src'); } continue; }
+    const it = item(g.def)!, st2 = it.stats!, cdMax = (st2.cd ?? 0.2), cd = y.wcd?.[gi] ?? 0, img = btn.querySelector('img') as HTMLImageElement, src = icon(g.def, it.name);
+    if (img.getAttribute('src') !== src) img.src = src;
+    (btn.querySelector('small') as HTMLElement).textContent = `${it.name.replace('追跡', '')}${g.slots.length > 1 ? '×' + g.slots.length : ''}${st2.ammo ? ` ${y.ammo[st2.ammo] ?? 0}` : ''}`;
+    (btn.querySelector('.cd') as HTMLElement).style.setProperty('--cd', cdMax >= 1 && cd > 0 ? `${Math.round((cd / cdMax) * 100)}%` : '0%');
   }
   // 近くの「調べる」
   const n = y.near, ab = $('#actBtn');
@@ -606,7 +684,6 @@ setInterval(() => {
     ($('#wp i') as HTMLElement).style.transform = `translate(${Math.cos(a) * r}px,${Math.sin(a) * r}px) rotate(${a}rad)`;
     const t = $('#wpTxt'); t.textContent = `${Math.round(dist / 100)}`; t.style.left = `${Math.cos(a) * (r + 24)}px`; t.style.top = `${Math.sin(a) * (r + 24)}px`;
   } else wp.classList.add('hide');
-  if (mapOpen()) { (window as any).__mapTick = ((window as any).__mapTick ?? 0) + 1; if ((window as any).__mapTick % 5 === 0) openMap({ x: me.x, y: me.y }); }
   // レーダー
   const W = radar.width, R = W / 2, range = S.layout.kind === 'space' ? st.radar : Math.max(S.layout.w, S.layout.h) * 0.6, Sc = R / range;
   rc.clearRect(0, 0, W, W); rc.save(); rc.beginPath(); rc.arc(R, R, R - 2, 0, 7); rc.clip();

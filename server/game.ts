@@ -327,6 +327,35 @@ export class World {
     this.recalc(p);
   }
 
+  /** ファブリケーター: 材料は 物資保管倉庫 → 戦利品・物資保管庫 → メモリーバンク の順に使う。
+   *  できた物は倉庫へ。倉庫に入らなければ戦利品・物資保管庫へ。部品は1つずつレアリティと個体値が決まる */
+  private craft(p: Player, id: string, n: number) {
+    const r = RECIPES.find(x => x.id === id); if (!r) throw new Refuse('レシピがありません');
+    const times = Math.max(1, Math.min(20, n | 0));
+    const storage = { ...this.store.get(p.acc, 'storage') }, cargo = { ...p.cargo }, safe = { ...p.safe };
+    const take = (c: Cargo, d: string, q: number) => { const t = Math.min(q, c[d] ?? 0); if (t > 0) { c[d] -= t; if (!c[d]) delete c[d]; } return t; };
+    const used: Record<string, Record<string, number>> = { storage: {}, cargo: {}, safe: {} };
+    for (const [d, q] of Object.entries(r.need)) {
+      let left = q * times;
+      for (const [loc, c] of [['storage', storage], ['cargo', cargo], ['safe', safe]] as const) { const t = take(c, d, left); if (t) used[loc][d] = t; left -= t; }
+      if (left > 0) throw new Refuse(`${itemName(d)}が足りません（あと${left}個）`);
+    }
+    const outs: string[] = ITEMS[r.out]?.part ? Array.from({ length: r.n * times }, () => rollKey(r.out, R, 1)) : [];
+    const addTo = (c: Cargo) => { if (outs.length) for (const k of outs) c[k] = (c[k] ?? 0) + 1; else c[r.out] = (c[r.out] ?? 0) + r.n * times; };
+    const fits = (c: Cargo, slots: number, kgCap: number) => { const t = { ...c }; addTo(t); return slotsUsed(t) <= slots && kg(t) <= kgCap + 1e-9; };
+    const dest = fits(storage, CHEST_SLOTS, 1e9) ? 'storage' : fits(cargo, p.st.cargoSlots, p.st.cargoCap) ? 'cargo' : '';
+    if (!dest) throw new Refuse(`できた物を入れる場所がありません（物資保管倉庫${CHEST_SLOTS}マスと戦利品・物資保管庫がいっぱい）`);
+    addTo(dest === 'storage' ? storage : cargo);
+    this.store.tx(() => {
+      this.store.setStorage(p.acc, storage); this.store.setLoc(p.acc, 'cargo', cargo); this.store.setLoc(p.acc, 'safe', safe);
+      for (const [loc, m] of Object.entries(used)) for (const [d, q] of Object.entries(m)) this.store.log(p.acc, d, q, loc, 'craft', `craft:${id}`);
+      this.store.log(p.acc, r.out, r.n * times, 'craft', dest, `craft:${id}`);
+    });
+    p.cargo = cargo; p.safe = safe; this.recalc(p);
+    const from = (['cargo', 'safe'] as const).filter(l => Object.keys(used[l]).length).map(l => l === 'cargo' ? '戦利品・物資保管庫' : 'メモリーバンク');
+    this.toast(p, `製作: ${itemName(r.out)}×${r.n * times}` + (outs.length ? `（${outs.map(k => RARITY[item(k)?.rarity ?? 0]).join('・')}）` : '')
+      + `${dest === 'cargo' ? '　→ 倉庫がいっぱいなので戦利品・物資保管庫へ' : '　→ 物資保管倉庫へ'}${from.length ? `（${from.join('・')}の材料も使った）` : ''}`);
+  }
   /** 物資保管倉庫（10マス）に入るか。製作は材料が減る分も考える */
   private storageRoom(p: Player, def: string, n: number, minus: Record<string, number> = {}) {
     const st = { ...this.store.get(p.acc, 'storage') };
@@ -409,12 +438,7 @@ export class World {
           this.store.nameSet(p.acc, idx, name); break;
         }
         case 'loadSet': this.swapSet(p, Math.floor(Number(m.n))); break;
-        case 'craft': {
-          const r = RECIPES.find(x => x.id === String(m.def)); if (!r) throw new Refuse('レシピがありません');
-          const times = Math.max(1, Math.min(20, (Number(m.n) || 1) | 0));
-          this.storageRoom(p, r.out, r.n * times, Object.fromEntries(Object.entries(r.need).map(([d, q]) => [d, q * times])));
-          const c = this.store.craft(p.acc, String(m.def), Number(m.n) || 1, R);
-          this.toast(p, `製作: ${itemName(r.out)}×${c.n}` + (c.made.length ? `（${c.made.map(k => RARITY[item(k)?.rarity ?? 0]).join('・')}）` : '')); break; }
+        case 'craft': this.craft(p, String(m.def), Number(m.n) || 1); break;
         case 'sell': { const c = this.store.sell(p.acc, String(m.def), Number(m.n) || 1); this.toast(p, `${c}クレジットで売った`); break; }
         case 'buy':
           if (!dailyShop().includes(String(m.def))) throw new Refuse('今日のショップにはありません（日本時間の0時に入れ替わり）');

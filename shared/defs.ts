@@ -193,6 +193,8 @@ export function rollRarity(rnd: () => number, luck = 0) {
   const w = [60, 26, 10, 3.4, 0.6].map((x, i) => x * (1 + luck * i * 0.35)), t = w.reduce((a, b) => a + b, 0);
   let x = rnd() * t; for (let i = 0; i < 5; i++) { if ((x -= w[i]) < 0) return i; } return 0;
 }
+/** レアリティごとの確率(%)。製作は luck=1 */
+export function rarityOdds(luck = 0) { const w = [60, 26, 10, 3.4, 0.6].map((x, i) => x * (1 + luck * i * 0.35)), t = w.reduce((a, b) => a + b, 0); return w.map(x => Math.round(x / t * 1000) / 10); }
 /** 部品1つぶんのキーを作る（レアリティと種）。部品でない物はそのまま */
 export function rollKey(base: string, rnd: () => number, luck = 0, rarity?: number) {
   if (!ITEMS[base]?.part) return base;

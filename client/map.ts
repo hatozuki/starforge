@@ -1,6 +1,8 @@
-// 全体マップ: 拠点・発見したダンジョン・自分の位置・目的地。タップで目的地を決める
+// 星図（全体マップ）。ドラッグで移動、ホイール・ピンチ・ボタンで拡大縮小、タップで場所の情報 → 目的地にする。
+// 拠点・発見したダンジョン（種類ごとの形）・自分の保管箱・目的地までの線と距離を描く。
 import { WORLD_SIZE } from '../shared/constants';
-import { DUNGEONS, DUNGEON_LABEL, STATIONS } from '../shared/world';
+import { DUNGEONS, DUNGEON_LABEL, STATIONS, type DungeonKind } from '../shared/world';
+import { shipStats } from '../shared/defs';
 import { S, el } from './state';
 
 const $ = (s: string) => document.querySelector(s) as HTMLElement;
@@ -8,96 +10,228 @@ export const KIND_COLOR: Record<string, string> = { planet: '#5f9fff', station: 
 /** 画面に出す座標（ゲーム内の値の1/100。宇宙は 0〜2000） */
 export const coord = (x: number, y: number) => `${Math.round(x / 100)}, ${Math.round(y / 100)}`;
 
-let zoomNear = false;
-let me = { x: 0, y: 0 };
-export const mapOpen = () => !$('#mapView').classList.contains('hide');
-export function openMap(pos: { x: number; y: number }) { me = pos; $('#mapView').classList.remove('hide'); drawMap(); }
-export function closeMap() { $('#mapView').classList.add('hide'); }
+type Me = { x: number; y: number; a: number };
+let getMe: () => Me = () => ({ x: WORLD_SIZE / 2, y: WORLD_SIZE / 2, a: 0 });
+/** 画面に映っている範囲: 中心(cx,cy) と 1ピクセルあたりのワールド距離の逆数 sc。tgt はなめらかに近づける目標 */
+const cam = { cx: WORLD_SIZE / 2, cy: WORLD_SIZE / 2, sc: 0, tcx: 0, tcy: 0, tsc: 0 };
+let raf = 0, follow = true, listOpen = true;
+type Sel = { x: number; y: number; title: string; sub: string; color: string; kind: string; extra?: string } | null;
+let sel: Sel = null;
+const filters = { station: true, dungeon: true, cleared: true, box: true };
+let toAppFn: (x: number, y: number) => { x: number; y: number } = (x, y) => ({ x, y });
 
-function view() {
-  const cv = $('#mapCanvas') as HTMLCanvasElement, r = cv.getBoundingClientRect();
-  const span = zoomNear ? 40_000 : WORLD_SIZE;
-  const cx = zoomNear ? me.x : WORLD_SIZE / 2, cy = zoomNear ? me.y : WORLD_SIZE / 2;
-  const sc = Math.min(r.width, r.height) / span;
-  return { cv, r, sc, ox: r.width / 2 - cx * sc, oy: r.height / 2 - cy * sc };
+export const mapOpen = () => !$('#mapView').classList.contains('hide');
+/** me = 自分の位置を返す関数（開いている間ずっと最新を描く）。toApp = 画面の座標→アプリの座標（スマホを回しているとき） */
+export function openMap(me: () => Me, toApp?: (x: number, y: number) => { x: number; y: number }) {
+  getMe = me; if (toApp) toAppFn = toApp;
+  $('#mapView').classList.remove('hide');
+  const m = getMe(), { w, h } = size();
+  if (!cam.sc) { cam.sc = cam.tsc = Math.min(w, h) / 40_000; }
+  cam.cx = cam.tcx = m.x; cam.cy = cam.tcy = m.y; follow = true; sel = null;
+  listOpen = !document.body.classList.contains('phone');
+  $('#mapView').classList.toggle('nolist', !listOpen);
+  loop();
 }
-export function drawMap() {
-  if (!mapOpen()) return;
-  const { cv, r, sc, ox, oy } = view(), dpr = Math.min(2, devicePixelRatio || 1);
-  cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
-  const g = cv.getContext('2d')!; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, r.width, r.height);
-  const P = (x: number, y: number) => [ox + x * sc, oy + y * sc];
-  // 宇宙の外枠と格子
-  g.strokeStyle = 'rgba(140,170,220,.12)'; g.lineWidth = 1;
-  for (let v = 0; v <= WORLD_SIZE; v += 20_000) { const [a, b] = P(v, 0), [c, d] = P(v, WORLD_SIZE); g.beginPath(); g.moveTo(a, b); g.lineTo(c, d); g.stroke(); const [e, f] = P(0, v), [h, i] = P(WORLD_SIZE, v); g.beginPath(); g.moveTo(e, f); g.lineTo(h, i); g.stroke(); }
-  const [bx, by] = P(0, 0); g.strokeStyle = 'rgba(255,93,93,.5)'; g.strokeRect(bx, by, WORLD_SIZE * sc, WORLD_SIZE * sc);
-  // 拠点（セーフティエリア）
-  for (const s of STATIONS) {
-    const [x, y] = P(s.x, s.y);
-    g.fillStyle = 'rgba(91,227,125,.18)'; g.beginPath(); g.arc(x, y, Math.max(5, s.safeR * sc), 0, 7); g.fill();
-    g.fillStyle = '#5be37d'; g.beginPath(); g.arc(x, y, 4, 0, 7); g.fill();
-    g.fillStyle = '#bff5cf'; g.font = '12px sans-serif'; g.textAlign = 'center'; g.fillText(s.name.split(' ').pop() ?? s.name, x, y - 10);
-  }
-  // 発見したダンジョン（入った所は輪、攻略した所は✓）
-  for (const d of DUNGEONS) {
-    const f = S.found.get(d.id); if (!f) continue;
-    const [x, y] = P(d.x, d.y), rr = zoomNear ? 6 : 3.5;
-    g.fillStyle = KIND_COLOR[d.kind]; g.beginPath(); g.arc(x, y, rr, 0, 7); g.fill();
-    if (f.e) { g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, rr + 3, 0, 7); g.stroke(); }
-    if (f.c) { g.fillStyle = '#ffd36a'; g.font = `bold ${zoomNear ? 13 : 10}px sans-serif`; g.textAlign = 'left'; g.fillText('✓', x + rr + 2, y + 4); }
-    if (zoomNear) { g.fillStyle = '#c9d6ea'; g.font = '11px sans-serif'; g.textAlign = 'center'; g.fillText(`${DUNGEON_LABEL[d.kind]} Lv${d.level}`, x, y + rr + 13); }
-  }
-  // 自分の保管箱（自分にしか見えない）
-  for (const [, bx, by, , left] of S.prof.boxes ?? []) {
-    const [x, y] = P(bx, by), z = zoomNear ? 6 : 4;
-    g.fillStyle = left >= 0 ? '#ff5d5d' : '#ffb547'; g.fillRect(x - z, y - z, z * 2, z * 2); g.strokeStyle = '#1a1206'; g.lineWidth = 1.5; g.strokeRect(x - z, y - z, z * 2, z * 2);
-    if (zoomNear) { g.fillStyle = '#ffd9a0'; g.font = '11px sans-serif'; g.textAlign = 'center'; g.fillText('保管箱', x, y + z + 13); }
-  }
-  // 目的地と自分
-  if (S.waypoint) { const [x, y] = P(S.waypoint.x, S.waypoint.y); g.strokeStyle = '#ffb547'; g.lineWidth = 2; g.beginPath(); g.moveTo(x - 7, y - 7); g.lineTo(x + 7, y + 7); g.moveTo(x + 7, y - 7); g.lineTo(x - 7, y + 7); g.stroke(); }
-  const [mx, my] = P(me.x, me.y);
-  g.fillStyle = '#fff'; g.beginPath(); g.arc(mx, my, 5, 0, 7); g.fill(); g.strokeStyle = '#4fb3ff'; g.lineWidth = 2; g.beginPath(); g.arc(mx, my, 9, 0, 7); g.stroke();
-  $('#mapCoord').textContent = `現在地 ${coord(me.x, me.y)}`;
-  $('#mapZoom').textContent = zoomNear ? '全体を見る' : '周辺を拡大';
+export function closeMap() { $('#mapView').classList.add('hide'); cancelAnimationFrame(raf); raf = 0; }
+export function drawMap() { if (mapOpen()) { renderList(); } }
+
+const cv = () => $('#mapCanvas') as HTMLCanvasElement;
+const size = () => ({ w: cv().clientWidth || 600, h: cv().clientHeight || 400 });
+const minSc = () => { const { w, h } = size(); return Math.min(w, h) / (WORLD_SIZE * 1.1); };
+const maxSc = () => { const { w, h } = size(); return Math.min(w, h) / 3000; };
+const W2S = (x: number, y: number) => { const { w, h } = size(); return [w / 2 + (x - cam.cx) * cam.sc, h / 2 + (y - cam.cy) * cam.sc]; };
+const S2W = (px: number, py: number) => { const { w, h } = size(); return [cam.cx + (px - w / 2) / cam.sc, cam.cy + (py - h / 2) / cam.sc]; };
+function clampTarget() {
+  cam.tsc = Math.max(minSc(), Math.min(maxSc(), cam.tsc));
+  cam.tcx = Math.max(0, Math.min(WORLD_SIZE, cam.tcx)); cam.tcy = Math.max(0, Math.min(WORLD_SIZE, cam.tcy));
+}
+/** 画面上の点(px,py)を動かさずに拡大縮小 */
+function zoomAt(f: number, px?: number, py?: number) {
+  const { w, h } = size(); px ??= w / 2; py ??= h / 2;
+  const [wx, wy] = [cam.tcx + (px - w / 2) / cam.tsc, cam.tcy + (py - h / 2) / cam.tsc];
+  cam.tsc *= f; clampTarget();
+  cam.tcx = wx - (px - w / 2) / cam.tsc; cam.tcy = wy - (py - h / 2) / cam.tsc; clampTarget();
+}
+function flyTo(x: number, y: number, sc?: number) { follow = false; cam.tcx = x; cam.tcy = y; if (sc) cam.tsc = sc; clampTarget(); }
+
+function loop() {
+  cancelAnimationFrame(raf);
+  const step = () => {
+    if (!mapOpen()) return;
+    const m = getMe();
+    if (follow) { cam.tcx = m.x; cam.tcy = m.y; }
+    const k = 0.22;
+    cam.cx += (cam.tcx - cam.cx) * k; cam.cy += (cam.tcy - cam.cy) * k; cam.sc *= Math.pow(cam.tsc / cam.sc, k);
+    paint(m);
+    raf = requestAnimationFrame(step);
+  };
+  raf = requestAnimationFrame(step);
   renderList();
 }
+
+/* ---------- 描画 ---------- */
+const stars = Array.from({ length: 260 }, (_, i) => { const r = (n: number) => { const x = Math.sin(i * 12.9898 + n * 78.233) * 43758.5453; return x - Math.floor(x); }; return { x: r(1), y: r(2), s: r(3), d: 0.2 + r(4) * 0.8 }; });
+function shape(g: CanvasRenderingContext2D, kind: DungeonKind, x: number, y: number, r: number) {
+  g.beginPath();
+  if (kind === 'planet') g.arc(x, y, r, 0, Math.PI * 2);
+  else if (kind === 'station') g.rect(x - r, y - r, r * 2, r * 2);
+  else if (kind === 'military') { g.moveTo(x, y - r * 1.2); g.lineTo(x + r * 1.1, y + r * 0.9); g.lineTo(x - r * 1.1, y + r * 0.9); g.closePath(); }
+  else if (kind === 'mining') { g.moveTo(x, y - r * 1.25); g.lineTo(x + r * 1.1, y); g.lineTo(x, y + r * 1.25); g.lineTo(x - r * 1.1, y); g.closePath(); }
+  else if (kind === 'research') for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + Math.PI / 6; i ? g.lineTo(x + Math.cos(a) * r * 1.1, y + Math.sin(a) * r * 1.1) : g.moveTo(x + Math.cos(a) * r * 1.1, y + Math.sin(a) * r * 1.1); }
+  else { g.moveTo(x - r, y - r * 0.35); g.lineTo(x - r * 0.35, y - r * 0.35); g.lineTo(x - r * 0.35, y - r); g.lineTo(x + r * 0.35, y - r); g.lineTo(x + r * 0.35, y - r * 0.35); g.lineTo(x + r, y - r * 0.35); g.lineTo(x + r, y + r * 0.35); g.lineTo(x + r * 0.35, y + r * 0.35); g.lineTo(x + r * 0.35, y + r); g.lineTo(x - r * 0.35, y + r); g.lineTo(x - r * 0.35, y + r * 0.35); g.lineTo(x - r, y + r * 0.35); }
+  g.closePath();
+}
+function paint(m: Me) {
+  const c = cv(), { w, h } = size(), dpr = Math.min(2, devicePixelRatio || 1);
+  if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+  const g = c.getContext('2d')!; g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  // 背景: 宇宙の色と星（拡大で少しずれて奥行きが出る）
+  const bg = g.createRadialGradient(w * 0.5, h * 0.4, 0, w * 0.5, h * 0.5, Math.max(w, h)); bg.addColorStop(0, '#0b1430'); bg.addColorStop(1, '#03060e');
+  g.fillStyle = bg; g.fillRect(0, 0, w, h);
+  for (const s of stars) { const px = ((s.x * w * 1.5 - cam.cx * cam.sc * 0.02 * s.d) % w + w) % w, py = ((s.y * h * 1.5 - cam.cy * cam.sc * 0.02 * s.d) % h + h) % h; g.fillStyle = `rgba(200,220,255,${0.15 + s.s * 0.5})`; g.fillRect(px, py, s.s < 0.9 ? 1 : 2, s.s < 0.9 ? 1 : 2); }
+  const zoom = cam.sc / minSc();
+  // 区画の格子と座標（拡大すると細かく）
+  const step = zoom > 12 ? 2_000 : zoom > 4 ? 10_000 : 20_000;
+  const [x0, y0] = S2W(0, 0), [x1, y1] = S2W(w, h);
+  g.lineWidth = 1; g.font = '10px sans-serif'; g.fillStyle = 'rgba(160,185,225,.45)';
+  for (let v = Math.max(0, Math.floor(x0 / step) * step); v <= Math.min(WORLD_SIZE, x1); v += step) { const [px] = W2S(v, 0); g.strokeStyle = v % 20_000 ? 'rgba(140,170,220,.06)' : 'rgba(140,170,220,.14)'; g.beginPath(); g.moveTo(px, 0); g.lineTo(px, h); g.stroke(); g.textAlign = 'left'; g.fillText(String(v / 100), px + 3, 12); }
+  for (let v = Math.max(0, Math.floor(y0 / step) * step); v <= Math.min(WORLD_SIZE, y1); v += step) { const [, py] = W2S(0, v); g.strokeStyle = v % 20_000 ? 'rgba(140,170,220,.06)' : 'rgba(140,170,220,.14)'; g.beginPath(); g.moveTo(0, py); g.lineTo(w, py); g.stroke(); g.textAlign = 'left'; g.fillText(String(v / 100), 3, py - 3); }
+  const [bx, by] = W2S(0, 0); g.strokeStyle = 'rgba(255,93,93,.55)'; g.lineWidth = 2; g.setLineDash([8, 6]); g.strokeRect(bx, by, WORLD_SIZE * cam.sc, WORLD_SIZE * cam.sc); g.setLineDash([]);
+  // 拠点（セーフティエリア）
+  if (filters.station) for (const s of STATIONS) {
+    const [x, y] = W2S(s.x, s.y), rr = Math.max(6, s.safeR * cam.sc);
+    const gl = g.createRadialGradient(x, y, 0, x, y, rr); gl.addColorStop(0, 'rgba(91,227,125,.35)'); gl.addColorStop(1, 'rgba(91,227,125,.04)');
+    g.fillStyle = gl; g.beginPath(); g.arc(x, y, rr, 0, 7); g.fill(); g.strokeStyle = 'rgba(91,227,125,.6)'; g.lineWidth = 1.5; g.stroke();
+    g.fillStyle = '#5be37d'; g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill(); g.strokeStyle = '#0a1a10'; g.lineWidth = 2; g.stroke();
+    g.font = 'bold 12px sans-serif'; g.textAlign = 'center'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.7)'; const nm = s.name.split(' ').pop() ?? s.name; g.strokeText(nm, x, y - 11); g.fillStyle = '#bff5cf'; g.fillText(nm, x, y - 11);
+  }
+  // ダンジョン（種類ごとの形と色。入った所は白い輪、攻略した所は金の✓）
+  if (filters.dungeon) for (const d of DUNGEONS) {
+    const f = S.found.get(d.id); if (!f || (!filters.cleared && f.c)) continue;
+    const [x, y] = W2S(d.x, d.y); if (x < -20 || y < -20 || x > w + 20 || y > h + 20) continue;
+    const rr = Math.min(11, 3.5 + zoom * 0.35);
+    shape(g, d.kind, x, y, rr); g.fillStyle = KIND_COLOR[d.kind]; g.fill(); g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 1.5; g.stroke();
+    if (f.e) { g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, rr + 4, 0, 7); g.stroke(); }
+    if (f.c) { g.fillStyle = '#ffd36a'; g.font = `bold ${Math.round(rr + 5)}px sans-serif`; g.textAlign = 'left'; g.fillText('✓', x + rr + 2, y + 4); }
+    if (zoom > 6) { g.font = '11px sans-serif'; g.textAlign = 'center'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.7)'; const t = `Lv${d.level}`; g.strokeText(t, x, y + rr + 13); g.fillStyle = '#e6eef8'; g.fillText(t, x, y + rr + 13); }
+  }
+  // 自分の保管箱（自分にしか見えない）
+  if (filters.box) for (const [, bx2, by2, , left] of S.prof.boxes ?? []) {
+    const [x, y] = W2S(bx2, by2), z = 6;
+    g.fillStyle = left >= 0 ? '#ff5d5d' : '#ffb547'; g.fillRect(x - z, y - z, z * 2, z * 2); g.strokeStyle = '#1a1206'; g.lineWidth = 2; g.strokeRect(x - z, y - z, z * 2, z * 2);
+    g.fillStyle = '#1a1206'; g.fillRect(x - z, y - 1, z * 2, 2);
+  }
+  // 目的地: ピンと、自分からの点線・距離・かかる時間
+  const [mx, my] = W2S(m.x, m.y);
+  if (S.waypoint) {
+    const [x, y] = W2S(S.waypoint.x, S.waypoint.y), dist = Math.hypot(S.waypoint.x - m.x, S.waypoint.y - m.y);
+    g.strokeStyle = 'rgba(255,181,71,.8)'; g.lineWidth = 2; g.setLineDash([6, 6]); g.lineDashOffset = -performance.now() / 60; g.beginPath(); g.moveTo(mx, my); g.lineTo(x, y); g.stroke(); g.setLineDash([]);
+    const t = performance.now() / 400; g.strokeStyle = `rgba(255,181,71,${0.4 + 0.3 * Math.sin(t)})`; g.beginPath(); g.arc(x, y, 12 + 3 * Math.sin(t), 0, 7); g.stroke();
+    g.fillStyle = '#ffb547'; g.beginPath(); g.moveTo(x, y); g.arc(x, y - 16, 8, Math.PI * 0.75, Math.PI * 2.25); g.closePath(); g.fill(); g.fillStyle = '#201300'; g.beginPath(); g.arc(x, y - 16, 3, 0, 7); g.fill();
+    const sp = shipStats(S.prof.equip).speed, sec = dist / sp;
+    const label = `${S.waypoint.label}　${Math.round(dist / 100)}（約${sec < 90 ? Math.round(sec) + '秒' : Math.round(sec / 60) + '分'}）`;
+    g.font = 'bold 12px sans-serif'; g.textAlign = 'center'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.75)'; g.strokeText(label, x, y - 30); g.fillStyle = '#ffd9a0'; g.fillText(label, x, y - 30);
+  }
+  // 自分（向きの分かる矢印）
+  g.save(); g.translate(mx, my); g.rotate(m.a);
+  g.fillStyle = 'rgba(79,179,255,.25)'; g.beginPath(); g.arc(0, 0, 14, 0, 7); g.fill();
+  g.fillStyle = '#ffffff'; g.strokeStyle = '#4fb3ff'; g.lineWidth = 2; g.beginPath(); g.moveTo(11, 0); g.lineTo(-7, -7); g.lineTo(-3, 0); g.lineTo(-7, 7); g.closePath(); g.fill(); g.stroke(); g.restore();
+  // 選んだ場所の印
+  if (sel) { const [x, y] = W2S(sel.x, sel.y); g.strokeStyle = '#fff'; g.lineWidth = 2; const r = 14, q = 5; for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { g.beginPath(); g.moveTo(x + sx * r, y + sy * (r - q)); g.lineTo(x + sx * r, y + sy * r); g.lineTo(x + sx * (r - q), y + sy * r); g.stroke(); } }
+  $('#mapCoord').textContent = `現在地 ${coord(m.x, m.y)}　表示 ×${zoom.toFixed(1)}`;
+  $('#mapFollow').classList.toggle('on', follow);
+}
+
+/* ---------- 情報カード ---------- */
+function showCard(s: Sel) {
+  sel = s; const card = $('#mapCard'); card.textContent = '';
+  if (!s) { card.classList.add('hide'); return; }
+  const m = getMe(), dist = Math.hypot(s.x - m.x, s.y - m.y), sp = shipStats(S.prof.equip).speed, sec = dist / sp;
+  card.append(...[el('div', { class: 'mc-h' }, el('i', { class: 'mc-dot', style: `background:${s.color}` }), el('b', {}, s.title), el('button', { class: 'mc-x', 'aria-label': '閉じる', onclick: () => showCard(null) }, '×')),
+    el('p', { class: 'mc-sub' }, s.sub), s.extra ? el('p', { class: 'mc-sub' }, s.extra) : null,
+    el('p', { class: 'mc-sub' }, `座標 ${coord(s.x, s.y)}　距離 ${Math.round(dist / 100)}　約${sec < 90 ? Math.round(sec) + '秒' : Math.round(sec / 60) + '分'}`),
+    el('div', { class: 'mc-btns' },
+      el('button', { class: 'pri', onclick: () => { setWaypoint(s.x, s.y, s.title); showCard(null); } }, S.waypoint && Math.hypot(S.waypoint.x - s.x, S.waypoint.y - s.y) < 1 ? '目的地に設定中' : '目的地にする'),
+      el('button', { onclick: () => flyTo(s.x, s.y, Math.max(cam.tsc, minSc() * 8)) }, 'ここを拡大'))].filter(Boolean) as Node[]);
+  card.classList.remove('hide');
+}
+/** 画面の点に一番近い物（拠点・ダンジョン・保管箱）。なければその地点 */
+function pickAt(px: number, py: number): Sel {
+  const [x, y] = S2W(px, py); let best: Sel = null, bd = (22 / cam.sc) ** 2;
+  if (filters.station) for (const s of STATIONS) { const q = (s.x - x) ** 2 + (s.y - y) ** 2; if (q < bd) { bd = q; best = { x: s.x, y: s.y, title: s.name, sub: 'セーフティエリア。ドック・倉庫・アウトフィッター・ファブリケーター・トレーディングポスト・コロシアムがある', color: '#5be37d', kind: 'station' }; } }
+  if (filters.box) for (const [id, bx, by, n, left] of S.prof.boxes ?? []) { const q = (bx - x) ** 2 + (by - y) ** 2; if (q < bd) { bd = q; best = { x: bx, y: by, title: `保管箱 #${id}`, sub: `自分の保管箱（${n}/15マス）。ほかの人には残骸に見える`, extra: left >= 0 ? `⚠ 攻撃されて偽装が解けた。あと${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}でだれでも開けられる` : undefined, color: left >= 0 ? '#ff5d5d' : '#ffb547', kind: 'box' }; } }
+  if (filters.dungeon) for (const d of DUNGEONS) { const f = S.found.get(d.id); if (!f || (!filters.cleared && f.c)) continue; const q = (d.x - x) ** 2 + (d.y - y) ** 2; if (q < bd) { bd = q; best = { x: d.x, y: d.y, title: `${DUNGEON_LABEL[d.kind]} Lv${d.level}`, sub: f.c ? `攻略済み（${f.c}回）` : f.e ? '入ったことがある' : '発見済み（まだ入っていない）', color: KIND_COLOR[d.kind], kind: d.kind }; } }
+  if (best) return best;
+  if (x < 0 || y < 0 || x > WORLD_SIZE || y > WORLD_SIZE) return null;
+  return { x, y, title: `地点 ${coord(x, y)}`, sub: 'なにもない宇宙。目的地にできます', color: '#ffb547', kind: 'point' };
+}
+
+/* ---------- 一覧 ---------- */
+let listKind = 'all';
 function renderList() {
-  const box = $('#mapList'); box.textContent = '';
-  const found = DUNGEONS.filter(d => S.found.has(d.id)).map(d => ({ d, dist: Math.hypot(d.x - me.x, d.y - me.y) })).sort((a, b) => a.dist - b.dist);
-  box.append(el('p', { class: 'note' }, `発見 ${found.length} / ${DUNGEONS.length}か所　●入った　✓攻略した　■自分の保管箱`));
+  const box = $('#mapList'); if (!box) return; box.textContent = '';
+  const m = getMe();
+  const found = DUNGEONS.filter(d => S.found.has(d.id) && (listKind === 'all' || d.kind === listKind)).map(d => ({ d, dist: Math.hypot(d.x - m.x, d.y - m.y) })).sort((a, b) => a.dist - b.dist);
+  const kinds = el('div', { class: 'mlkinds' }, el('button', { class: listKind === 'all' ? 'on' : '', onclick: () => { listKind = 'all'; renderList(); } }, 'すべて'),
+    ...(Object.keys(DUNGEON_LABEL) as DungeonKind[]).map(k => el('button', { class: listKind === k ? 'on' : '', onclick: () => { listKind = k; renderList(); } }, el('i', { class: 'dotk', style: `background:${KIND_COLOR[k]}` }), DUNGEON_LABEL[k])));
+  box.append(el('p', { class: 'note' }, `発見 ${S.found.size} / ${DUNGEONS.length}か所`), kinds);
+  const item = (title: string, sub: string, color: string, x: number, y: number, s: Sel) => el('button', { class: 'item', onclick: () => { flyTo(x, y, Math.max(cam.tsc, minSc() * 6)); showCard(s); } },
+    el('span', {}, el('i', { class: 'dotk', style: `background:${color}` }), title), el('small', {}, sub));
+  for (const [id, bx, by, n, left] of S.prof.boxes ?? []) box.append(item(`保管箱 #${id}（${n}/15）${left >= 0 ? ' ⚠' : ''}`, `${coord(bx, by)}　${Math.round(Math.hypot(bx - m.x, by - m.y) / 100)}`, left >= 0 ? '#ff5d5d' : '#ffb547', bx, by, pickAtWorld(bx, by)));
+  for (const s of STATIONS) box.append(item(s.name, `${coord(s.x, s.y)}　${Math.round(Math.hypot(s.x - m.x, s.y - m.y) / 100)}`, '#5be37d', s.x, s.y, pickAtWorld(s.x, s.y)));
   if (!found.length) box.append(el('p', { class: 'note' }, 'まだ発見したダンジョンはありません。ハザードエリアを飛ぶと、近くのダンジョンが記録されます。'));
-  for (const [id, bx, by, n, left] of S.prof.boxes ?? []) box.append(el('button', { class: 'item', onclick: () => setWaypoint(bx, by, `保管箱 #${id}`) },
-    el('span', {}, el('i', { class: 'dotk', style: `background:${left >= 0 ? '#ff5d5d' : '#ffb547'};border-radius:2px` }), `保管箱 #${id}（${n}/15マス）${left >= 0 ? `　⚠ 攻撃された あと${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : ''}`),
-    el('small', {}, `${coord(bx, by)}　距離${Math.round(Math.hypot(bx - me.x, by - me.y) / 100)}`)));
-  for (const s of STATIONS) box.append(el('button', { class: 'item', onclick: () => setWaypoint(s.x, s.y, s.name) }, el('span', {}, `🟢 ${s.name}`), el('small', {}, `${coord(s.x, s.y)}　${Math.round(Math.hypot(s.x - me.x, s.y - me.y) / 100)}`)));
-  for (const { d, dist } of found) {
+  for (const { d, dist } of found.slice(0, 80)) {
     const f = S.found.get(d.id)!;
-    box.append(el('button', { class: 'item', onclick: () => setWaypoint(d.x, d.y, `${DUNGEON_LABEL[d.kind]} Lv${d.level}`) },
-      el('span', {}, el('i', { class: 'dotk', style: `background:${KIND_COLOR[d.kind]}` }), `${DUNGEON_LABEL[d.kind]} Lv${d.level}${f.e ? ' ●' : ''}${f.c ? ` ✓${f.c > 1 ? f.c : ''}` : ''}`),
-      el('small', {}, `${coord(d.x, d.y)}　距離${Math.round(dist / 100)}`)));
+    box.append(item(`${DUNGEON_LABEL[d.kind]} Lv${d.level}${f.e ? ' ●' : ''}${f.c ? ' ✓' : ''}`, `${coord(d.x, d.y)}　${Math.round(dist / 100)}`, KIND_COLOR[d.kind], d.x, d.y, pickAtWorld(d.x, d.y)));
   }
 }
+function pickAtWorld(x: number, y: number) { const [px, py] = W2S(x, y); const save = { ...cam }; const r = pickAt(px, py); Object.assign(cam, save); return r ?? { x, y, title: coord(x, y), sub: '', color: '#fff', kind: 'point' }; }
+
 export function setWaypoint(x: number, y: number, label: string) {
   S.waypoint = { x, y, label };
   try { localStorage.setItem('sf_wp', JSON.stringify(S.waypoint)); } catch { /* 保存できなくても続ける */ }
-  drawMap();
 }
+
+/* ---------- 操作: ドラッグで移動、ホイール・ピンチで拡大、タップで選ぶ、ダブルタップで拡大 ---------- */
 export function setupMap() {
   try { const w = JSON.parse(localStorage.getItem('sf_wp') || 'null'); if (w && Number.isFinite(w.x)) S.waypoint = w; } catch { /* 無視 */ }
-  const cv = $('#mapCanvas') as HTMLCanvasElement;
-  cv.onclick = e => {
-    const { r, sc, ox, oy } = view();
-    const x = (e.clientX - r.left - ox) / sc, y = (e.clientY - r.top - oy) / sc;
-    if (x < 0 || y < 0 || x > WORLD_SIZE || y > WORLD_SIZE) return;
-    // 近くに発見済みのダンジョンや拠点があればそこへ吸い付ける
-    let best: { x: number; y: number; label: string } | null = null, bd = (14 / sc) ** 2;
-    for (const s of STATIONS) { const q = (s.x - x) ** 2 + (s.y - y) ** 2; if (q < bd) { bd = q; best = { x: s.x, y: s.y, label: s.name }; } }
-    for (const [id, bx, by] of S.prof.boxes ?? []) { const q = (bx - x) ** 2 + (by - y) ** 2; if (q < bd) { bd = q; best = { x: bx, y: by, label: `保管箱 #${id}` }; } }
-    for (const d of DUNGEONS) { if (!S.found.has(d.id)) continue; const q = (d.x - x) ** 2 + (d.y - y) ** 2; if (q < bd) { bd = q; best = { x: d.x, y: d.y, label: `${DUNGEON_LABEL[d.kind]} Lv${d.level}` }; } }
-    best ? setWaypoint(best.x, best.y, best.label) : setWaypoint(x, y, `地点 ${coord(x, y)}`);
+  const c = cv();
+  const local = (e: PointerEvent | WheelEvent | MouseEvent) => {
+    const p = toAppFn(e.clientX, e.clientY); let ox = 0, oy = 0; for (let n: HTMLElement | null = c; n; n = n.offsetParent as HTMLElement | null) { ox += n.offsetLeft; oy += n.offsetTop; }
+    return { x: p.x - ox, y: p.y - oy };
   };
-  $('#mapZoom').onclick = () => { zoomNear = !zoomNear; drawMap(); };
+  const pts = new Map<number, { x: number; y: number }>();
+  let moved = 0, pinch = 0, lastTap = 0;
+  c.onpointerdown = e => { c.setPointerCapture(e.pointerId); pts.set(e.pointerId, local(e)); moved = 0; if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); } };
+  c.onpointermove = e => {
+    const prev = pts.get(e.pointerId); if (!prev) return;
+    const p = local(e); pts.set(e.pointerId, p);
+    if (pts.size === 1) {
+      const dx = p.x - prev.x, dy = p.y - prev.y; moved += Math.abs(dx) + Math.abs(dy);
+      if (moved > 6) { follow = false; cam.tcx -= dx / cam.tsc; cam.tcy -= dy / cam.tsc; cam.cx -= dx / cam.sc; cam.cy -= dy / cam.sc; clampTarget(); }
+    } else if (pts.size === 2) {
+      const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y); moved += 99;
+      if (pinch) { zoomAt(d / pinch, (a.x + b.x) / 2, (a.y + b.y) / 2); cam.sc = cam.tsc; cam.cx = cam.tcx; cam.cy = cam.tcy; } pinch = d;
+    }
+  };
+  const up = (e: PointerEvent) => {
+    const p = pts.get(e.pointerId); pts.delete(e.pointerId); if (pts.size < 2) pinch = 0;
+    if (!p || moved > 6 || pts.size) return;
+    const now = performance.now();
+    if (now - lastTap < 300) { follow = false; zoomAt(2, p.x, p.y); lastTap = 0; return; }        // ダブルタップで拡大
+    lastTap = now; showCard(pickAt(p.x, p.y));
+  };
+  c.onpointerup = up; c.onpointercancel = e => { pts.delete(e.pointerId); pinch = 0; };
+  c.onwheel = e => { e.preventDefault(); const p = local(e); follow = false; zoomAt(Math.exp(-e.deltaY * 0.0015), p.x, p.y); };
+  $('#mapZoomIn').onclick = () => zoomAt(1.6);
+  $('#mapZoomOut').onclick = () => zoomAt(1 / 1.6);
+  $('#mapAll').onclick = () => { follow = false; cam.tcx = cam.tcy = WORLD_SIZE / 2; cam.tsc = minSc(); };
+  $('#mapFollow').onclick = () => { follow = true; cam.tsc = Math.max(cam.tsc, minSc() * 6); };
+  $('#mapListBtn').onclick = () => { listOpen = !listOpen; $('#mapView').classList.toggle('nolist', !listOpen); };
   $('#mapClose').onclick = closeMap;
-  $('#wpClear').onclick = () => { S.waypoint = null; try { localStorage.removeItem('sf_wp'); } catch { /* 無視 */ } drawMap(); };
-  addEventListener('resize', () => drawMap());
+  $('#wpClear').onclick = () => { S.waypoint = null; try { localStorage.removeItem('sf_wp'); } catch { /* 無視 */ } };
+  for (const k of Object.keys(filters) as (keyof typeof filters)[]) {
+    const b = document.querySelector(`[data-mf="${k}"]`) as HTMLElement | null; if (!b) continue;
+    b.classList.toggle('on', filters[k]); b.onclick = () => { filters[k] = !filters[k]; b.classList.toggle('on', filters[k]); if (sel && !filters[k]) showCard(null); };
+  }
 }

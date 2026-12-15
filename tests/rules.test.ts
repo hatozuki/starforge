@@ -343,6 +343,18 @@ assert.ok(B.x > bx + 50, '再接続後、番号1からの操作が受け付け�
   if (!A.alive) run(16); A.combat = 0; wipe(A); (store as any).tx(() => { (store as any).add(A.acc, 'alloy', 'storage', 5, 'test'); (store as any).add(A.acc, 'circuit', 'storage', 2, 'test'); });
   stn(A, { t: 'st', k: 'craft', def: 'minigun', n: 1 }); const made = Object.keys(store.get(A.acc, 'storage')).find(d => baseOf(d) === 'minigun')!;
   assert.ok(made && made.includes('~') && item(made)!.rarity! >= 0); ok('製作した部品はその場でレアリティと個体値が決まる');
+  // 材料は倉庫と手持ち（保管庫・メモリーバンク）の両方から使える
+  wipe(A); (store as any).tx(() => { (store as any).add(A.acc, 'ore_iron', 'storage', 2, 'test'); (store as any).add(A.acc, 'ore_iron', 'cargo', 3, 'test'); (store as any).add(A.acc, 'ore_iron', 'safe', 1, 'test'); });
+  A.cargo = store.get(A.acc, 'cargo'); A.safe = store.get(A.acc, 'safe');
+  stn(A, { t: 'st', k: 'craft', def: 'alloy', n: 2 });
+  assert.equal(store.get(A.acc, 'storage').alloy, 2); assert.equal(store.get(A.acc, 'storage').ore_iron, undefined); assert.equal(A.cargo.ore_iron, undefined); assert.equal(A.safe.ore_iron, undefined);
+  assert.deepEqual(store.get(A.acc, 'cargo'), {}); ok('製作の材料は 倉庫 → 戦利品・物資保管庫 → メモリーバンク の順に使う');
+  stn(A, { t: 'st', k: 'craft', def: 'alloy', n: 1 }); assert.equal(last('a', 'toast').ok, false); assert.ok(/鉄鉱石が足りません/.test(last('a', 'toast').m)); ok('足りないときは何が何個足りないか出る');
+  // 倉庫がいっぱいなら手持ちへ
+  for (let i = 0; i < CHEST_SLOTS; i++) (store as any).tx(() => (store as any).add(A.acc, rollKey('flare', rnd, 0, 0), 'storage', 1, 'test'));
+  (store as any).tx(() => (store as any).add(A.acc, 'ore_iron', 'cargo', 3, 'test')); A.cargo = store.get(A.acc, 'cargo');
+  stn(A, { t: 'st', k: 'craft', def: 'alloy', n: 1 }); assert.equal(A.cargo.alloy, 1); ok('倉庫がいっぱいのときは、できた物を戦利品・物資保管庫に入れる');
+  wipe(A); (store as any).db.prepare("DELETE FROM items WHERE account_id=? AND loc='safe'").run(A.acc); A.safe = {};
   // 敵の落とし物は拾ったときに決まる
   wipe(A); place(A, st.x + 9000, st.y + 6000); w.space.enemies.clear();
   (w as any).dropWreck(w.space, A.x + 20, A.y, { barrier: 2, scrap: 3 }, 300, 3); hold(A); w.step();
