@@ -4,9 +4,10 @@
   "ammoDropRate": 0.5,
   "equipLossChance": 0,
   "safeSlotsBase": 1,
-  "respawnSec": 30,
+  "respawnSec": 15,
   "repairCost": 0,
   "wreckLifetimeSec": 300,
+  "playerDropSec": 600,
   "dungeonRespawnMin": 30,
   "disconnectGraceSec": 30,
   "dronesPerDungeon": 4

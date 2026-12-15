@@ -1,13 +1,13 @@
 import Phaser from 'phaser';
 import { COLORS, DOCK_RADIUS, DT, PROTOCOL_VERSION, SHIP, TICK_HZ } from '../shared/constants';
 import { stepShip, type Input, type MoveEnv, type ShipState } from '../shared/physics';
-import { DUNGEONS, DUNGEON_LABEL, STATIONS, safeAt } from '../shared/world';
+import { DUNGEONS, DUNGEON_LABEL, FACILITIES, FAC_COLOR, FAC_DESC, FAC_LABEL, PCELL, STATIONS, propHit, propsInCell, propsNear, safeAt, type FacKind } from '../shared/world';
 import { DIR_SLOT, ITEMS, itemName, kg, shipStats, weaponGroups } from '../shared/defs';
 import type { Ent, GameEvent, SSnap, ServerMsg } from '../shared/protocol';
 import { S, el } from './state';
 import { KIND_COLOR, closeMap, coord, drawMap, mapOpen, openMap, setupMap } from './map';
 import { closeMenu, closeSheet, feed, hasUnread, menuOpen, openChat, openMenu, renderMenu, renderNews, setupChat } from './ui';
-import { chestOpen, closeChest, closeInv, invOpen, openChest, openInv, renderChest, renderInv } from './inv';
+import { chestIsBox, chestOpen, closeChest, closeInv, invOpen, openChest, openInv, renderChest, renderInv } from './inv';
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T;
 const store = {
@@ -100,7 +100,11 @@ function onMsg(m: ServerMsg) {
       pending.length = 0; snaps.length = 0; havePred = false; clearBullets();
       scene?.buildRoom(); closeMenu();
       break;
-    case 'prof': S.prof = m; renderMenu(); renderInv(); renderChest(); break;
+    case 'prof': S.prof = m; renderMenu(); renderInv(); renderChest(); drawMap(); break;
+    case 'box':
+      if (m.id) { S.box = { id: m.id, items: m.items }; if (!chestIsBox()) openChest('box'); else renderChest(); }
+      else { S.box = null; if (chestIsBox()) closeChest(); }
+      break;
     case 'snap': onSnap(m); break;
     case 'market': S.market = m.list; renderMenu(); break;
     case 'toast': feed(m.m, m.ok ? 'ok' : 'bad'); break;
@@ -126,13 +130,15 @@ const clearBullets = () => { for (const b of bullets.values()) b.spr?.destroy();
 function moveEnv(): MoveEnv {
   const y = S.you, L = S.layout;
   return { w: L.w, h: L.h, walls: L.walls, st: shipStats(S.prof.equip), stunned: (y?.stun ?? 0) > 0,
-    burnFuel: L.kind === 'dungeon' || (L.kind === 'space' && !safeAt(me.x, me.y)) };
+    burnFuel: L.kind === 'dungeon' || (L.kind === 'space' && !safeAt(me.x, me.y)),
+    rocks: L.kind === 'space' ? propsNear(me.x, me.y, 260).filter(o => o.kind === 0) : undefined };
 }
-let wasDocked = false;
+let lastFac = '';
 function onSnap(s: SSnap) {
   const before = { x: me.x, y: me.y }, prevAlive = S.you?.alive;
-  if (!s.you.docked && wasDocked) { closeChest(); closeMenu(); }       // 拠点を出たら倉庫と整備は閉じる
-  wasDocked = !!s.you.docked;
+  if (s.you.fac !== lastFac) { if (chestOpen() && !chestIsBox()) closeChest(); closeMenu(); }   // 施設を出たらその施設の画面は閉じる
+  lastFac = s.you.fac;
+  if (chestIsBox() && !s.you.near.startsWith('box:')) closeChest();                              // 保管箱から離れたら閉じる
   S.you = s.you;
   Object.assign(me, { x: s.you.x, y: s.you.y, vx: s.you.vx, vy: s.you.vy, en: s.you.en, fuel: s.you.fuel, a: s.you.a });
   while (pending.length && pending[0].s <= s.ack) pending.shift();
@@ -171,9 +177,8 @@ addEventListener('keydown', e => {
   keys[e.code] = true;
   if (e.code === 'Space' || e.code === 'Tab') e.preventDefault();
   if (e.code === 'KeyF') interact();
-  if (e.code === 'KeyB') toggleMenu();
+  if (e.code === 'KeyB' || e.code === 'KeyC') toggleFacility();
   if (e.code === 'KeyE' || e.code === 'Tab') toggleInv();
-  if (e.code === 'KeyC') toggleChest();
   if (e.code === 'KeyM') { if (mapOpen()) closeMap(); else openMap({ x: me.x, y: me.y }); }
   if (e.code === 'Enter') { e.preventDefault(); openChat(); }
   if (e.code === 'Escape') { if (!$('#sheet').classList.contains('hide')) closeSheet(); else { closeMap(); closeMenu(); closeInv(); closeChest(); } }
@@ -188,14 +193,22 @@ addEventListener('contextmenu', e => { if ((e.target as HTMLElement).tagName ===
 function interact() {
   const n = S.you?.near ?? ''; if (!n) return;
   const [k, id] = n.split(':');
+  if (k === 'box') { if (chestIsBox()) closeChest(); else S.send({ t: 'act', k: 'openBox', id: Number(id) }); return; }
   S.send({ t: 'act', k, id: id ? Number(id) : undefined });
 }
-function toggleMenu() { if (menuOpen()) closeMenu(); else if (S.you?.docked) { closeInv(); closeChest(); openMenu(); } else feed('整備は、拠点の中心付近でだけ使えます', 'bad'); }
-function toggleChest() { if (chestOpen()) closeChest(); else if (S.you?.docked) { closeMenu(); openChest(); } else feed('倉庫は、拠点の中心付近でだけ使えます', 'bad'); }
+/** いま立っている拠点の施設を開く（施設ごとに別の場所） */
+function toggleFacility() {
+  if (menuOpen() || (chestOpen() && !chestIsBox())) { closeMenu(); closeChest(); return; }
+  const f = S.you?.fac as FacKind | '';
+  if (!f || f === 'dock') { feed('拠点の各施設（物資保管倉庫・アウトフィッター・ファブリケーター・トレーディングポスト・コロシアム）の円の中で使えます', 'bad'); return; }
+  closeInv(); closeChest();
+  if (f === 'storage') openChest('storage'); else openMenu(f);
+}
 function toggleInv() { if (invOpen()) closeInv(); else { closeMenu(); openInv(); } }
 $('#menuClose').onclick = closeMenu; $('#invClose').onclick = closeInv; $('#chestClose').onclick = closeChest;
-$('#invBtn').onclick = toggleInv; $('#chestBtn').onclick = toggleChest; $('#mapBtn').onclick = () => openMap({ x: me.x, y: me.y });
-setupMap(); $('#menuBtn').onclick = toggleMenu; $('#actBtn').onclick = interact;
+$('#invBtn').onclick = toggleInv; $('#facBtn').onclick = toggleFacility; $('#mapBtn').onclick = () => openMap({ x: me.x, y: me.y });
+setupMap(); $('#actBtn').onclick = interact;
+(window as any).__openInv = () => { closeMenu(); openInv(); };
 setupChat();
 
 let scene: Space | null = null;
@@ -284,11 +297,13 @@ function drawBarrier(g: Phaser.GameObjects.Graphics, x: number, y: number, a: nu
 }
 const myBarrier = () => DIR_SLOT.reduce((b, s, i) => b | (S.prof.equip[s] === 'barrier' ? 1 << i : 0), 0);
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+const rngLite = (seed: number) => { let t = seed; return () => { t = (t * 1103515245 + 12345) >>> 0; return t / 4294967296; }; };
 const lerpAng = (a: number, b: number, t: number) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return a + d * t; };
 const ENEMY_TEX = ['e_drone', 'e_sniper', 'e_tank', 'e_boss'];
 
 class Space extends Phaser.Scene {
   views = new Map<number, View>();
+  propObjs = new Map<number, Phaser.GameObjects.Image[]>(); propT = 0;
   roomObjs: Phaser.GameObjects.GameObject[] = [];
   meSpr!: Phaser.GameObjects.Image; meFlame!: Phaser.GameObjects.Image; meRing!: Phaser.GameObjects.Graphics; aimG!: Phaser.GameObjects.Graphics;
   dLabels: { d: typeof DUNGEONS[number]; t: Phaser.GameObjects.Text; s: Phaser.GameObjects.Image }[] = [];
@@ -311,6 +326,17 @@ class Space extends Phaser.Scene {
     this.scale.on('resize', () => this.fitZoom()); this.fitZoom();
     scene = this; this.buildRoom();
   }
+  /** 画面の周りのセルの残骸・小惑星だけ置く（宇宙全体は広すぎるので） */
+  updateProps(x: number, y: number) {
+    const cam = this.cameras.main, hw = cam.width / cam.zoom / 2 + PCELL, hh = cam.height / cam.zoom / 2 + PCELL, keep = new Set<number>();
+    for (let cx = Math.floor((x - hw) / PCELL); cx <= Math.floor((x + hw) / PCELL); cx++) for (let cy = Math.floor((y - hh) / PCELL); cy <= Math.floor((y + hh) / PCELL); cy++) {
+      const key = cx * 100003 + cy; keep.add(key); if (this.propObjs.has(key)) continue;
+      this.propObjs.set(key, propsInCell(cx, cy).map(p => p.kind === 0 ? this.add.image(p.x, p.y, `rock${p.v + 1}`).setScale(p.r * 2.3 / 192).setRotation(p.rot).setDepth(1)
+        : p.kind === 1 ? this.add.image(p.x, p.y, `wreck${p.v}`).setScale(p.r * 2 / 128).setRotation(p.rot).setDepth(2)
+        : this.add.image(p.x, p.y, 'scrap').setScale(p.r / 12).setRotation(p.rot).setDepth(1).setAlpha(0.8)));
+    }
+    for (const [k, a] of this.propObjs) if (!keep.has(k)) { for (const o of a) o.destroy(); this.propObjs.delete(k); }
+  }
   fitZoom() { this.cameras.main.setZoom(Math.sqrt((this.scale.width * this.scale.height) / (1400 * 880))); }
   makeTextures() {
     const mk = (key: string, w: number, h: number, draw: (g: Phaser.GameObjects.Graphics) => void) => { const g = this.make.graphics({}, false); draw(g); g.generateTexture(key, w, h); g.destroy(); };
@@ -325,6 +351,27 @@ class Space extends Phaser.Scene {
     mk('e_boss', 180, 180, g => { g.fillStyle(0x2a1018).fillCircle(90, 90, 80).lineStyle(6, 0xff5d5d).strokeCircle(90, 90, 80).lineStyle(3, 0xffb547).strokeCircle(90, 90, 56);
       for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; g.fillStyle(0xff5d5d).fillCircle(90 + Math.cos(a) * 68, 90 + Math.sin(a) * 68, 8); } g.fillStyle(0xffe08a).fillCircle(90, 90, 22).fillStyle(0xff5d5d).fillRect(130, 82, 48, 16); });
     mk('wreck', 48, 48, g => { g.fillStyle(0x6b5a3a).fillRect(8, 10, 32, 28).lineStyle(3, 0xffb547).strokeRect(8, 10, 32, 28).lineBetween(8, 24, 40, 24); });
+    // 宇宙施設の残骸（ハザードの遮蔽物。保管箱もこれと同じ見た目）
+    const wreckArt = (g: Phaser.GameObjects.Graphics, v: number) => {
+      const R = rngLite(v * 97 + 5);
+      g.fillStyle(0x000000, 0.15).fillCircle(66, 68, 52);
+      if (v === 0) { g.fillStyle(0x4a5562).fillRect(10, 40, 108, 46).fillStyle(0x5f6b78).fillRect(16, 46, 96, 34).lineStyle(3, 0x2a3038).strokeRect(10, 40, 108, 46);
+        g.fillStyle(0x6f4a2a).fillTriangle(110, 40, 124, 30, 118, 62); for (let i = 0; i < 5; i++) g.fillStyle(0x8fb0d0, 0.5).fillRect(22 + i * 18, 54, 10, 10); }
+      else if (v === 1) { g.lineStyle(6, 0x6a7684); g.strokeRect(20, 20, 88, 88); g.lineBetween(20, 20, 108, 108); g.lineBetween(108, 20, 20, 108);
+        g.fillStyle(0x4a5562).fillRect(56, 10, 16, 108).fillStyle(0x3a2a20).fillCircle(64, 64, 12); }
+      else if (v === 2) { g.fillStyle(0x56616e).fillCircle(64, 64, 46).fillStyle(0x3c4652).fillCircle(64, 64, 30).fillStyle(0x0c1018).fillTriangle(64, 64, 120, 30, 120, 100);
+        g.lineStyle(4, 0x7f8b98).strokeCircle(64, 64, 46); g.fillStyle(0xff7a3c, 0.5).fillCircle(84, 54, 4); }
+      else { g.fillStyle(0x4f5966).fillRect(10, 54, 110, 22).fillStyle(0x6a7684).fillRect(40, 20, 22, 92).fillStyle(0x2f6a9a, 0.7).fillRect(66, 26, 44, 22).fillRect(66, 82, 44, 22);
+        g.lineStyle(2, 0x9fb8d0, 0.5).strokeRect(66, 26, 44, 22).strokeRect(66, 82, 44, 22); }
+      for (let i = 0; i < 6; i++) g.fillStyle(0x2a3038).fillRect(8 + R() * 110, 8 + R() * 110, 4 + R() * 10, 3 + R() * 6);
+    };
+    for (let v = 0; v < 4; v++) mk(`wreck${v}`, 128, 128, g => wreckArt(g, v));
+    mk('scrap', 24, 24, g => { g.fillStyle(0x6a7684).fillTriangle(2, 4, 22, 8, 10, 22).lineStyle(1, 0x2a3038).strokeTriangle(2, 4, 22, 8, 10, 22); });
+    for (const [k, c] of Object.entries(FAC_COLOR)) mk(`fac_${k}`, 200, 200, g => {
+      g.fillStyle(c, 0.12).fillCircle(100, 100, 98).lineStyle(5, c, 0.9).strokeCircle(100, 100, 96);
+      g.fillStyle(0x24324a).fillRoundedRect(46, 46, 108, 108, 16).lineStyle(4, c).strokeRoundedRect(46, 46, 108, 108, 16);
+      g.fillStyle(c, 0.85).fillRoundedRect(76, 76, 48, 48, 8);
+    });
     mk('chest', 64, 52, g => { g.fillStyle(0x7a5a1a).fillRoundedRect(4, 10, 56, 38, 6).lineStyle(4, 0xffd36a).strokeRoundedRect(4, 10, 56, 38, 6).fillStyle(0xffd36a).fillRect(28, 22, 8, 12); });
     mk('chestOpen', 64, 52, g => { g.fillStyle(0x3a2e18).fillRoundedRect(4, 18, 56, 30, 6).lineStyle(3, 0x8a7a4a).strokeRoundedRect(4, 18, 56, 30, 6); });
     mk('mine', 32, 32, g => { g.fillStyle(0x222222).fillCircle(16, 16, 11).lineStyle(2, 0xff5d5d).strokeCircle(16, 16, 11).fillStyle(0xff5d5d).fillCircle(16, 16, 4); });
@@ -333,16 +380,24 @@ class Space extends Phaser.Scene {
   /** 部屋（宇宙・ダンジョン・コロシアム）の地形を作り直す */
   buildRoom() {
     for (const o of this.roomObjs) o.destroy(); this.roomObjs = []; this.dLabels = [];
+    for (const a of this.propObjs.values()) for (const o of a) o.destroy(); this.propObjs.clear();
     for (const v of this.views.values()) this.dropView(v); this.views.clear();
     const L = S.layout, add = <T extends Phaser.GameObjects.GameObject>(o: T) => { this.roomObjs.push(o); return o; };
     if (L.kind === 'space') {
       const g = add(this.add.graphics());
       for (const s of STATIONS) {
         g.fillStyle(0x5be37d, 0.05).fillCircle(s.x, s.y, s.safeR).lineStyle(6, 0x5be37d, 0.5).strokeCircle(s.x, s.y, s.safeR);
-        g.lineStyle(2, 0x9fe8b4, 0.4).strokeCircle(s.x, s.y, DOCK_RADIUS);
         add(this.add.image(s.x, s.y, 'station').setScale(1.4));
         add(this.add.text(s.x, s.y + 170, s.name, { fontSize: '28px', color: '#bff5cf', fontFamily: 'sans-serif' }).setOrigin(0.5));
-        add(this.add.text(s.x, s.y + 205, '内側の円に入ると入庫・修理・給油', { fontSize: '18px', color: '#8fa3bd', fontFamily: 'sans-serif' }).setOrigin(0.5));
+        for (const f of FACILITIES.filter(x => x.station === s.id)) {
+          const col = '#' + FAC_COLOR[f.kind].toString(16).padStart(6, '0');
+          g.lineStyle(3, FAC_COLOR[f.kind], 0.55).strokeCircle(f.x, f.y, f.r);
+          if (f.kind === 'dock') { add(this.add.text(s.x, s.y + 205, 'ドック：円に入ると修理・給油（復活地点）', { fontSize: '18px', color: '#8fa3bd', fontFamily: 'sans-serif' }).setOrigin(0.5)); continue; }
+          g.lineStyle(10, 0x7f93ad, 0.25).lineBetween(s.x + (f.x - s.x) * 0.18, s.y + (f.y - s.y) * 0.18, s.x + (f.x - s.x) * 0.8, s.y + (f.y - s.y) * 0.8);
+          add(this.add.image(f.x, f.y, `fac_${f.kind}`).setScale(1.05));
+          add(this.add.text(f.x, f.y + f.r + 24, FAC_LABEL[f.kind], { fontSize: '26px', color: col, fontFamily: 'sans-serif', fontStyle: 'bold', stroke: '#000', strokeThickness: 4 }).setOrigin(0.5));
+          add(this.add.text(f.x, f.y + f.r + 56, FAC_DESC[f.kind], { fontSize: '17px', color: '#c9d6ea', fontFamily: 'sans-serif', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5));
+        }
       }
       for (const d of DUNGEONS) {
         const s = add(this.add.image(d.x, d.y, `dg_${d.kind}`).setVisible(false));
@@ -374,6 +429,10 @@ class Space extends Phaser.Scene {
     else if (type === 4) v = { spr: this.add.image(0, 0, 'wreck').setDepth(2) };
     else if (type === 5) v = { spr: this.add.image(0, 0, 'mine').setDepth(2) };
     else if (type === 6) v = { spr: this.add.image(0, 0, 'missile').setDepth(5).setScale(0.8) };
+    else if (type === 8) {
+      v = { spr: this.add.image(0, 0, `wreck${e[4]}`).setScale(92 / 128).setRotation(Number(e[5])).setDepth(2), ring: this.add.graphics().setDepth(3),
+        label: this.add.text(0, 0, '', { fontSize: '16px', color: '#ffd9a0', fontFamily: 'sans-serif', stroke: '#000', strokeThickness: 3 }).setOrigin(0.5).setDepth(7) };
+    }
     else v = { spr: this.add.image(0, 0, 'chest').setDepth(2) };
     this.views.set(e[0] as number, v); return v;
   }
@@ -386,6 +445,7 @@ class Space extends Phaser.Scene {
     drawBarrier(this.meRing, mx, my, me.a, alive ? myBarrier() : 0);
     this.meFlame.setVisible(alive && Math.hypot(me.vx, me.vy) > 40).setTexture(me.bst ? 'flameB' : 'flame').setPosition(mx - Math.cos(me.a) * 22, my - Math.sin(me.a) * 22).setRotation(me.a);
     cam.centerOn(mx, my);
+    if (S.layout.kind === 'space' && (this.propT -= dt) <= 0) { this.propT = 0.25; this.updateProps(mx, my); }
     document.body.style.backgroundPosition = `${-mx * 0.08}px ${-my * 0.08}px`;
     this.aimG.clear();
     if (alive && !TOUCH) { this.aimG.lineStyle(2, 0xffffff, 0.18); this.aimG.lineBetween(mx + Math.cos(me.a) * 40, my + Math.sin(me.a) * 40, mx + Math.cos(me.a) * 300, my + Math.sin(me.a) * 300); }
@@ -404,6 +464,11 @@ class Space extends Phaser.Scene {
       const type = eb[1];
       if (type === 1 || type === 3 || type === 6) v.spr.setRotation(lerpAng(ea[4] as number, eb[4] as number, Math.min(1, k)));
       if (type === 7) v.spr.setTexture(eb[4] ? 'chestOpen' : 'chest');
+      if (type === 8) {          // 保管箱: 持ち主には印、偽装が解けたら全員に見える
+        const mine = !!eb[7], exposed = !!eb[6], left = Number(eb[8]) || 0;
+        v.ring!.clear(); if (mine || exposed) v.ring!.lineStyle(3, exposed ? 0xff5d5d : 0xffb547, 0.85).strokeCircle(x, yy, 58);
+        v.label!.setPosition(x, yy - 74).setScale(1 / cam.zoom).setText(exposed ? `偽装解除　回収まで ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : mine ? '自分の保管箱' : '').setColor(exposed ? '#ff8a8a' : '#ffd9a0');
+      }
       if (type === 5) v.spr.setAlpha(0.5 + 0.5 * Math.sin(performance.now() / 150));
       if (type === 1) {
         const mv = Math.hypot((eb[2] as number) - (ea[2] as number), (eb[3] as number) - (ea[3] as number)) > 1;
@@ -425,13 +490,15 @@ class Space extends Phaser.Scene {
       if (age > 2.5) { bl.spr?.destroy(); bullets.delete(id); continue; }
       if (bl.own) continue;
       if (!bl.spr) bl.spr = this.add.image(0, 0, bl.color ? `laser_${bl.color}` : 'plasma').setScale(0.8).setRotation(Math.atan2(bl.vy, bl.vx)).setDepth(5);
-      bl.spr.setPosition(bl.x + bl.vx * age, bl.y + bl.vy * age);
+      const bx = bl.x + bl.vx * age, by = bl.y + bl.vy * age;
+      if (S.layout.kind === 'space' && propHit(bx, by)) { bl.spr.destroy(); bullets.delete(id); continue; }
+      bl.spr.setPosition(bx, by);
     }
     for (let n = localBullets.length - 1; n >= 0; n--) {
       const lb = localBullets[n]; lb.x += lb.vx * dt; lb.y += lb.vy * dt; lb.life -= dt;
       if (!lb.spr) lb.spr = this.add.image(lb.x, lb.y, `laser_${S.color}`).setScale(lb.big ? 1.3 : 0.8).setDepth(5);
       lb.spr.setPosition(lb.x, lb.y).setRotation(Math.atan2(lb.vy, lb.vx));
-      if (lb.life <= 0 || (S.layout.walls.length && S.layout.walls.some(w => lb.x > w.x && lb.x < w.x + w.w && lb.y > w.y && lb.y < w.y + w.h))) { lb.spr.destroy(); localBullets.splice(n, 1); }
+      if (lb.life <= 0 || (S.layout.kind === 'space' && propHit(lb.x, lb.y)) || (S.layout.walls.length && S.layout.walls.some(w => lb.x > w.x && lb.x < w.x + w.w && lb.y > w.y && lb.y < w.y + w.h))) { lb.spr.destroy(); localBullets.splice(n, 1); }
     }
     for (const e of events.splice(0)) {
       if (e.k === 'boom' || e.k === 'kill') this.add.sprite(e.x, e.y, 'boom').setScale(e.k === 'kill' || ('big' in e && e.big) ? 1.7 : 1).setDepth(8).play('boom');
@@ -456,7 +523,7 @@ function startGame() {
 let lastKey = '';
 function renderOverlaysThrottled() {           // 持ち物・倉庫は中身が変わったときだけ描き直す（スクロール位置を保つ）
   const y = S.you; if (!y || !(invOpen() || chestOpen())) return;
-  const key = JSON.stringify([y.cargo, y.safeHold, y.ammo, Math.round(y.fuel), Math.ceil(y.hp), y.docked]);
+  const key = JSON.stringify([y.cargo, y.safeHold, y.ammo, Math.round(y.fuel), Math.ceil(y.hp), y.fac, y.safe]);
   if (key !== lastKey) { lastKey = key; renderInv(); renderChest(); }
 }
 const radar = $<HTMLCanvasElement>('#radar'), rc = radar.getContext('2d')!;
@@ -468,7 +535,7 @@ setInterval(() => {
   else { z.textContent = S.layout.kind === 'arena' ? 'コロシアム' : `${S.layout.title}（PvP可）`; z.className = 'zone haz'; }
   $('#ping').textContent = `${pingMs}ms`;
   $('#cr').textContent = `${S.prof.credits.toLocaleString()} cr`;
-  $('#combat').textContent = y.stun > 0 ? `EMPで停止中 ${y.stun.toFixed(1)}秒` : y.cb > 0 ? `戦闘中 ${Math.ceil(y.cb)}秒（入庫できません）` : y.docked ? '拠点に入庫中' : '';
+  $('#combat').textContent = y.stun > 0 ? `EMPで停止中 ${y.stun.toFixed(1)}秒` : y.cb > 0 ? `戦闘中 ${Math.ceil(y.cb)}秒（施設を使えません）` : y.fac ? `${FAC_LABEL[y.fac as FacKind]}` : '';
   $('#hp').style.width = `${(100 * y.hp) / st.hp}%`;
   $('#en').style.width = `${me.en}%`; $('#fu').style.width = `${me.fuel}%`;
   $('#fu').style.background = me.fuel < 20 ? '#ff5d5d' : '#ffb547';
@@ -492,7 +559,10 @@ setInterval(() => {
   if (n.startsWith('enter:')) { const d = DUNGEONS.find(x => x.id === Number(n.slice(6))); ab.textContent = `${d ? DUNGEON_LABEL[d.kind] : ''}に入る${TOUCH ? '' : '（F）'}`; }
   else if (n === 'exit') ab.textContent = `宇宙へ出る${TOUCH ? '' : '（F）'}`;
   else if (n.startsWith('open:')) ab.textContent = `宝箱を開ける${TOUCH ? '' : '（F）'}`;
-  $('#menuBtn').classList.toggle('hide', !y.docked); $('#chestBtn').classList.toggle('hide', !y.docked);
+  else if (n.startsWith('box:')) ab.textContent = `保管箱を開ける${TOUCH ? '' : '（F）'}`;
+  const fb = $('#facBtn'), fk = y.fac as FacKind | '';
+  fb.classList.toggle('hide', !fk || fk === 'dock');
+  if (fk && fk !== 'dock') fb.textContent = `${FAC_LABEL[fk]}${TOUCH ? '' : '（C）'}`;
   renderOverlaysThrottled();
   // コロシアム
   const ar = $('#arena');

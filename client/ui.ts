@@ -1,5 +1,5 @@
 // 格納庫（出撃準備）・製作・ショップ・取引所・コロシアム・飛行中の積荷パネル・チャット・お知らせ
-import { FUEL_KG, ITEMS, RECIPES, fuelKg, isAmmo, itemName, shipStats } from '../shared/defs';
+import { CHEST_SLOTS, FUEL_KG, ITEMS, RECIPES, SHOP_ALWAYS, dailyShop, fuelKg, isAmmo, itemName, shipStats, shopPrice } from '../shared/defs';
 import { S, el } from './state';
 
 const $ = (s: string) => document.querySelector(s) as HTMLElement;
@@ -64,9 +64,14 @@ export function sheet(title: string, sub: string, actions: { label: string; run:
 export function closeSheet() { $('#sheet').classList.add('hide'); }
 
 /* ---------- 格納庫と拠点メニュー ---------- */
-const TABS: [string, string][] = [['ship', '燃料'], ['craft', '製作'], ['shop', 'ショップ'], ['market', '取引所'], ['arena', 'コロシアム']];
-export function openMenu(t?: string) {
-  if (t) tab = t;
+const TABS: [string, string][] = [['ship', 'アウトフィッター'], ['craft', 'ファブリケーター'], ['shop', 'ショップ'], ['sell', '売る'], ['market', '取引所'], ['arena', 'コロシアム']];
+/** 施設ごとに開けるタブ */
+const FAC_TABS: Record<string, string[]> = { outfit: ['ship'], fab: ['craft'], trade: ['shop', 'sell', 'market'], arena: ['arena'] };
+let facNow = '';
+export function openMenu(fac: string, t?: string) {
+  facNow = fac; const ok = FAC_TABS[fac] ?? [];
+  tab = t && ok.includes(t) ? t : ok.includes(tab) ? tab : ok[0];
+  if (!tab) return;
   $('#menu').classList.remove('hide');
   if (tab === 'market') st('market');
   renderMenu();
@@ -76,14 +81,14 @@ export function closeMenu() { $('#menu').classList.add('hide'); closeSheet(); }
 export function renderMenu() {
   if (!menuOpen()) return;
   const tabs = $('#menuTabs'); tabs.textContent = '';
-  for (const [k, label] of TABS) tabs.append(el('button', { class: k === tab ? 'on' : '', onclick: () => openMenu(k) }, label));
+  for (const [k, label] of TABS) if (FAC_TABS[facNow]?.includes(k)) tabs.append(el('button', { class: k === tab ? 'on' : '', onclick: () => openMenu(facNow, k) }, label));
   $('#menuCredits').textContent = `${S.prof.credits.toLocaleString()} cr`;
   const body = $('#menuBody'); body.textContent = ''; body.className = 'pbody';
   if (tab === 'ship') return renderShipTab(body);
   const P = S.prof, store = P.storage;
   const owned = Object.entries(store).filter(([, n]) => n > 0).sort(([a], [b]) => a.localeCompare(b));
   if (tab === 'craft') {
-    body.append(el('p', { class: 'note' }, 'ファブリケーター：倉庫の素材から作ります。作った物は倉庫に入ります。'));
+    body.append(el('p', { class: 'note' }, `ファブリケーター：物資保管倉庫の素材から作ります。作った物は倉庫に入ります（倉庫は${CHEST_SLOTS}マス）。`));
     for (const r of RECIPES) {
       const can = (k: number) => Object.entries(r.need).every(([d, n]) => (store[d] ?? 0) >= n * k);
       const need = Object.entries(r.need).map(([d, n]) => `${itemName(d)} ${store[d] ?? 0}/${n}`).join('、');
@@ -91,13 +96,24 @@ export function renderMenu() {
         btn('作る', () => st('craft', { def: r.id, n: 1 }), '', !can(1)), btn('×5', () => st('craft', { def: r.id, n: 5 }), '', !can(5))));
     }
   } else if (tab === 'shop') {
-    body.append(el('p', { class: 'note' }, 'トレーディングポスト：買った物は拠点の倉庫に入ります。素材は「倉庫」で長押しすると売れます。'));
-    for (const it of Object.values(ITEMS).filter(i => i.buy)) {
-      body.append(row(el('b', {}, it.name), el('small', { class: 'desc' }, `${it.desc ?? (isAmmo(it.id) ? '弾薬' : '')}　${it.weight}kg`), el('span', { class: 'qtyv' }, `${it.buy} cr`),
-        btn('買う', () => st('buy', { def: it.id, n: 1 }), '', P.credits < it.buy!), isAmmo(it.id) ? btn('×10', () => st('buy', { def: it.id, n: 10 }), '', P.credits < it.buy! * 10) : null));
+    const today = dailyShop(P.shopDay || undefined), daily = new Set(today.slice(SHOP_ALWAYS.length));
+    body.append(el('p', { class: 'note' }, `トレーディングポスト：品ぞろえは毎日（日本時間の0時）入れ替わります。★は今日だけの品。買った物は物資保管倉庫に入ります（${CHEST_SLOTS}マス）。`));
+    for (const id of today) {
+      const it = ITEMS[id], price = shopPrice(id);
+      body.append(row(el('b', {}, `${daily.has(id) ? '★ ' : ''}${it.name}`), el('small', { class: 'desc' }, `${it.desc ?? (isAmmo(it.id) ? '弾薬' : '')}　${it.weight}kg`), el('span', { class: 'qtyv' }, `${price} cr`),
+        btn('買う', () => st('buy', { def: it.id, n: 1 }), '', P.credits < price), isAmmo(it.id) ? btn('×10', () => st('buy', { def: it.id, n: 10 }), '', P.credits < price * 10) : null));
+    }
+  } else if (tab === 'sell') {
+    body.append(el('p', { class: 'note' }, '物資保管倉庫の中身を店に売るか、取引所に出品します。'));
+    if (!owned.length) body.append(el('p', { class: 'note' }, '物資保管倉庫は空です。'));
+    for (const [d, n] of owned) {
+      const it = ITEMS[d];
+      body.append(row(el('b', {}, `${it?.name ?? d} ×${n}`), el('span', { class: 'qtyv' }, it?.price ? `1個 ${it.price} cr` : '売れない'),
+        btn('売る', () => sheet(it.name, `店に売る（1個 ${it.price} cr）`, [{ label: '売る', run: k => st('sell', { def: d, n: k }), cls: 'pri' }], n), '', !it?.price),
+        btn('出品…', () => sheet(it.name, '取引所に出品する数', [{ label: '次へ', run: k => setTimeout(() => listPrompt(d, k), 0), cls: 'pri' }], n))));
     }
   } else if (tab === 'market') {
-    body.append(row(el('span', { class: 'note' }, 'プレイヤー同士の取引所。出品は「倉庫」でアイテムを長押し。'), btn('更新', () => st('market'))));
+    body.append(row(el('span', { class: 'note' }, 'プレイヤー同士の取引所。出品は「売る」タブから。'), btn('更新', () => st('market'))));
     if (!S.market.length) body.append(el('p', { class: 'note' }, 'いまは出品がありません。'));
     for (const l of S.market) body.append(row(el('b', {}, `${itemName(l.def)} ×${l.qty}`), el('small', { class: 'desc' }, `出品: ${l.name}`), el('span', { class: 'qtyv' }, `${l.price} cr`),
       l.mine ? btn('取り下げ', () => st('cancel', { id: l.id })) : btn('買う', () => st('buyl', { id: l.id }), '', P.credits < l.price)));
@@ -106,7 +122,6 @@ export function renderMenu() {
     body.append(el('p', { class: 'note' }, P.queued ? `${P.queued} の参加者を待っています…（拠点の中にいてください）` : '人数がそろうと自動で始まります。'));
     body.append(row(btn('1v1 に参加', () => st('queue', { mode: '1v1' }), 'pri'), btn('2v2 に参加', () => st('queue', { mode: '2v2' }), 'pri'), P.queued ? btn('やめる', () => st('unqueue')) : null));
   }
-  void owned;
 }
 
 /** 整備 > 燃料: 拠点で補給する燃料の量（機体は全員共通なので乗り換えはない） */
@@ -118,7 +133,8 @@ function renderShipTab(body: HTMLElement) {
   fuel.onchange = () => st('fuel', { n: Number(fuel.value) });
   body.append(el('h3', {}, '燃料の補給量'), el('p', { class: 'note' }, `貯蔵タンク（${s.tankCap}kg）は弾薬と燃料で分け合います。満タン（100%）は${FUEL_KG}kg。燃料を減らすと弾薬を多く積めます。`),
     el('div', { class: 'fuelset' }, lbl, fuel),
-    el('p', { class: 'note' }, '武器・防御・エンジンなどの部品の付け替えは「持ち物」（どこでも開ける）で行います。'));
+    el('h3', {}, '機体のカスタマイズ・チップ変更'), el('p', { class: 'note' }, '武器・防御・エンジン・カスタム（チップ）の付け替えは「持ち物」の機体図から。持ち物はどこでも開けます。'),
+    btn('機体のカスタマイズを開く', () => (window as any).__openInv?.(), 'pri'));
 }
 export function listPrompt(def: string, n: number) {
   const s = $('#sheet'), body = $('#sheetBody'); body.textContent = '';

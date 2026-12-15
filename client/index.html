@@ -110,6 +110,7 @@ input,select{background:#0b1730;border:1px solid var(--line);border-radius:10px;
 .dkg{position:absolute;left:2.5cqw;top:1.5cqw;display:grid;gap:.6cqw;font-variant-numeric:tabular-nums}.dkg>b{font-size:max(13px,3.4cqw)}
 .dkg i{display:block;width:26cqw;height:2cqw;border-radius:1cqw;background:#22304a;overflow:hidden;border:1px solid rgba(160,185,225,.4)}.dkg i b{display:block;height:100%;background:repeating-linear-gradient(-45deg,#4f8fff 0 4px,#3a6fd0 4px 8px)}
 .dkg small{justify-self:end;color:var(--mut);font-size:max(10px,2.4cqw)}.dkg.over>b,.dkg.over small{color:#ff8a8a}
+.boxbtn{width:100%;margin-top:6px;min-height:38px}
 .shipbox .stats{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:#c9d6ea;margin-top:4px}
 #wpn div{margin-top:2px}#wpn kbd{font-size:10px;padding:0 4px;border:1px solid rgba(160,185,225,.4);border-radius:4px;color:#c9d6ea}
 .hcol{display:flex;flex-direction:column;gap:10px;min-height:0}
@@ -205,8 +206,7 @@ button.ghost{background:transparent}
 <div id="netmsg" class="hud"></div>
 <div id="hudB" class="hud hide">
   <button id="actBtn" class="hide">調べる</button>
-  <button id="chestBtn" class="hide">倉庫</button>
-  <button id="menuBtn" class="hide">整備</button>
+  <button id="facBtn" class="hide pri">施設</button>
   <button id="invBtn">持ち物</button>
   <button id="mapBtn">マップ</button>
 </div>
@@ -226,7 +226,7 @@ button.ghost{background:transparent}
   <div id="invBody" class="hangar"></div>
 </div>
 <div id="chest" class="ovl hide" role="dialog" aria-label="拠点の倉庫">
-  <div class="mhead"><b class="ttl">拠点の倉庫</b><span class="note">タップで全部移す・長押し（右クリック）で数を選ぶ</span><button id="chestClose" class="launch">閉じる</button></div>
+  <div class="mhead"><b class="ttl" id="chestTitle">物資保管倉庫</b><span class="note">タップで全部移す・長押し（右クリック）で数を選ぶ</span><button id="chestClose" class="launch">閉じる</button></div>
   <div id="chestBody"></div>
 </div>
 <div id="mapView" class="hide" role="dialog" aria-label="マップ">
@@ -294,7 +294,7 @@ details{margin-top:12px;color:var(--mut);font-size:13px}summary{cursor:pointer;c
   <p class="note">コードを入れてから ▷ を押すと、その口座に切り替わります。</p>
   <details><summary>遊び方と操作</summary>
     <p><b>遊び方</b>：「持ち物」で装備・弾薬・燃料を整えて出撃。ダンジョンで素材や部品を集めて拠点まで持ち帰り、「倉庫」にしまいます。ハザードでは他のプレイヤーに襲われ、撃墜されると戦利品・物資保管庫の中身を全部落とします（メモリーバンクの中身は守られる）。</p>
-    <p><b>PC</b>：<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>移動　マウス照準　左クリック 機銃　右クリック/<kbd>Q</kbd> サブ武器　<kbd>Space</kbd> 補助装備　<kbd>Shift</kbd> ブースト　<kbd>F</kbd> 入る・開ける　<kbd>E</kbd> 持ち物　<kbd>C</kbd> 倉庫　<kbd>B</kbd> 整備　<kbd>M</kbd> マップ　<kbd>Enter</kbd> チャット</p>
+    <p><b>PC</b>：<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>移動　マウス照準　左クリック 機銃　右クリック/<kbd>Q</kbd> サブ武器　<kbd>Space</kbd> 補助装備　<kbd>Shift</kbd> ブースト　<kbd>F</kbd> 入る・開ける　<kbd>E</kbd> 持ち物　<kbd>C</kbd> 拠点の施設　<kbd>M</kbd> マップ　<kbd>Enter</kbd> チャット</p>
     <p><b>スマホ（横向き）</b>：左側をなぞって移動、右側をなぞって照準と射撃。右のボタンでサブ武器・補助装備・ブースト。</p>
   </details>
 </div></div>

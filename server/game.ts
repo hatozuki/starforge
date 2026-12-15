@@ -1,7 +1,7 @@
 import { AOI, BULLET_RADIUS, COLORS, COMBAT_FLAG_SEC, DOCK_RADIUS, DT, INTERACT_RADIUS, SECTOR, SHIP, SNAP_EVERY } from '../shared/constants';
 import { angDiff, collide, inWall, stepShip, type Input, type MoveEnv, type ShipState } from '../shared/physics';
-import { DUNGEONS, DUNGEON_LABEL, STATIONS, safeAt, sectorOf, type Dungeon } from '../shared/world';
-import { DIR_SLOT, ITEMS, KIND_JA, PART_KG, SLOT_JA, TANK_SLOTS, canFit, fitsSlot, fuelKg, isAmmo, itemName, kg, shipStats, slotsUsed, weaponGroups, type Cargo, type Equip, type ShipStats, type Slot, SLOTS } from '../shared/defs';
+import { DUNGEONS, DUNGEON_LABEL, FAC_LABEL, STATIONS, WRECK_VARIANTS, facilityAt, propHit, propsNear, safeAt, sectorOf, type Dungeon, type FacKind } from '../shared/world';
+import { RECIPES, BOX_REVEAL_MIN, BOX_SLOTS, CHEST_SLOTS, MAX_BOXES, dailyShop, shopDay, shopPrice, DIR_SLOT, ITEMS, KIND_JA, PART_KG, SLOT_JA, TANK_SLOTS, canFit, fitsSlot, fuelKg, isAmmo, itemName, kg, shipStats, slotsUsed, weaponGroups, type Cargo, type Equip, type ShipStats, type Slot, SLOTS } from '../shared/defs';
 import { ARENA, ARENA_SPAWNS, SPACE, dungeonLayout, findDungeon, type RoomLayout } from '../shared/rooms';
 import type { CAct, CStation, Ent, GameEvent, ServerMsg, YouState } from '../shared/protocol';
 import { Grid } from './grid';
@@ -13,7 +13,7 @@ export interface Conn { send(m: ServerMsg): void; close(): void; }
 export interface Player extends ShipState {
   kind: 1; id: number; acc: number; name: string; color: string; room: Room;
   hp: number; inv: number; alive: boolean; rs: number; wcd: Record<string, number>; flareCd: number; stun: number;
-  cargo: Cargo; ammo: Cargo; safe: Cargo; equip: Equip; st: ShipStats; home: number; docked: boolean; fuelLoad: number;
+  cargo: Cargo; ammo: Cargo; safe: Cargo; equip: Equip; st: ShipStats; home: number; docked: boolean; fac: FacKind | ''; openBox: number; fuelLoad: number;
   inputs: Input[]; last: Input; ack: number; combat: number; conn: Conn | null; dcAt: number; ev: GameEvent[];
   knownB: Set<number>; knownP: Set<number>; team: number; saveT: number; chatT: number; warnT: number; lastHitBy: number;
 }
@@ -23,7 +23,10 @@ interface Missile { kind: 6; id: number; x: number; y: number; vx: number; vy: n
 interface Enemy { kind: 3; id: number; x: number; y: number; vx: number; vy: number; a: number; hp: number; max: number; cd: number; cd2: number; sub: number; lvl: number; hx: number; hy: number; phase: number; stun: number; dungeon?: Dungeon; }
 interface Wreck { kind: 4; id: number; x: number; y: number; cargo: Cargo; expire: number; noPick?: number; noPickUntil?: number; }
 interface Chest { kind: 7; id: number; x: number; y: number; opened: boolean; loot: Cargo; }
-type Entity = Player | Enemy | Wreck | Mine | Missile | Chest;
+/** ハザードに置いた保管箱。ほかの人には宇宙施設の残骸に見える。攻撃されると偽装が解け、5分後に中身が残骸として出てくる */
+export interface Box { kind: 8; id: number; acc: number; x: number; y: number; v: number; rot: number; exposedAt: number | null; n: number; }
+type Entity = Player | Enemy | Wreck | Mine | Missile | Chest | Box;
+const BOX_R = 46;
 interface Match { mode: '1v1' | '2v2'; teams: Player[][]; score: [number, number]; endAt: number; goal: number; over: boolean; }
 
 /** バリアを付けている方向（1前 2右 4後ろ 8左）。ほかのプレイヤーにも見える */
@@ -65,7 +68,11 @@ export class World {
   nextSpawn = new Map<number, number>();
   sectorSeen = new Map<string, number>();
   queues: Record<'1v1' | '2v2', Player[]> = { '1v1': [], '2v2': [] };
-  constructor(private store: Store) { this.space = new Room('space', SPACE); this.rooms.set('space', this.space); }
+  boxes = new Map<number, Box>();
+  constructor(private store: Store) {
+    this.space = new Room('space', SPACE); this.rooms.set('space', this.space);
+    for (const b of store.boxes()) this.boxes.set(b.id, { kind: 8, id: b.id, acc: b.account_id, x: b.x, y: b.y, v: b.v, rot: b.rot, exposedAt: b.exposed_at, n: slotsUsed(store.get(b.account_id, 'box:' + b.id)) });
+  }
   private id() { return this.nextId++; }
 
   // ======================= 接続 =======================
@@ -85,7 +92,7 @@ export class World {
         kind: 1, id: this.id(), acc: acc.id, name, color, room: this.space, x: 0, y: 0, vx: 0, vy: 0, a: 0, en: SHIP.energy, bst: 0, fuel: row.fuel ?? 100,
         hp: 1, inv: 3, alive: true, rs: 0, wcd: {}, flareCd: 0, stun: 0,
         cargo: this.store.get(acc.id, 'cargo'), ammo: this.store.get(acc.id, 'ammo'), safe: this.store.get(acc.id, 'safe'), equip: this.store.equip(acc.id),
-        st: shipStats({}), home: row.home, docked: false, fuelLoad: row.fuel_load ?? 100, inputs: [], last: { ...IDLE }, ack: 0, combat: 0, conn, dcAt: 0, ev: [],
+        st: shipStats({}), home: row.home, docked: false, fac: '', openBox: 0, fuelLoad: row.fuel_load ?? 100, inputs: [], last: { ...IDLE }, ack: 0, combat: 0, conn, dcAt: 0, ev: [],
         knownB: new Set(), knownP: new Set(), team: 0, saveT: 0, chatT: 0, warnT: 0, lastHitBy: 0,
       };
       this.recalc(p);
@@ -120,6 +127,7 @@ export class World {
   private devCommand(p: Player, m: string) {
     const [cmd, a, b] = m.slice(1).split(/\s+/);
     if (cmd === 'tp' && p.room === this.space) { const d = [...DUNGEONS].sort((x, y) => d2(p, x) - d2(p, y))[0]; Object.assign(p, { x: d.x - 200, y: d.y, vx: 0, vy: 0 }); this.toast(p, `${DUNGEON_LABEL[d.kind]} Lv${d.level} の前へ移動`); }
+    else if (cmd === 'goto' && p.room === this.space) Object.assign(p, { x: Number(a) * 100, y: Number(b) * 100, vx: 0, vy: 0 });
     else if (cmd === 'give' && ITEMS[a]) { this.store.tx(() => (this.store as any).add(p.acc, a, 'storage', Number(b) || 1, 'dev')); this.sendProf(p); this.toast(p, `${itemName(a)}×${Number(b) || 1}を倉庫へ`); }
     else this.toast(p, '開発用コマンド: /tp（近くのダンジョンへ） /give アイテムID 個数', false);
   }
@@ -131,7 +139,9 @@ export class World {
     if (!p.conn) return;
     const a = this.store.account(p.acc);
     const queued = this.queues['1v1'].includes(p) ? '1v1' : this.queues['2v2'].includes(p) ? '2v2' : '';
-    p.conn.send({ t: 'prof', credits: a.credits, storage: this.store.get(p.acc, 'storage'), equip: p.equip, wins: a.wins, losses: a.losses, queued, fuelLoad: p.fuelLoad });
+    const now = Date.now(), boxes = [...this.boxes.values()].filter(b => b.acc === p.acc)
+      .map(b => [b.id, Math.round(b.x), Math.round(b.y), b.n, b.exposedAt ? Math.max(0, Math.round((b.exposedAt + BOX_REVEAL_MIN * 60_000 - now) / 1000)) : -1] as [number, number, number, number, number]);
+    p.conn.send({ t: 'prof', credits: a.credits, storage: this.store.get(p.acc, 'storage'), equip: p.equip, wins: a.wins, losses: a.losses, queued, fuelLoad: p.fuelLoad, boxes, shopDay: shopDay() });
   }
   private sendMap(p: Player) { p.conn?.send({ t: 'map', found: this.store.discoveries(p.acc) }); }
   /** 近づいたダンジョンを「発見」として記録する（1800以内） */
@@ -154,7 +164,7 @@ export class World {
     p.room.players.delete(p);
     if (!p.room.players.size) p.room.emptySince = Date.now();
     room.players.add(p); p.room = room;
-    Object.assign(p, { x, y, vx: 0, vy: 0, docked: false, inv: 3 });   // 部屋に入った直後は3秒無敵
+    Object.assign(p, { x, y, vx: 0, vy: 0, docked: false, fac: '', openBox: 0, inv: 3 });   // 部屋に入った直後は3秒無敵
     p.knownB = new Set(); p.knownP = new Set();
     this.sendRoom(p);
   }
@@ -184,6 +194,9 @@ export class World {
       const left = this.loot(p, c.loot);
       if (Object.keys(left).length) this.dropWreck(room, c.x + 40, c.y, left);
       this.near(room, c, { k: 'boom', x: Math.round(c.x), y: Math.round(c.y) });
+    } else if (m.k === 'placeBox' || m.k === 'openBox' || m.k === 'packBox') {
+      try { this.boxAct(p, m); } catch (e) { if (e instanceof Refuse) this.toast(p, e.message, false); else { console.error(e); this.toast(p, 'うまくいきませんでした', false); } }
+      this.sendProf(p);
     } else {
       // 持ち物欄の操作（宇宙でもどこでも）。倉庫(storage)が関わる移動は拠点の中だけ
       try {
@@ -201,24 +214,35 @@ export class World {
 
   /** 置き場所の間でアイテムを動かす: storage 拠点の倉庫 / cargo 戦利品・物資保管庫 / safe メモリーバンク / ammo 貯蔵タンク（弾薬） */
   private shipMove(p: Player, def: string, from: string, to: string, want: number) {
-    const locs = ['storage', 'cargo', 'safe', 'ammo'];
+    const locs = ['storage', 'cargo', 'safe', 'ammo', 'box'];
     if (!ITEMS[def] || !locs.includes(from) || !locs.includes(to) || from === to) throw new Refuse('移せません');
-    if ((from === 'storage' || to === 'storage') && !p.docked) throw new Refuse('拠点の倉庫は、拠点の中心付近でだけ使えます');
+    if ((from === 'storage' || to === 'storage') && p.fac !== 'storage') throw new Refuse('物資保管倉庫は、拠点の「物資保管倉庫」でだけ使えます');
+    let boxLoc = '';
+    if (from === 'box' || to === 'box') {
+      const b = this.boxes.get(p.openBox);
+      if (!b || b.acc !== p.acc || p.room !== this.space || d2(p, b) > (INTERACT_RADIUS + 80) ** 2) throw new Refuse('保管箱から離れています');
+      boxLoc = 'box:' + b.id;
+    }
+    const realFrom = from === 'box' ? boxLoc : from, realTo = to === 'box' ? boxLoc : to;
     if ((to === 'ammo' || from === 'ammo') && !isAmmo(def)) throw new Refuse('貯蔵タンクには弾薬だけ入ります');
     const mem: Record<string, Cargo> = { cargo: p.cargo, safe: p.safe, ammo: p.ammo };
-    const have = from === 'storage' ? (this.store.get(p.acc, 'storage')[def] ?? 0) : (mem[from][def] ?? 0);
+    const have = from === 'storage' || from === 'box' ? (this.store.get(p.acc, realFrom)[def] ?? 0) : (mem[from][def] ?? 0);
     let n = Math.min(Math.floor(want), have);
     if (n <= 0) throw new Refuse('移せる物がありません');
     if (to === 'cargo') n = canFit(p.cargo, def, n, p.st.cargoSlots, p.st.cargoCap);
     else if (to === 'safe') n = canFit(p.safe, def, n, p.st.bankSlots, p.st.bankCap);
     else if (to === 'ammo') n = canFit(p.ammo, def, n, TANK_SLOTS, p.st.tankCap - fuelKg(p.fuelLoad));
-    if (n <= 0) throw new Refuse(to === 'ammo' ? '貯蔵タンクに空きがありません（燃料を減らすと弾薬を多く積めます）' : to === 'safe' ? 'メモリーバンクに空きがありません' : '戦利品・物資保管庫に空きがありません');
+    else if (to === 'storage') n = canFit(this.store.get(p.acc, 'storage'), def, n, CHEST_SLOTS, 1e9);
+    else if (to === 'box') n = canFit(this.store.get(p.acc, boxLoc), def, n, BOX_SLOTS, 1e9);
+    if (n <= 0) throw new Refuse(to === 'ammo' ? '貯蔵タンクに空きがありません（燃料を減らすと弾薬を多く積めます）' : to === 'safe' ? 'メモリーバンクに空きがありません'
+      : to === 'storage' ? `物資保管倉庫がいっぱいです（${CHEST_SLOTS}マス）。多い物はハザードの保管箱へ` : to === 'box' ? `保管箱がいっぱいです（${BOX_SLOTS}マス）` : '戦利品・物資保管庫に空きがありません');
     this.store.tx(() => {
       this.store.setLoc(p.acc, 'cargo', p.cargo); this.store.setLoc(p.acc, 'safe', p.safe); this.store.setLoc(p.acc, 'ammo', p.ammo);
-      this.store.transfer(p.acc, def, from, to, n);
+      this.store.transfer(p.acc, def, realFrom, realTo, n);
     });
     p.cargo = this.store.get(p.acc, 'cargo'); p.safe = this.store.get(p.acc, 'safe'); p.ammo = this.store.get(p.acc, 'ammo');
     this.recalc(p);
+    if (boxLoc) this.sendBox(p);
     return n;
   }
   /** 戦利品・物資保管庫にある部品を装備する（外れた部品は保管庫へ）。枠を省くと空いている合う枠に付ける */
@@ -262,21 +286,83 @@ export class World {
     n = Math.min(n, from[def]); from[def] -= n; if (!from[def]) delete from[def];
     this.store.setLoc(p.acc, 'cargo', p.cargo); this.store.log(p.acc, def, n, 'cargo', 'wreck', 'drop');
     const id = this.id(), a = p.a + Math.PI;
-    p.room.wrecks.set(id, { kind: 4, id, x: p.x + Math.cos(a) * 70, y: p.y + Math.sin(a) * 70, cargo: { [def]: n }, expire: Date.now() + rules.wreckLifetimeSec * 1000, noPick: p.id, noPickUntil: Date.now() + 3000 });
+    p.room.wrecks.set(id, { kind: 4, id, x: p.x + Math.cos(a) * 70, y: p.y + Math.sin(a) * 70, cargo: { [def]: n }, expire: Date.now() + rules.playerDropSec * 1000, noPick: p.id, noPickUntil: Date.now() + 3000 });
     this.recalc(p);
+  }
+
+  /** 物資保管倉庫（10マス）に入るか。製作は材料が減る分も考える */
+  private storageRoom(p: Player, def: string, n: number, minus: Record<string, number> = {}) {
+    const st = { ...this.store.get(p.acc, 'storage') };
+    for (const [d, q] of Object.entries(minus)) { st[d] = (st[d] ?? 0) - q; if (st[d] <= 0) delete st[d]; }
+    if (canFit(st, def, n, CHEST_SLOTS, 1e9) < n) throw new Refuse(`物資保管倉庫がいっぱいです（${CHEST_SLOTS}マス）。ハザードの保管箱などに移してください`);
+  }
+
+  // ======================= ハザードの保管箱 =======================
+  private boxAct(p: Player, m: CAct) {
+    if (!p.alive) throw new Refuse('撃墜中はできません');
+    if (m.k === 'placeBox') {
+      if (p.room !== this.space || safeAt(p.x, p.y)) throw new Refuse('保管箱はハザードエリアにだけ置けます');
+      const mine = [...this.boxes.values()].filter(b => b.acc === p.acc);
+      if (mine.length >= MAX_BOXES) throw new Refuse(`保管箱は${MAX_BOXES}個までです（中身を空にすれば片付けられます）`);
+      const c = Math.cos(p.a), s = Math.sin(p.a), x = p.x - c * 90, y = p.y - s * 90;
+      if ([...this.boxes.values()].some(b => d2(b, { x, y }) < 400 ** 2)) throw new Refuse('近くに別の保管箱があります');
+      if (DUNGEONS.some(d => d2(d, { x, y }) < 700 ** 2) || propHit(x, y, BOX_R + 30)) throw new Refuse('ここには置けません（少し動いてください）');
+      const v = Math.floor(R() * WRECK_VARIANTS), rot = R() * Math.PI * 2, id = this.store.addBox(p.acc, x, y, v, rot);
+      this.boxes.set(id, { kind: 8, id, acc: p.acc, x, y, v, rot, exposedAt: null, n: 0 });
+      this.toast(p, `保管箱を置いた（座標 ${Math.round(x / 100)}, ${Math.round(y / 100)}）。ほかの人には残骸に見えます`);
+      return;
+    }
+    const b = this.boxes.get(Number(m.id));
+    if (!b || b.acc !== p.acc) throw new Refuse('自分の保管箱ではありません');
+    if (p.room !== this.space || d2(p, b) > (INTERACT_RADIUS + 80) ** 2) throw new Refuse('保管箱から離れています');
+    if (m.k === 'openBox') { p.openBox = b.id; this.sendBox(p); return; }
+    if (m.k === 'packBox') {
+      if (slotsUsed(this.store.get(p.acc, 'box:' + b.id))) throw new Refuse('中身を空にすると片付けられます');
+      this.store.removeBox(p.acc, b.id, 'pack'); this.boxes.delete(b.id); p.openBox = 0; p.conn?.send({ t: 'box', id: 0, items: {} });
+      this.toast(p, '保管箱を片付けた');
+    }
+  }
+  private sendBox(p: Player) {
+    const b = this.boxes.get(p.openBox);
+    if (!b) { p.conn?.send({ t: 'box', id: 0, items: {} }); return; }
+    const items = this.store.get(p.acc, 'box:' + b.id); b.n = slotsUsed(items);
+    p.conn?.send({ t: 'box', id: b.id, items });
+  }
+  /** 他のプレイヤーの攻撃が当たった → 偽装が解ける */
+  private exposeBox(b: Box, by: Player) {
+    if (b.exposedAt || by.acc === b.acc) return;
+    b.exposedAt = Date.now(); this.store.setBoxExposed(b.id, b.exposedAt);
+    this.near(this.space, b, { k: 'msg', m: `残骸の偽装が解けた！ ${BOX_REVEAL_MIN}分後に中身を回収できる` });
+    const owner = this.byAccount.get(b.acc);
+    if (owner) { this.toast(owner, `保管箱（座標 ${Math.round(b.x / 100)}, ${Math.round(b.y / 100)}）が攻撃された！ ${BOX_REVEAL_MIN}分後に中身が奪われます`, false); this.sendProf(owner); }
+  }
+  private stepBoxes(now: number) {
+    for (const b of this.boxes.values()) {
+      if (!b.exposedAt || now - b.exposedAt < BOX_REVEAL_MIN * 60_000) continue;
+      const items = this.store.removeBox(b.acc, b.id, 'box-broken'); this.boxes.delete(b.id);
+      this.dropWreck(this.space, b.x, b.y, items, rules.playerDropSec);
+      this.near(this.space, b, { k: 'boom', x: Math.round(b.x), y: Math.round(b.y), big: 1 });
+      const owner = this.byAccount.get(b.acc);
+      if (owner) { if (owner.openBox === b.id) { owner.openBox = 0; owner.conn?.send({ t: 'box', id: 0, items: {} }); } this.toast(owner, '保管箱が壊され、中身が宇宙に散らばった', false); this.sendProf(owner); }
+    }
   }
 
   // ======================= 拠点での操作 =======================
   station(p: Player, m: CStation) {
     if (m.k === 'code') { const c = this.store.makeTransferCode(p.acc); p.conn?.send({ t: 'code', ...c }); return; }   // 引き継ぎコードはどこでも
     if (m.k === 'market') return this.sendMarket(p);
-    if (!p.docked) return this.toast(p, '拠点の中心付近（入庫できる場所）でだけ使えます', false);
+    // 施設ごとにできることが違う。その施設の円の中にいるときだけ
+    const need: Partial<Record<CStation['k'], FacKind>> = { move: 'storage', depositAll: 'storage', restock: 'storage', fuel: 'outfit', craft: 'fab',
+      sell: 'trade', buy: 'trade', list: 'trade', buyl: 'trade', cancel: 'trade', queue: 'arena', unqueue: 'arena' };
+    const f = need[m.k];
+    if (f && p.fac !== f) return this.toast(p, `拠点の「${FAC_LABEL[f]}」でだけ使えます`, false);
     try {
       switch (m.k) {
         case 'move': this.shipMove(p, String(m.def), String(m.from), String(m.to), Number(m.n) || 1); break;
         case 'depositAll': {          // 戦利品・物資保管庫の中身を全部倉庫へ（チェストの「全部入れる」）
-          let total = 0; for (const [d, q] of Object.entries(p.cargo)) total += this.shipMove(p, d, 'cargo', 'storage', q);
-          this.toast(p, total ? `${total}個を倉庫に入れた` : '入れる物がありません', !!total); break;
+          let total = 0, full = false;
+          for (const [d, q] of Object.entries(p.cargo)) { try { total += this.shipMove(p, d, 'cargo', 'storage', q); } catch { full = true; } }
+          this.toast(p, total ? `${total}個を倉庫に入れた${full ? '（入りきらない物は残した）' : ''}` : full ? `物資保管倉庫がいっぱいです（${CHEST_SLOTS}マス）` : '入れる物がありません', !!total); break;
         }
         case 'restock': {             // 貯蔵タンクに弾薬を入るだけ補充
           const stor = this.store.get(p.acc, 'storage'); let total = 0;
@@ -288,11 +374,20 @@ export class World {
           if (kg(p.ammo) + fuelKg(pct) > p.st.tankCap + 1e-9) throw new Refuse(`貯蔵タンクに入りません（弾薬と燃料で${p.st.tankCap}kgまで）`);
           p.fuelLoad = pct; p.fuel = pct; this.store.setFuelLoad(p.acc, pct); this.recalc(p); break;
         }
-        case 'craft': { const n = this.store.craft(p.acc, String(m.def), Number(m.n) || 1); this.toast(p, `製作: ${itemName(String(m.def))}×${n}`); break; }
+        case 'craft': {
+          const r = RECIPES.find(x => x.id === String(m.def)); if (!r) throw new Refuse('レシピがありません');
+          const times = Math.max(1, Math.min(20, (Number(m.n) || 1) | 0));
+          this.storageRoom(p, r.out, r.n * times, Object.fromEntries(Object.entries(r.need).map(([d, q]) => [d, q * times])));
+          const n = this.store.craft(p.acc, String(m.def), Number(m.n) || 1); this.toast(p, `製作: ${itemName(String(m.def))}×${n}`); break; }
         case 'sell': { const c = this.store.sell(p.acc, String(m.def), Number(m.n) || 1); this.toast(p, `${c}クレジットで売った`); break; }
-        case 'buy': this.store.buy(p.acc, String(m.def), Number(m.n) || 1); this.toast(p, `${itemName(String(m.def))}を買った（倉庫へ）`); break;
+        case 'buy':
+          if (!dailyShop().includes(String(m.def))) throw new Refuse('今日のショップにはありません（日本時間の0時に入れ替わり）');
+          this.storageRoom(p, String(m.def), Number(m.n) || 1);
+          this.store.buy(p.acc, String(m.def), Number(m.n) || 1); this.toast(p, `${itemName(String(m.def))}を買った（倉庫へ）`); break;
         case 'list': this.store.list(p.acc, String(m.def), Number(m.n) || 1, Number(m.price) || 0); this.toast(p, '取引所に出品した'); this.sendMarket(p); break;
-        case 'buyl': { const l = this.store.buyListing(p.acc, Number(m.id)); this.toast(p, `${itemName(l.def)}×${l.qty}を買った`);
+        case 'buyl': {
+          const want = this.store.market().find((x: any) => x.id === Number(m.id)) as any; if (want) this.storageRoom(p, want.def, want.qty);
+          const l = this.store.buyListing(p.acc, Number(m.id)); this.toast(p, `${itemName(l.def)}×${l.qty}を買った`);
           const seller = this.byAccount.get(l.seller); if (seller) { this.toast(seller, `取引所で${itemName(l.def)}×${l.qty}が${l.price}クレジットで売れた`); this.sendProf(seller); }
           this.sendMarket(p); break; }
         case 'cancel': this.store.cancelListing(p.acc, Number(m.id)); this.sendMarket(p); break;
@@ -380,6 +475,8 @@ export class World {
       for (const p of room.players) room.grid.add(p);
       for (const m of [room.enemies, room.wrecks, room.mines, room.missiles, room.chests]) for (const e of m.values()) room.grid.add(e as Entity);
     }
+    for (const b of this.boxes.values()) this.space.grid.add(b);
+    this.stepBoxes(now);
     for (const p of [...this.players.values()]) { try { this.stepPlayer(p, now); } catch (e) { console.error('stepPlayer', p.name, e); } }
     this.wakeSpace(now);
     for (const room of [...this.rooms.values()]) try {
@@ -421,7 +518,8 @@ export class World {
   }
   private env(p: Player): MoveEnv {
     const L = p.room.layout;
-    return { w: L.w, h: L.h, walls: L.walls, st: p.st, burnFuel: p.room.kind === 'dungeon' || (p.room.kind === 'space' && !safeAt(p.x, p.y)), stunned: p.stun > 0 };
+    return { w: L.w, h: L.h, walls: L.walls, st: p.st, burnFuel: p.room.kind === 'dungeon' || (p.room.kind === 'space' && !safeAt(p.x, p.y)), stunned: p.stun > 0,
+      rocks: p.room === this.space ? propsNear(p.x, p.y, 260).filter(o => o.kind === 0) : undefined };
   }
   private stepPlayer(p: Player, now: number) {
     if (!p.conn && now - p.dcAt > rules.disconnectGraceSec * 1000) return this.remove(p);
@@ -451,7 +549,9 @@ export class World {
       }
     }
     // 拠点の中心に入ったら修理・給油。倉庫（チェスト）への出し入れは自分で行う
-    const dockNow = !!safe && p.combat <= 0 && d2(p, safe) < DOCK_RADIUS ** 2;
+    const fac = safe && p.combat <= 0 ? facilityAt(p.x, p.y) : null;
+    p.fac = fac?.kind ?? '';
+    const dockNow = fac?.kind === 'dock';
     if (dockNow && !p.docked) {
       if (p.home !== safe!.id) { p.home = safe!.id; this.store.setHome(p.acc, safe!.id); }
       p.hp = p.st.hp; p.fuel = p.fuelLoad; this.recalc(p);
@@ -482,9 +582,10 @@ export class World {
     else if (Object.keys(left).length) p.ev.push({ k: 'msg', m: '戦利品・物資保管庫がいっぱいです' });
     return left;
   }
-  private dropWreck(room: Room, x: number, y: number, cargo: Cargo) {
+  /** life = 消えるまでの秒。プレイヤーが落とした物は10分、敵の戦利品は5分 */
+  private dropWreck(room: Room, x: number, y: number, cargo: Cargo, life = rules.wreckLifetimeSec) {
     if (!Object.keys(cargo).length) return;
-    const id = this.id(); room.wrecks.set(id, { kind: 4, id, x, y, cargo, expire: Date.now() + rules.wreckLifetimeSec * 1000 });
+    const id = this.id(); room.wrecks.set(id, { kind: 4, id, x, y, cargo, expire: Date.now() + life * 1000 });
   }
   private respawn(p: Player) {
     const m = p.room.match;
@@ -590,7 +691,7 @@ export class World {
     v.cargo = {};
     this.store.tx(() => { this.store.setLoc(v.acc, 'cargo', v.cargo); this.store.setLoc(v.acc, 'ammo', v.ammo); this.store.savePos(v.acc, null, null, 0, v.fuel); });
     this.recalc(v);
-    this.dropWreck(room, v.x, v.y, drop);
+    this.dropWreck(room, v.x, v.y, drop, rules.playerDropSec);
     v.ev.push({ k: 'msg', m: '撃墜された。戦利品はその場に残った（メモリーバンクは無事）' });
   }
   private stepBullets(room: Room) {
@@ -598,6 +699,13 @@ export class World {
       const b = room.bullets[n];
       b.x += b.vx * DT; b.y += b.vy * DT; b.life -= DT;
       let dead = b.life <= 0 || b.x < 0 || b.y < 0 || b.x > room.layout.w || b.y > room.layout.h || (room.layout.walls.length > 0 && inWall(room.layout.walls, b.x, b.y));
+      if (!dead && room === this.space) {
+        if (propHit(b.x, b.y)) dead = true;                       // 小惑星・残骸は弾を止める（遮蔽物）
+        else for (const o of room.grid.near(b.x, b.y, 60)) if (o.kind === 8 && d2(b, o) < BOX_R ** 2) {
+          dead = true; const by = b.fromPlayer ? this.players.get(b.owner) : undefined; if (by) this.exposeBox(o, by); break;
+        }
+        if (dead && b.life > 0) this.near(room, b, { k: 'hit', x: Math.round(b.x), y: Math.round(b.y) });
+      }
       if (!dead) for (const e of room.grid.near(b.x, b.y, 60)) {
         if (e.id === b.owner) continue;
         if (e.kind === 1) {
@@ -670,6 +778,7 @@ export class World {
   }
   private nearHint(p: Player): string {
     const room = p.room;
+    if (room === this.space) for (const o of room.grid.near(p.x, p.y, INTERACT_RADIUS)) if (o.kind === 8 && o.acc === p.acc && d2(p, o) < INTERACT_RADIUS ** 2) return `box:${o.id}`;
     if (room === this.space) { for (const d of DUNGEONS) if (Math.abs(d.x - p.x) < INTERACT_RADIUS && Math.abs(d.y - p.y) < INTERACT_RADIUS && d2(p, d) < INTERACT_RADIUS ** 2) return `enter:${d.id}`; }
     else if (room.layout.exit && d2(p, room.layout.exit) < INTERACT_RADIUS ** 2) return 'exit';
     for (const o of room.grid.near(p.x, p.y, INTERACT_RADIUS)) if (o.kind === 7 && !o.opened && d2(p, o) < INTERACT_RADIUS ** 2) return `open:${o.id}`;
@@ -694,6 +803,10 @@ export class World {
           else if (o.kind === 5) e.push([o.id, 5, X, Y, o.owner]);
           else if (o.kind === 6) e.push([o.id, 6, X, Y, +o.a.toFixed(2), o.owner]);
           else if (o.kind === 7) e.push([o.id, 7, X, Y, o.opened ? 1 : 0]);
+          else if (o.kind === 8) {
+            const left = o.exposedAt ? Math.max(0, Math.round((o.exposedAt + BOX_REVEAL_MIN * 60_000 - Date.now()) / 1000)) : 0;
+            e.push([o.id, 8, X, Y, o.v, +o.rot.toFixed(2), o.exposedAt ? 1 : 0, o.acc === p.acc ? 1 : 0, left]);
+          }
         }
         const now = new Set<number>(), g: number[] = [];
         for (const b of bgrid.near(p.x, p.y, AOI + 300)) {
@@ -707,7 +820,7 @@ export class World {
           x: +p.x.toFixed(2), y: +p.y.toFixed(2), vx: +p.vx.toFixed(2), vy: +p.vy.toFixed(2), a: +p.a.toFixed(3), en: +p.en.toFixed(2), fuel: +p.fuel.toFixed(2),
           hp: Math.ceil(p.hp), alive: p.alive ? 1 : 0, rs: +p.rs.toFixed(1), safe: room === this.space && safeAt(p.x, p.y) ? 1 : 0,
           docked: p.docked ? 1 : 0, inv: +p.inv.toFixed(1), cb: +p.combat.toFixed(1), stun: +p.stun.toFixed(1), wcd: weaponGroups(p.equip).map(g => +Math.max(...g.slots.map(s => p.wcd[s] ?? 0)).toFixed(1)),
-          cargo: p.cargo, ammo: p.ammo, safeHold: p.safe, near: this.nearHint(p),
+          cargo: p.cargo, ammo: p.ammo, safeHold: p.safe, near: this.nearHint(p), fac: p.fac,
           ar: m ? { s0: m.score[0], s1: m.score[1], left: Math.max(0, Math.round((m.endAt - Date.now()) / 1000)), goal: m.goal } : undefined,
         };
         p.conn.send({ t: 'snap', k: this.tick, ack: p.ack, you, e, g, ev: p.ev.splice(0) });

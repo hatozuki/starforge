@@ -8,7 +8,7 @@ export interface CHello { t: 'hello'; v: number; token?: string; code?: string; 
 export interface CInput { t: 'in'; s: number; mx: number; my: number; a: number; w: number; b: 0 | 1; }
 /** その場での行動: ダンジョンに入る/出る、宝箱を開ける、積荷を安全保持欄へ出し入れ */
 /** その場での行動。equip/unequip/move/drop は持ち物欄の操作（どこでも。倉庫が関わる move は拠点の中だけ） */
-export interface CAct { t: 'act'; k: 'enter' | 'exit' | 'open' | 'protect' | 'unprotect' | 'equip' | 'unequip' | 'move' | 'drop'; id?: number; def?: string; slot?: string; from?: string; to?: string; n?: number; }
+export interface CAct { t: 'act'; k: 'enter' | 'exit' | 'open' | 'protect' | 'unprotect' | 'equip' | 'unequip' | 'move' | 'drop' | 'placeBox' | 'openBox' | 'packBox'; id?: number; def?: string; slot?: string; from?: string; to?: string; n?: number; }
 /** 拠点での操作（入庫できる場所にいるときだけ） */
 export interface CStation {
   t: 'st'; k: 'equip' | 'unequip' | 'craft' | 'sell' | 'buy' | 'list' | 'buyl' | 'cancel' | 'market' | 'queue' | 'unqueue' | 'code' | 'move' | 'fuel' | 'depositAll' | 'restock';
@@ -22,16 +22,20 @@ export type ClientMsg = CHello | CInput | CAct | CStation | CChat | CPing;
 export interface SWelcome { t: 'welcome'; id: number; token: string; name: string; color: string; }
 export interface SRoom { t: 'room'; layout: RoomLayout; dungeon?: number; team?: number; }
 /** 持ち物と装備（変わったときに送る） */
-export interface SProf { t: 'prof'; credits: number; storage: Cargo; equip: Equip; wins: number; losses: number; queued: string; fuelLoad: number; }
+/** boxes = 自分の保管箱 [id, x, y, 中身の数, 偽装が解けていれば回収可能になるまでの秒(なければ-1)] */
+export interface SProf { t: 'prof'; credits: number; storage: Cargo; equip: Equip; wins: number; losses: number; queued: string; fuelLoad: number; boxes: [number, number, number, number, number][]; shopDay: number; }
+/** 開いている保管箱の中身（id=0 で閉じた） */
+export interface SBox { t: 'box'; id: number; items: Cargo; }
 export interface YouState {
   x: number; y: number; vx: number; vy: number; a: number; en: number; fuel: number; hp: number;
   alive: 0 | 1; rs: number; safe: 0 | 1; docked: 0 | 1; inv: number; cb: number; stun: number; /** 武器ボタンごとの残りの待ち時間(秒) */ wcd: number[];
-  cargo: Cargo; ammo: Cargo; safeHold: Cargo; near: string; ar?: { s0: number; s1: number; left: number; goal: number };
+  cargo: Cargo; ammo: Cargo; safeHold: Cargo; near: string; /** いる施設（拠点の中） */ fac: string; ar?: { s0: number; s1: number; left: number; goal: number };
 }
 /** 実体: [id, 種類, x, y, ...種類ごとの値]
  *  1 プレイヤー: [id,1,x,y,a,hp%,bst,バリアの向き(1前 2右 4後ろ 8左),team]（初めて見えたときだけ末尾に 'frame',color,name）
  *  2 弾: [id,2,x,y,vx,vy,owner]  ※発射時に1回だけ。以後は各自が直進させる
  *  3 敵: [id,3,x,y,a,hp%,種類(0ドローン 1狙撃 2重装 3ボス)]
+ *  8 保管箱: [id,8,x,y,見た目,向き,偽装が解けた?(0/1),自分の?(0/1),回収できるまでの秒]（ほかの人には宇宙施設の残骸に見える）
  *  4 残骸コンテナ: [id,4,x,y,個数]   5 地雷: [id,5,x,y,owner]   6 ミサイル: [id,6,x,y,a,owner]   7 宝箱: [id,7,x,y,開いた?] */
 export type Ent = (number | string)[];
 export type GameEvent =
@@ -51,4 +55,4 @@ export interface SCode { t: 'code'; code: string; exp: number; }
 export interface SMap { t: 'map'; found: [number, number, number][]; }
 export interface SPong { t: 'pong'; c: number; s: number; }
 export interface SErr { t: 'err'; m: string; }
-export type ServerMsg = SWelcome | SRoom | SProf | SSnap | SMarket | SToast | SCode | SMap | SPong | SErr;
+export type ServerMsg = SWelcome | SRoom | SProf | SBox | SSnap | SMarket | SToast | SCode | SMap | SPong | SErr;

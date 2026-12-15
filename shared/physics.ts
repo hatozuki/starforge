@@ -6,7 +6,7 @@ export interface ShipState { x: number; y: number; vx: number; vy: number; a: nu
 export interface Input { s: number; mx: number; my: number; a: number; w: number; b: 0 | 1; }
 export interface Rect { x: number; y: number; w: number; h: number; }
 /** 移動計算に必要な周りの情報。サーバーと画面で同じものを渡せば、同じ結果になる。 */
-export interface MoveEnv { w: number; h: number; walls: Rect[]; st: ShipStats; burnFuel: boolean; stunned: boolean; }
+export interface MoveEnv { w: number; h: number; walls: Rect[]; st: ShipStats; burnFuel: boolean; stunned: boolean; /** 船が通れない丸（小惑星） */ rocks?: { x: number; y: number; r: number }[]; }
 
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
 export const angDiff = (a: number, b: number) => { let d = a - b; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
@@ -44,6 +44,12 @@ export function stepShip(s: ShipState, i: Input, dt: number, env: MoveEnv): void
   s.vy += (my * max - s.vy) * k;
   s.x += s.vx * dt; s.y += s.vy * dt;
   collide(s, env);
+  if (env.rocks) for (const o of env.rocks) {
+    const dx = s.x - o.x, dy = s.y - o.y, d = Math.hypot(dx, dy), R = o.r * 0.85 + SHIP.radius;
+    if (d >= R || d === 0) continue;
+    const nx = dx / d, ny = dy / d; s.x = o.x + nx * R; s.y = o.y + ny * R;
+    const vn = s.vx * nx + s.vy * ny; if (vn < 0) { s.vx -= vn * nx; s.vy -= vn * ny; }
+  }
   // 機首は照準の方向へ、機体ごとの旋回速度で向く
   if (Number.isFinite(i.a)) { const d = angDiff(i.a, s.a), m = env.st.turn * dt; s.a += clamp(d, -m, m); }
 }

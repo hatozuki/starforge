@@ -143,7 +143,20 @@ export function canFit(c: Cargo, def: string, want: number, slotCap: number, kgC
   return Math.max(0, Math.min(want, byKg, room));
 }
 export const TANK_SLOTS = 2;      // 貯蔵タンクの弾薬のマス（追跡ミサイル弾・地雷）
-export const CHEST_SLOTS = 54;    // 拠点の倉庫（チェスト）の基本のマス
+export const CHEST_SLOTS = 10;    // 拠点の物資保管倉庫のマス（少量だけ。たくさんはハザードの保管箱へ）
+export const BOX_SLOTS = 15;      // ハザードに置く保管箱のマス
+export const MAX_BOXES = 3;       // 1人が置ける保管箱の数
+export const BOX_REVEAL_MIN = 5;  // 攻撃されて偽装が解けてから、中身が誰でも回収できるようになるまで（分）
+/** トレーディングポストの日替わりショップ。日本時間の0時に入れ替わる。基本の品は毎日ある */
+export const SHOP_ALWAYS = ['ammo_missile', 'ammo_mine', 'laser_mk1', 'engine_std', 'booster_std', 'flare'];
+export const shopDay = (now = Date.now()) => Math.floor((now + 9 * 3600_000) / 86400_000);
+export const shopPrice = (def: string) => ITEMS[def]?.buy ?? Math.round((ITEMS[def]?.price ?? 0) * 3);
+export function dailyShop(day = shopDay()): string[] {
+  const pool = Object.values(ITEMS).filter(i => i.part && !SHOP_ALWAYS.includes(i.id) && i.price > 0).map(i => i.id).sort();
+  let s = day * 2654435761 >>> 0; const pick: string[] = [];
+  while (pick.length < 4 && pool.length) { s = (s * 1103515245 + 12345) >>> 0; pick.push(pool.splice(s % pool.length, 1)[0]); }
+  return [...SHOP_ALWAYS, ...pick];
+}
 
 export interface ShipStats {
   hp: number; speed: number; boostSpeed: number; drain: number; turn: number;

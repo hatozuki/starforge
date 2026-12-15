@@ -47,6 +47,12 @@ export function drawMap() {
     if (f.c) { g.fillStyle = '#ffd36a'; g.font = `bold ${zoomNear ? 13 : 10}px sans-serif`; g.textAlign = 'left'; g.fillText('✓', x + rr + 2, y + 4); }
     if (zoomNear) { g.fillStyle = '#c9d6ea'; g.font = '11px sans-serif'; g.textAlign = 'center'; g.fillText(`${DUNGEON_LABEL[d.kind]} Lv${d.level}`, x, y + rr + 13); }
   }
+  // 自分の保管箱（自分にしか見えない）
+  for (const [, bx, by, , left] of S.prof.boxes ?? []) {
+    const [x, y] = P(bx, by), z = zoomNear ? 6 : 4;
+    g.fillStyle = left >= 0 ? '#ff5d5d' : '#ffb547'; g.fillRect(x - z, y - z, z * 2, z * 2); g.strokeStyle = '#1a1206'; g.lineWidth = 1.5; g.strokeRect(x - z, y - z, z * 2, z * 2);
+    if (zoomNear) { g.fillStyle = '#ffd9a0'; g.font = '11px sans-serif'; g.textAlign = 'center'; g.fillText('保管箱', x, y + z + 13); }
+  }
   // 目的地と自分
   if (S.waypoint) { const [x, y] = P(S.waypoint.x, S.waypoint.y); g.strokeStyle = '#ffb547'; g.lineWidth = 2; g.beginPath(); g.moveTo(x - 7, y - 7); g.lineTo(x + 7, y + 7); g.moveTo(x + 7, y - 7); g.lineTo(x - 7, y + 7); g.stroke(); }
   const [mx, my] = P(me.x, me.y);
@@ -58,8 +64,11 @@ export function drawMap() {
 function renderList() {
   const box = $('#mapList'); box.textContent = '';
   const found = DUNGEONS.filter(d => S.found.has(d.id)).map(d => ({ d, dist: Math.hypot(d.x - me.x, d.y - me.y) })).sort((a, b) => a.dist - b.dist);
-  box.append(el('p', { class: 'note' }, `発見 ${found.length} / ${DUNGEONS.length}か所　●入った　✓攻略した`));
+  box.append(el('p', { class: 'note' }, `発見 ${found.length} / ${DUNGEONS.length}か所　●入った　✓攻略した　■自分の保管箱`));
   if (!found.length) box.append(el('p', { class: 'note' }, 'まだ発見したダンジョンはありません。ハザードエリアを飛ぶと、近くのダンジョンが記録されます。'));
+  for (const [id, bx, by, n, left] of S.prof.boxes ?? []) box.append(el('button', { class: 'item', onclick: () => setWaypoint(bx, by, `保管箱 #${id}`) },
+    el('span', {}, el('i', { class: 'dotk', style: `background:${left >= 0 ? '#ff5d5d' : '#ffb547'};border-radius:2px` }), `保管箱 #${id}（${n}/15マス）${left >= 0 ? `　⚠ 攻撃された あと${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : ''}`),
+    el('small', {}, `${coord(bx, by)}　距離${Math.round(Math.hypot(bx - me.x, by - me.y) / 100)}`)));
   for (const s of STATIONS) box.append(el('button', { class: 'item', onclick: () => setWaypoint(s.x, s.y, s.name) }, el('span', {}, `🟢 ${s.name}`), el('small', {}, `${coord(s.x, s.y)}　${Math.round(Math.hypot(s.x - me.x, s.y - me.y) / 100)}`)));
   for (const { d, dist } of found) {
     const f = S.found.get(d.id)!;
@@ -83,6 +92,7 @@ export function setupMap() {
     // 近くに発見済みのダンジョンや拠点があればそこへ吸い付ける
     let best: { x: number; y: number; label: string } | null = null, bd = (14 / sc) ** 2;
     for (const s of STATIONS) { const q = (s.x - x) ** 2 + (s.y - y) ** 2; if (q < bd) { bd = q; best = { x: s.x, y: s.y, label: s.name }; } }
+    for (const [id, bx, by] of S.prof.boxes ?? []) { const q = (bx - x) ** 2 + (by - y) ** 2; if (q < bd) { bd = q; best = { x: bx, y: by, label: `保管箱 #${id}` }; } }
     for (const d of DUNGEONS) { if (!S.found.has(d.id)) continue; const q = (d.x - x) ** 2 + (d.y - y) ** 2; if (q < bd) { bd = q; best = { x: d.x, y: d.y, label: `${DUNGEON_LABEL[d.kind]} Lv${d.level}` }; } }
     best ? setWaypoint(best.x, best.y, best.label) : setWaypoint(x, y, `地点 ${coord(x, y)}`);
   };

@@ -40,6 +40,9 @@ export class Store {
       entered INTEGER NOT NULL DEFAULT 0, cleared INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(account_id, dungeon_id))`);
     // v1.1: 燃料の積み込み量、装備は枠ごとの置き場所（equip:primary など）へ
     try { this.db.exec('ALTER TABLE accounts ADD COLUMN fuel_load REAL NOT NULL DEFAULT 100'); } catch { /* 追加済み */ }
+    // v1.4: ハザードに置く保管箱（中身は items の loc='box:<id>'）
+    this.db.exec(`CREATE TABLE IF NOT EXISTS boxes(id INTEGER PRIMARY KEY, account_id INTEGER NOT NULL, x REAL NOT NULL, y REAL NOT NULL,
+      v INTEGER NOT NULL, rot REAL NOT NULL, exposed_at INTEGER, created_at INTEGER NOT NULL)`);
     // v1.3: 機体は全員共通、11枠へ。古い枠（primary・secondary・utility・chip…）の部品を新しい枠へ移す。入らなければ倉庫へ
     const old = this.db.prepare("SELECT id, account_id, def, loc FROM items WHERE loc LIKE 'equip%' ORDER BY id").all() as any[];
     const taken = new Set<string>();
@@ -147,9 +150,27 @@ export class Store {
   setFuelLoad(acc: number, pct: number) { this.db.prepare('UPDATE accounts SET fuel_load=? WHERE id=?').run(pct, acc); }
   /** 置き場所の間でアイテムを動かす（倉庫・戦利品保管庫・メモリーバンク・弾薬）。容量の確認は呼ぶ側で行う */
   transfer(acc: number, def: string, from: string, to: string, n: number) {
-    const ok = ['storage', 'cargo', 'safe', 'ammo'];
-    if (!ok.includes(from) || !ok.includes(to) || from === to || !(n > 0)) throw new Refuse('移せません');
+    const ok = (l: string) => ['storage', 'cargo', 'safe', 'ammo'].includes(l) || /^box:\d+$/.test(l);
+    if (!ok(from) || !ok(to) || from === to || !(n > 0)) throw new Refuse('移せません');
     this.tx(() => this.move(acc, def, from, to, n | 0, 'hangar'));
+  }
+
+  // ---------- ハザードの保管箱 ----------
+  boxes(): { id: number; account_id: number; x: number; y: number; v: number; rot: number; exposed_at: number | null }[] {
+    return this.db.prepare('SELECT * FROM boxes').all() as any[];
+  }
+  addBox(acc: number, x: number, y: number, v: number, rot: number) {
+    return Number(this.db.prepare('INSERT INTO boxes(account_id,x,y,v,rot,created_at) VALUES(?,?,?,?,?,?)').run(acc, x, y, v, rot, Date.now()).lastInsertRowid);
+  }
+  setBoxExposed(id: number, at: number) { this.db.prepare('UPDATE boxes SET exposed_at=? WHERE id=?').run(at, id); }
+  /** 箱を消す。中身があれば返して、DBからも消す（壊れたときは残骸になる） */
+  removeBox(acc: number, id: number, reason: string): Cargo {
+    return this.tx(() => {
+      const c = this.get(acc, 'box:' + id);
+      for (const [d, n] of Object.entries(c)) { this.take(acc, d, 'box:' + id, n); this.log(acc, d, n, 'box:' + id, 'wreck', reason); }
+      this.db.prepare('DELETE FROM boxes WHERE id=?').run(id);
+      return c;
+    });
   }
 
   // ---------- 拠点での操作（すべて1つのトランザクション） ----------
