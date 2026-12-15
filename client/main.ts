@@ -2,10 +2,11 @@ import Phaser from 'phaser';
 import { COLORS, DOCK_RADIUS, DT, HULLS, PROTOCOL_VERSION, SHIP, TICK_HZ } from '../shared/constants';
 import { stepShip, type Input, type MoveEnv, type ShipState } from '../shared/physics';
 import { DUNGEONS, DUNGEON_LABEL, STATIONS, safeAt } from '../shared/world';
-import { HULLDEFS, ITEMS, cargoWeight, itemName, shipStats } from '../shared/defs';
+import { ITEMS, fuelKg, itemName, kg, shipStats } from '../shared/defs';
 import type { Ent, GameEvent, SSnap, ServerMsg } from '../shared/protocol';
 import { S, el } from './state';
-import { closeMenu, feed, menuOpen, openChat, openMenu, renderCargo, renderMenu, setupChat } from './ui';
+import { KIND_COLOR, closeMap, coord, drawMap, mapOpen, openMap, setupMap } from './map';
+import { closeMenu, closeSheet, feed, hasUnread, menuOpen, openChat, openMenu, renderCargo, renderMenu, renderNews, setupChat } from './ui';
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T;
 const store = {
@@ -17,26 +18,27 @@ const HEX: Record<string, number> = { red: 0xff5d5d, blue: 0x4fb3ff, green: 0x5b
 // 接続先: ?server=wss://... > ビルド時の VITE_SERVER_URL > この画面と同じ場所
 const SERVER_URL = new URLSearchParams(location.search).get('server') || (import.meta as any).env?.VITE_SERVER_URL || `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
 
-/* ================= ログイン画面 ================= */
+/* ================= タイトル画面 ================= */
 let myName = store.get('sf_name'), myColor = store.get('sf_color', 'blue'), myHull = store.get('sf_hull', 'arrow');
 $<HTMLInputElement>('#name').value = myName;
-const hullsEl = $('#hulls'), swEl = $('#sw');
-for (const h of HULLS) hullsEl.append(el('button', { type: 'button', 'data-h': h, 'aria-pressed': String(h === myHull) }, el('img', { alt: '', src: `assets/ships/${h}_${myColor}_128.png` }), HULLDEFS[h].name));
+const swEl = $('#sw');
 for (const c of COLORS) swEl.append(el('button', { type: 'button', 'data-c': c, 'aria-label': c, 'aria-pressed': String(c === myColor), style: `background:#${HEX[c].toString(16).padStart(6, '0')}` }));
-const refreshPick = () => {
-  for (const b of hullsEl.querySelectorAll('button')) { b.setAttribute('aria-pressed', String(b.dataset.h === myHull)); b.querySelector('img')!.src = `assets/ships/${b.dataset.h}_${myColor}_128.png`; }
-  for (const b of swEl.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.c === myColor));
-  $('#hullDesc').textContent = `${HULLDEFS[myHull].desc}（初回だけ。あとは拠点の「改造」で乗り換え）`;
-};
-refreshPick();
-hullsEl.onclick = e => { const b = (e.target as HTMLElement).closest('button'); if (b?.dataset.h) { myHull = b.dataset.h; store.set('sf_hull', myHull); refreshPick(); } };
-swEl.onclick = e => { const b = (e.target as HTMLElement).closest('button'); if (b?.dataset.c) { myColor = b.dataset.c; store.set('sf_color', myColor); refreshPick(); } };
+swEl.onclick = e => { const b = (e.target as HTMLElement).closest('button'); if (b?.dataset.c) { myColor = b.dataset.c; store.set('sf_color', myColor); for (const x of swEl.querySelectorAll('button')) x.setAttribute('aria-pressed', String(x.dataset.c === myColor)); } };
+$<HTMLInputElement>('#name').onchange = () => { myName = $<HTMLInputElement>('#name').value.trim().slice(0, 12); store.set('sf_name', myName); };
+if (hasUnread()) $('#bellBtn').classList.add('dot');
+$('#bellBtn').onclick = () => { renderNews(); $('#news').classList.remove('hide'); };
+$('#codeBtn').onclick = () => S.send({ t: 'st', k: 'code' });
 let transferCode = '';
-$('#goBtn').onclick = () => {
-  myName = $<HTMLInputElement>('#name').value.trim().slice(0, 12) || 'パイロット'; store.set('sf_name', myName);
+$('#playBtn').onclick = () => {
+  myName = $<HTMLInputElement>('#name').value.trim().slice(0, 12);
+  if (!myName) { $('#settings').classList.remove('hide'); $<HTMLInputElement>('#name').focus(); $('#lstatus').textContent = 'はじめにパイロット名を決めてください'; return; }
+  store.set('sf_name', myName);
   transferCode = $<HTMLInputElement>('#codeIn').value.trim().toUpperCase();
+  $('#settings').classList.add('hide');
   $('#lstatus').textContent = '接続中…'; wantOnline = true; connect();
 };
+$('#setGo').onclick = () => { $('#settings').classList.add('hide'); if (!game) $('#playBtn').click(); };
+void HULLS;
 
 /* ================= スマホでの意図しない拡大を防ぐ ================= */
 // iPhone の Safari は「拡大禁止」の設定を無視するため、2本指の操作とダブルタップによる拡大をここで止める
@@ -89,7 +91,7 @@ function onMsg(m: ServerMsg) {
     case 'welcome':
       S.myId = m.id; S.name = m.name; S.color = m.color; store.set('sf_token', m.token);
       pending.length = 0; snaps.length = 0; havePred = false;
-      $('#login').classList.add('hide'); $('#netmsg').textContent = '';
+      $('#login').classList.add('hide'); $('#titleIcons').classList.add('hide'); $('#netmsg').textContent = ''; $('#codeIssue').classList.remove('hide');
       for (const id of ['#hudL', '#radar', '#feed', '#hudB']) $(id).classList.remove('hide');
       if (TOUCH) setupTouch();
       startGame(); break;
@@ -102,9 +104,10 @@ function onMsg(m: ServerMsg) {
     case 'snap': onSnap(m); break;
     case 'market': S.market = m.list; renderMenu(); break;
     case 'toast': feed(m.m, m.ok ? 'ok' : 'bad'); break;
-    case 'code': S.code = m; renderMenu(); break;
+    case 'code': S.code = m; $('#codeOut').textContent = `${m.code}（${new Date(m.exp).toLocaleTimeString()}まで・1回限り）`; break;
+    case 'map': S.found = new Map(m.found.map(([id, e, c]) => [id, { e, c }])); drawMap(); break;
     case 'pong': pingMs = Math.round(performance.now() - m.c); break;
-    case 'err': wantOnline = false; $('#lstatus').textContent = m.m; $('#netmsg').textContent = m.m; $('#login').classList.remove('hide'); break;
+    case 'err': wantOnline = false; $('#lstatus').textContent = m.m; $('#netmsg').textContent = m.m; $('#login').classList.remove('hide'); $('#titleIcons').classList.remove('hide'); break;
   }
 }
 
@@ -122,12 +125,15 @@ const clearBullets = () => { for (const b of bullets.values()) b.spr?.destroy();
 
 function moveEnv(): MoveEnv {
   const y = S.you, L = S.layout;
-  const cw = y ? cargoWeight(y.cargo) + cargoWeight(y.safeHold) : 0;
-  return { w: L.w, h: L.h, walls: L.walls, st: shipStats(S.prof.hull, S.prof.equip, cw), stunned: (y?.stun ?? 0) > 0,
+  const load = y ? kg(y.cargo) + kg(y.safeHold) + kg(y.ammo) + fuelKg(me.fuel) : 0;   // サーバーと同じ重さで計算する
+  return { w: L.w, h: L.h, walls: L.walls, st: shipStats(S.prof.hull, S.prof.equip, load), stunned: (y?.stun ?? 0) > 0,
     burnFuel: L.kind === 'dungeon' || (L.kind === 'space' && !safeAt(me.x, me.y)) };
 }
+let wasDocked = false;
 function onSnap(s: SSnap) {
   const before = { x: me.x, y: me.y }, prevAlive = S.you?.alive;
+  if (s.you.docked && !wasDocked) setTimeout(() => openMenu('hangar'), 50);   // 拠点に戻ったら格納庫を開く
+  wasDocked = !!s.you.docked;
   S.you = s.you;
   Object.assign(me, { x: s.you.x, y: s.you.y, vx: s.you.vx, vy: s.you.vy, en: s.you.en, fuel: s.you.fuel, a: s.you.a });
   while (pending.length && pending[0].s <= s.ack) pending.shift();
@@ -168,8 +174,9 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyF') interact();
   if (e.code === 'KeyB' || e.code === 'Tab') toggleMenu();
   if (e.code === 'KeyC') toggleCargo();
+  if (e.code === 'KeyM') { if (mapOpen()) closeMap(); else openMap({ x: me.x, y: me.y }); }
   if (e.code === 'Enter') { e.preventDefault(); openChat(); }
-  if (e.code === 'Escape') { closeMenu(); $('#cargoPanel').classList.add('hide'); }
+  if (e.code === 'Escape') { closeSheet(); closeMap(); closeMenu(); $('#cargoPanel').classList.add('hide'); }
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.l = mouse.r = false; });
@@ -183,10 +190,11 @@ function interact() {
   const [k, id] = n.split(':');
   S.send({ t: 'act', k, id: id ? Number(id) : undefined });
 }
-function toggleMenu() { if (menuOpen()) closeMenu(); else if (S.you?.docked) openMenu(); else feed('拠点メニューは、拠点の中心付近（入庫できる場所）で開けます', 'bad'); }
+function toggleMenu() { if (menuOpen()) closeMenu(); else if (S.you?.docked) openMenu('hangar'); else feed('格納庫は、拠点の中心付近（入庫できる場所）で開けます', 'bad'); }
 function toggleCargo() { $('#cargoPanel').classList.toggle('hide'); renderCargo(); }
 $('#menuClose').onclick = closeMenu; $('#cargoClose').onclick = () => $('#cargoPanel').classList.add('hide');
-$('#cargoBtn').onclick = toggleCargo; $('#menuBtn').onclick = toggleMenu; $('#actBtn').onclick = interact;
+$('#cargoBtn').onclick = toggleCargo; $('#mapBtn').onclick = () => openMap({ x: me.x, y: me.y });
+setupMap(); $('#menuBtn').onclick = toggleMenu; $('#actBtn').onclick = interact;
 setupChat();
 
 let scene: Space | null = null;
@@ -194,7 +202,7 @@ let localCd = 0;
 const localBullets: { x: number; y: number; vx: number; vy: number; life: number; spr?: Phaser.GameObjects.Image }[] = [];
 setInterval(() => {                         // 1秒に30回、入力を作って送る
   if (!scene || !S.you) return;
-  const busy = menuOpen();
+  const busy = menuOpen() || mapOpen();
   let mx = 0, my = 0, a = me.a, f: 0 | 1 = 0, f2: 0 | 1 = 0, u: 0 | 1 = 0, b: 0 | 1 = 0;
   if (TOUCH) { mx = touch.mx; my = touch.my; a = touch.aimActive ? touch.aim : Math.hypot(mx, my) > 0.2 ? Math.atan2(my, mx) : me.a; f = touch.fire ? 1 : 0; b = touch.boost ? 1 : 0; f2 = touch.sec ? 1 : 0; u = touch.util ? 1 : 0; }
   else if (!busy) {
@@ -427,6 +435,12 @@ function startGame() {
 }
 
 /* ================= HUD ================= */
+let lastMenuKey = '';
+function renderMenuThrottled() {               // 格納庫の中身が変わったときだけ描き直す（スクロール位置を保つ）
+  const y = S.you; if (!y) return;
+  const key = JSON.stringify([y.cargo, y.safeHold, y.ammo]);
+  if (key !== lastMenuKey) { lastMenuKey = key; renderMenu(); }
+}
 const radar = $<HTMLCanvasElement>('#radar'), rc = radar.getContext('2d')!;
 setInterval(() => {
   const y = S.you; if (!y) return;
@@ -440,8 +454,7 @@ setInterval(() => {
   $('#hp').style.width = `${(100 * y.hp) / st.hp}%`; $('#sh').style.width = st.shield ? `${(100 * y.sh) / st.shield}%` : '0';
   $('#en').style.width = `${me.en}%`; $('#fu').style.width = `${me.fuel}%`;
   $('#fu').style.background = me.fuel < 20 ? '#ff5d5d' : '#ffb547';
-  const cw = cargoWeight(y.cargo) + cargoWeight(y.safeHold);
-  $('#cw').textContent = `${cw}/${st.cargoCap}`;
+  $('#cw').textContent = `${kg(y.cargo).toFixed(1)}/${st.cargoCap}kg`;
   $('#spd').textContent = `速度 ${Math.round(st.speed)}${me.fuel <= 0 ? '（燃料切れ）' : ''}`;
   const sec = S.prof.equip.secondary, ut = S.prof.equip.utility;
   $('#wpn').textContent = [sec ? `${itemName(sec)} ${y.ammo[ITEMS[sec].stats!.ammo!] ?? 0}発${y.cd2 > 0 ? ` ${y.cd2.toFixed(1)}s` : ''}` : 'サブ武器なし',
@@ -455,14 +468,27 @@ setInterval(() => {
   else if (n.startsWith('open:')) ab.textContent = `宝箱を開ける${TOUCH ? '' : '（F）'}`;
   $('#menuBtn').classList.toggle('hide', !y.docked);
   if (!y.docked && menuOpen()) closeMenu();
+  if (menuOpen()) renderMenuThrottled();
   // コロシアム
   const ar = $('#arena');
   ar.classList.toggle('hide', !y.ar);
   if (y.ar) { const mine = S.team === 1 ? y.ar.s0 : y.ar.s1, other = S.team === 1 ? y.ar.s1 : y.ar.s0; ar.textContent = `味方 ${mine} － ${other} 敵　（${y.ar.goal}点先取・残り${y.ar.left}秒）`; }
   const c = $('#center');
   c.classList.toggle('hide', !!y.alive);
-  if (!y.alive) { $('#cBig').textContent = '撃墜されました'; $('#cSm').textContent = S.layout.kind === 'arena' ? `${Math.ceil(y.rs)}秒後に復活` : `積荷はその場に残りました。${Math.ceil(y.rs)}秒後に拠点で復活します`; }
+  if (!y.alive) { $('#cBig').textContent = '撃墜されました'; $('#cSm').textContent = S.layout.kind === 'arena' ? `${Math.ceil(y.rs)}秒後に復活` : `戦利品はその場に残りました（メモリーバンクは無事）。${Math.ceil(y.rs)}秒後に拠点で復活します`; }
   renderCargo();
+  // 座標と目的地の矢印
+  const inSpace = S.layout.kind === 'space';
+  $('#pos').textContent = inSpace ? `座標 ${coord(me.x, me.y)}${S.waypoint ? `　目的地 ${S.waypoint.label}` : ''}` : '';
+  const wp = $('#wp');
+  if (inSpace && S.waypoint && y.alive) {
+    const dx = S.waypoint.x - me.x, dy = S.waypoint.y - me.y, dist = Math.hypot(dx, dy), a = Math.atan2(dy, dx);
+    wp.classList.toggle('hide', dist < 300);
+    const r = Math.min(innerWidth, innerHeight) * 0.22;
+    ($('#wp i') as HTMLElement).style.transform = `translate(${Math.cos(a) * r}px,${Math.sin(a) * r}px) rotate(${a}rad)`;
+    const t = $('#wpTxt'); t.textContent = `${Math.round(dist / 100)}`; t.style.left = `${Math.cos(a) * (r + 24)}px`; t.style.top = `${Math.sin(a) * (r + 24)}px`;
+  } else wp.classList.add('hide');
+  if (mapOpen()) { (window as any).__mapTick = ((window as any).__mapTick ?? 0) + 1; if ((window as any).__mapTick % 5 === 0) openMap({ x: me.x, y: me.y }); }
   // レーダー
   const W = radar.width, R = W / 2, range = S.layout.kind === 'space' ? st.radar : Math.max(S.layout.w, S.layout.h) * 0.6, Sc = R / range;
   rc.clearRect(0, 0, W, W); rc.save(); rc.beginPath(); rc.arc(R, R, R - 2, 0, 7); rc.clip();
@@ -470,7 +496,14 @@ setInterval(() => {
   const pt = (x: number, yy: number) => [R + (x - me.x) * Sc, R + (yy - me.y) * Sc];
   if (S.layout.kind === 'space') {
     for (const s of STATIONS) { const [px, py] = pt(s.x, s.y); rc.fillStyle = 'rgba(91,227,125,.35)'; rc.beginPath(); rc.arc(px, py, Math.max(4, s.safeR * Sc), 0, 7); rc.fill(); }
-    for (const d of DUNGEONS) { const [px, py] = pt(d.x, d.y); if (px < 0 || py < 0 || px > W || py > W) continue; rc.fillStyle = '#9fb3cf'; rc.fillRect(px - 2, py - 2, 4, 4); }
+    // 発見したダンジョンは種類の色、まだのものは近く（8000以内）だけ「?」で出す
+    rc.font = 'bold 14px sans-serif'; rc.textAlign = 'center';
+    for (const d of DUNGEONS) {
+      const [px, py] = pt(d.x, d.y); if (px < 0 || py < 0 || px > W || py > W) continue;
+      if (S.found.has(d.id)) { rc.fillStyle = KIND_COLOR[d.kind]; rc.fillRect(px - 3, py - 3, 6, 6); }
+      else if (Math.hypot(d.x - me.x, d.y - me.y) < 8000) { rc.fillStyle = 'rgba(200,210,230,.55)'; rc.fillText('?', px, py + 5); }
+    }
+    if (S.waypoint) { const [px, py] = pt(S.waypoint.x, S.waypoint.y); rc.strokeStyle = '#ffb547'; rc.lineWidth = 2; rc.beginPath(); rc.moveTo(px - 5, py - 5); rc.lineTo(px + 5, py + 5); rc.moveTo(px + 5, py - 5); rc.lineTo(px - 5, py + 5); rc.stroke(); }
   } else {
     rc.fillStyle = 'rgba(150,170,190,.45)'; for (const w of S.layout.walls) { const [px, py] = pt(w.x, w.y); rc.fillRect(px, py, Math.max(1, w.w * Sc), Math.max(1, w.h * Sc)); }
     if (S.layout.exit) { const [px, py] = pt(S.layout.exit.x, S.layout.exit.y); rc.fillStyle = '#5be37d'; rc.beginPath(); rc.arc(px, py, 5, 0, 7); rc.fill(); }

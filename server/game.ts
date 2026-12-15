@@ -1,7 +1,7 @@
 import { AOI, BULLET_RADIUS, COLORS, COMBAT_FLAG_SEC, DOCK_RADIUS, DT, HULLS, INTERACT_RADIUS, SECTOR, SHIP, SNAP_EVERY } from '../shared/constants';
 import { angDiff, collide, inWall, stepShip, type Input, type MoveEnv, type ShipState } from '../shared/physics';
 import { DUNGEONS, DUNGEON_LABEL, STATIONS, safeAt, sectorOf, type Dungeon } from '../shared/world';
-import { ITEMS, SAFE_STACK_MAX, cargoWeight, itemName, shipStats, type Cargo, type Equip, type ShipStats } from '../shared/defs';
+import { ITEMS, fuelKg, isAmmo, itemName, kg, shipStats, type Cargo, type Equip, type ShipStats } from '../shared/defs';
 import { ARENA, ARENA_SPAWNS, SPACE, dungeonLayout, findDungeon, type RoomLayout } from '../shared/rooms';
 import type { CAct, CStation, Ent, GameEvent, ServerMsg, YouState } from '../shared/protocol';
 import { Grid } from './grid';
@@ -13,7 +13,7 @@ export interface Conn { send(m: ServerMsg): void; close(): void; }
 export interface Player extends ShipState {
   kind: 1; id: number; acc: number; name: string; color: string; hull: string; room: Room;
   hp: number; sh: number; shT: number; inv: number; alive: boolean; rs: number; cd: number; cd2: number; cdu: number; stun: number;
-  cargo: Cargo; ammo: Cargo; safe: Cargo; equip: Equip; st: ShipStats; home: number; docked: boolean;
+  cargo: Cargo; ammo: Cargo; safe: Cargo; equip: Equip; st: ShipStats; home: number; docked: boolean; fuelLoad: number;
   inputs: Input[]; last: Input; ack: number; combat: number; conn: Conn | null; dcAt: number; ev: GameEvent[];
   knownB: Set<number>; knownP: Set<number>; team: number; saveT: number; chatT: number; warnT: number; lastHitBy: number;
 }
@@ -83,7 +83,7 @@ export class World {
         kind: 1, id: this.id(), acc: acc.id, name, color, hull: row.hull, room: this.space, x: 0, y: 0, vx: 0, vy: 0, a: 0, en: SHIP.energy, bst: 0, fuel: row.fuel ?? 100,
         hp: 1, sh: 0, shT: 99, inv: 3, alive: true, rs: 0, cd: 0, cd2: 0, cdu: 0, stun: 0,
         cargo: this.store.get(acc.id, 'cargo'), ammo: this.store.get(acc.id, 'ammo'), safe: this.store.get(acc.id, 'safe'), equip: this.store.equip(acc.id),
-        st: shipStats(row.hull, {}, 0), home: row.home, docked: false, inputs: [], last: { ...IDLE }, ack: 0, combat: 0, conn, dcAt: 0, ev: [],
+        st: shipStats(row.hull, {}, 0), home: row.home, docked: false, fuelLoad: row.fuel_load ?? 100, inputs: [], last: { ...IDLE }, ack: 0, combat: 0, conn, dcAt: 0, ev: [],
         knownB: new Set(), knownP: new Set(), team: 0, saveT: 0, chatT: 0, warnT: 0, lastHitBy: 0,
       };
       this.recalc(p);
@@ -94,7 +94,7 @@ export class World {
       this.broadcast({ k: 'msg', m: `${name} が接続しました` });
     }
     conn.send({ t: 'welcome', id: p.id, token: acc.token, name, color });
-    this.sendRoom(p); this.sendProf(p);
+    this.sendRoom(p); this.sendProf(p); this.sendMap(p);
     return p;
   }
   disconnect(p: Player, conn: Conn) {
@@ -121,16 +121,29 @@ export class World {
     else if (cmd === 'give' && ITEMS[a]) { this.store.tx(() => (this.store as any).add(p.acc, a, 'storage', Number(b) || 1, 'dev')); this.sendProf(p); this.toast(p, `${itemName(a)}×${Number(b) || 1}を倉庫へ`); }
     else this.toast(p, '開発用コマンド: /tp（近くのダンジョンへ） /give アイテムID 個数', false);
   }
+  /** 積んでいる物の重さ(kg): 戦利品・物資保管庫＋メモリーバンク＋貯蔵タンク（弾薬＋いまの燃料） */
+  private loadKg(p: Player) { return kg(p.cargo) + kg(p.safe) + kg(p.ammo) + fuelKg(p.fuel); }
   private recalc(p: Player) {
-    const safeBase = rules.safeSlotsBase;
-    p.st = shipStats(p.hull, p.equip, cargoWeight(p.cargo) + cargoWeight(p.safe), safeBase);
+    p.st = shipStats(p.hull, p.equip, this.loadKg(p));
     p.hp = Math.min(p.hp, p.st.hp); p.sh = Math.min(p.sh, p.st.shield);
   }
   private sendProf(p: Player) {
     if (!p.conn) return;
     const a = this.store.account(p.acc);
     const queued = this.queues['1v1'].includes(p) ? '1v1' : this.queues['2v2'].includes(p) ? '2v2' : '';
-    p.conn.send({ t: 'prof', credits: a.credits, hull: p.hull, storage: this.store.get(p.acc, 'storage'), equip: p.equip, wins: a.wins, losses: a.losses, queued });
+    p.conn.send({ t: 'prof', credits: a.credits, hull: p.hull, storage: this.store.get(p.acc, 'storage'), equip: p.equip, wins: a.wins, losses: a.losses, queued, fuelLoad: p.fuelLoad });
+  }
+  private sendMap(p: Player) { p.conn?.send({ t: 'map', found: this.store.discoveries(p.acc) }); }
+  /** 近づいたダンジョンを「発見」として記録する（1800以内） */
+  private discoverNear(p: Player) {
+    const sx = Math.floor(p.x / SECTOR), sy = Math.floor(p.y / SECTOR);
+    let any = false;
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const d of DUNGEONS_BY_SECTOR.get(`${sx + dx},${sy + dy}`) ?? []) {
+      if (d2(p, d) > 1800 ** 2 || !this.store.discover(p.acc, d.id)) continue;
+      any = true;
+      p.ev.push({ k: 'msg', m: `${DUNGEON_LABEL[d.kind]} Lv${d.level} を発見（座標 ${Math.round(d.x / 100)}, ${Math.round(d.y / 100)}）` });
+    }
+    if (any) this.sendMap(p);
   }
   private sendRoom(p: Player) {
     p.conn?.send({ t: 'room', layout: p.room.layout, dungeon: p.room.dungeon?.id, team: p.team });
@@ -149,7 +162,7 @@ export class World {
     const st = STATIONS.find(s => s.id === p.home) ?? STATIONS[0];
     if (p.room !== this.space) this.moveTo(p, this.space, st.x, st.y);
     const a = R() * Math.PI * 2, r = 200 + R() * 200;
-    Object.assign(p, { x: st.x + Math.cos(a) * r, y: st.y + Math.sin(a) * r, vx: 0, vy: 0, hp: p.st.hp, sh: p.st.shield, en: SHIP.energy, alive: true, rs: 0, fuel: 100, stun: 0, inv: 3 });
+    Object.assign(p, { x: st.x + Math.cos(a) * r, y: st.y + Math.sin(a) * r, vx: 0, vy: 0, hp: p.st.hp, sh: p.st.shield, en: SHIP.energy, alive: true, rs: 0, fuel: p.fuelLoad, stun: 0, inv: 3 });
   }
 
   // ======================= その場の行動 =======================
@@ -159,6 +172,7 @@ export class World {
     if (m.k === 'enter' && room === this.space) {
       const d = findDungeon(Number(m.id)); if (!d || d2(p, d) > INTERACT_RADIUS ** 2) return;
       const r = this.dungeonRoom(d), L = r.layout;
+      this.store.markEntered(p.acc, d.id); this.sendMap(p);
       this.moveTo(p, r, L.entry.x, L.entry.y);
       this.toast(p, `${DUNGEON_LABEL[d.kind]} Lv${d.level} に入った。左端の出口から宇宙へ戻れる`);
     } else if (m.k === 'exit' && room.kind === 'dungeon') {
@@ -172,41 +186,65 @@ export class World {
       this.near(room, c, { k: 'boom', x: Math.round(c.x), y: Math.round(c.y) });
     } else if (m.k === 'protect' || m.k === 'unprotect') {
       const def = String(m.def ?? ''); const from = m.k === 'protect' ? p.cargo : p.safe, to = m.k === 'protect' ? p.safe : p.cargo;
-      const n = Math.min(from[def] ?? 0, m.k === 'protect' ? SAFE_STACK_MAX - (to[def] ?? 0) : Infinity);
-      if (n <= 0) return this.toast(p, m.k === 'protect' ? 'これ以上入りません（1枠10個まで）' : '入っていません', false);
-      if (m.k === 'protect' && !(def in to) && Object.keys(to).length >= p.st.safeSlots) return this.toast(p, `安全保持欄は${p.st.safeSlots}枠です（保存チップで増える）`, false);
+      const w = ITEMS[def]?.weight || 1, cap = m.k === 'protect' ? p.st.bankCap - kg(p.safe) : p.st.cargoCap - kg(p.cargo);
+      const n = Math.min(from[def] ?? 0, Math.floor(cap / w + 1e-9));
+      if (!(from[def] > 0)) return this.toast(p, '入っていません', false);
+      if (n <= 0) return this.toast(p, m.k === 'protect' ? `メモリーバンクがいっぱいです（${p.st.bankCap}kgまで）` : '戦利品・物資保管庫がいっぱいです', false);
       from[def] -= n; if (from[def] <= 0) delete from[def];
       to[def] = (to[def] ?? 0) + n;
       this.store.tx(() => { this.store.setLoc(p.acc, 'cargo', p.cargo); this.store.setLoc(p.acc, 'safe', p.safe); this.store.log(p.acc, def, n, m.k === 'protect' ? 'cargo' : 'safe', m.k === 'protect' ? 'safe' : 'cargo', 'protect'); });
+      this.recalc(p);
     }
   }
 
   // ======================= 拠点での操作 =======================
   station(p: Player, m: CStation) {
+    if (m.k === 'code') { const c = this.store.makeTransferCode(p.acc); p.conn?.send({ t: 'code', ...c }); return; }   // 引き継ぎコードはどこでも
+    if (m.k === 'market') return this.sendMarket(p);
     if (!p.docked) return this.toast(p, '拠点の中心付近（入庫できる場所）でだけ使えます', false);
     try {
       switch (m.k) {
-        case 'equip': this.store.doEquip(p.acc, String(m.def)); p.equip = this.store.equip(p.acc); this.recalc(p); this.toast(p, `${itemName(String(m.def))}を装備した`); break;
+        case 'equip': this.store.doEquip(p.acc, String(m.def), m.slot); p.equip = this.store.equip(p.acc); this.recalc(p); this.toast(p, `${itemName(String(m.def))}を装備した`); break;
+        case 'move': this.hangarMove(p, String(m.def), String(m.from), String(m.to), Number(m.n) || 1); break;
+        case 'fuel': {
+          const pct = Math.max(0, Math.min(100, Math.round(Number(m.n) || 0)));
+          if (kg(p.ammo) + fuelKg(pct) > p.st.tankCap + 1e-9) throw new Refuse(`貯蔵タンクに入りません（弾薬と燃料で${p.st.tankCap}kgまで）`);
+          p.fuelLoad = pct; p.fuel = pct; this.store.setFuelLoad(p.acc, pct); this.recalc(p); break;
+        }
         case 'unequip': this.store.doUnequip(p.acc, m.slot as any); p.equip = this.store.equip(p.acc); this.recalc(p); break;
         case 'hull': this.store.setHull(p.acc, String(m.def)); p.hull = String(m.def); this.recalc(p); p.hp = p.st.hp;
           for (const q of p.room.players) q.knownP.delete(p.id); this.toast(p, '機体を乗り換えた'); break;
         case 'craft': { const n = this.store.craft(p.acc, String(m.def), Number(m.n) || 1); this.toast(p, `製作: ${itemName(String(m.def))}×${n}`); break; }
         case 'sell': { const c = this.store.sell(p.acc, String(m.def), Number(m.n) || 1); this.toast(p, `${c}クレジットで売った`); break; }
-        case 'buy': this.store.buy(p.acc, String(m.def), Number(m.n) || 1); this.toast(p, `${itemName(String(m.def))}を買った`); this.store.dock(p.acc, {}, {}); p.ammo = this.store.get(p.acc, 'ammo'); break;
+        case 'buy': this.store.buy(p.acc, String(m.def), Number(m.n) || 1); this.toast(p, `${itemName(String(m.def))}を買った（倉庫へ）`); break;
         case 'list': this.store.list(p.acc, String(m.def), Number(m.n) || 1, Number(m.price) || 0); this.toast(p, '取引所に出品した'); this.sendMarket(p); break;
         case 'buyl': { const l = this.store.buyListing(p.acc, Number(m.id)); this.toast(p, `${itemName(l.def)}×${l.qty}を買った`);
           const seller = this.byAccount.get(l.seller); if (seller) { this.toast(seller, `取引所で${itemName(l.def)}×${l.qty}が${l.price}クレジットで売れた`); this.sendProf(seller); }
           this.sendMarket(p); break; }
         case 'cancel': this.store.cancelListing(p.acc, Number(m.id)); this.sendMarket(p); break;
-        case 'market': this.sendMarket(p); return;
         case 'queue': this.enqueue(p, m.mode === '2v2' ? '2v2' : '1v1'); break;
         case 'unqueue': for (const q of Object.values(this.queues)) { const i = q.indexOf(p); if (i >= 0) q.splice(i, 1); } break;
-        case 'code': { const c = this.store.makeTransferCode(p.acc); p.conn?.send({ t: 'code', ...c }); return; }
       }
     } catch (e) {
       if (e instanceof Refuse) this.toast(p, e.message, false); else { console.error(e); this.toast(p, 'うまくいきませんでした', false); }
     }
     this.sendProf(p);
+  }
+  /** 格納庫での積み替え（倉庫 storage ⇔ 戦利品・物資保管庫 cargo ⇔ メモリーバンク safe ⇔ 貯蔵タンク ammo） */
+  private hangarMove(p: Player, def: string, from: string, to: string, n: number) {
+    const mem: Record<string, Cargo> = { cargo: p.cargo, safe: p.safe, ammo: p.ammo };
+    if (!ITEMS[def]) throw new Refuse('アイテムがありません');
+    if ((to === 'ammo' || from === 'ammo') && !isAmmo(def)) throw new Refuse('貯蔵タンクには弾薬だけ入ります');
+    const have = from === 'storage' ? (this.store.get(p.acc, 'storage')[def] ?? 0) : (mem[from]?.[def] ?? 0);
+    n = Math.min(Math.floor(n), have);
+    if (n <= 0) throw new Refuse('移せる物がありません');
+    const w = ITEMS[def].weight;
+    const room = to === 'cargo' ? p.st.cargoCap - kg(p.cargo) : to === 'safe' ? p.st.bankCap - kg(p.safe) : to === 'ammo' ? p.st.tankCap - kg(p.ammo) - fuelKg(p.fuelLoad) : Infinity;
+    n = Math.min(n, Math.floor(room / w + 1e-9));
+    if (n <= 0) throw new Refuse(to === 'ammo' ? '貯蔵タンクに空きがありません（燃料を減らすと弾薬を積めます）' : to === 'safe' ? 'メモリーバンクに空きがありません' : '戦利品・物資保管庫に空きがありません');
+    this.store.transfer(p.acc, def, from, to, n);
+    p.cargo = this.store.get(p.acc, 'cargo'); p.safe = this.store.get(p.acc, 'safe'); p.ammo = this.store.get(p.acc, 'ammo');
+    this.recalc(p);
   }
   private sendMarket(p: Player) {
     p.conn?.send({ t: 'market', list: this.store.market().map(l => ({ id: l.id, name: l.name, def: l.def, qty: l.qty, price: l.price, mine: l.seller === p.acc })) });
@@ -306,6 +344,7 @@ export class World {
     if (!p.alive) { p.rs -= DT; if (p.rs <= 0) this.respawn(p); return; }
     const room = p.room;
     const i = p.inputs.shift() ?? p.last; p.last = i; p.ack = Math.max(p.ack, i.s);
+    this.recalc(p);                                   // 燃料が減ると軽くなるので毎回計算し直す（画面側の先読みと同じ条件にする）
     stepShip(p, i, DT, this.env(p));
     // バリアの回復
     p.shT += DT; if (p.st.shield && p.shT > 3) p.sh = Math.min(p.st.shield, p.sh + 8 * DT);
@@ -350,7 +389,7 @@ export class World {
       const got = { ...p.cargo }; for (const [k, n] of Object.entries(p.safe)) got[k] = (got[k] ?? 0) + n;
       this.store.dock(p.acc, p.cargo, p.safe);
       p.cargo = {}; p.safe = {}; p.ammo = this.store.get(p.acc, 'ammo'); this.recalc(p);
-      p.hp = p.st.hp; p.sh = p.st.shield; p.fuel = 100;
+      p.hp = p.st.hp; p.sh = p.st.shield; p.fuel = p.fuelLoad; this.recalc(p);
       if (Object.keys(got).length) p.ev.push({ k: 'msg', m: '入庫: ' + Object.entries(got).map(([k, n]) => `${itemName(k)}×${n}`).join('、') });
       this.sendProf(p);
     }
@@ -361,19 +400,20 @@ export class World {
       e.cargo = this.loot(p, e.cargo);
       if (!Object.keys(e.cargo).length) room.wrecks.delete(e.id);
     }
+    if (room === this.space && this.tick % 15 === 0) this.discoverNear(p);
     // 位置とHPを10秒ごとに保存
     if ((p.saveT -= DT) <= 0) { p.saveT = 10; this.store.savePos(p.acc, room === this.space ? p.x : null, room === this.space ? p.y : null, p.hp, p.fuel); }
   }
   /** 積荷に入るだけ入れて、入らなかった分を返す */
   private loot(p: Player, c: Cargo): Cargo {
-    let room = p.st.cargoCap - cargoWeight(p.cargo) - cargoWeight(p.safe), took = 0; const left: Cargo = {};
+    let room = p.st.cargoCap - kg(p.cargo), took = 0; const left: Cargo = {};
     for (const [def, qty] of Object.entries(c)) {
-      const w = ITEMS[def]?.weight || 1, n = Math.max(0, Math.min(qty, Math.floor(room / w)));
+      const w = ITEMS[def]?.weight || 1, n = Math.max(0, Math.min(qty, Math.floor(room / w + 1e-9)));
       if (n > 0) { p.cargo[def] = (p.cargo[def] ?? 0) + n; room -= n * w; took += n; this.store.log(p.acc, def, n, 'space', 'cargo', 'loot'); }
       if (qty - n > 0) left[def] = qty - n;
     }
-    if (took) { this.store.setLoc(p.acc, 'cargo', p.cargo); this.recalc(p); p.ev.push({ k: 'msg', m: `回収 ${took}個` + (Object.keys(left).length ? '（積荷がいっぱい）' : '') }); }
-    else if (Object.keys(left).length) p.ev.push({ k: 'msg', m: '積荷がいっぱいです' });
+    if (took) { this.store.setLoc(p.acc, 'cargo', p.cargo); this.recalc(p); p.ev.push({ k: 'msg', m: `回収 ${took}個` + (Object.keys(left).length ? '（戦利品・物資保管庫がいっぱい）' : '') }); }
+    else if (Object.keys(left).length) p.ev.push({ k: 'msg', m: '戦利品・物資保管庫がいっぱいです' });
     return left;
   }
   private dropWreck(room: Room, x: number, y: number, cargo: Cargo) {
@@ -456,7 +496,7 @@ export class World {
     if (e.sub === 3) {
       add('boss_core', 1); add('core_chip', 1 + (L >> 2)); add('circuit', 2); add('alloy', 3 + L);
       this.store.setDungeonCleared(e.dungeon!.id, Date.now() + rules.dungeonRespawnMin * 60_000);
-      for (const p of room.players) p.ev.push({ k: 'msg', m: `${ENEMY[3].name}を撃破！ ダンジョン攻略（${rules.dungeonRespawnMin}分後に復活）` });
+      for (const p of room.players) { p.ev.push({ k: 'msg', m: `${ENEMY[3].name}を撃破！ ダンジョン攻略（${rules.dungeonRespawnMin}分後に復活）` }); this.store.markCleared(p.acc, e.dungeon!.id); this.sendMap(p); }
     } else if (kind === 'mining' || kind === 'planet') { add('ore_iron', 2 + Math.floor(R() * 3) + L); add('ore_crystal', Math.floor(R() * (1 + L / 3))); }
     else if (kind === 'research') { add('scrap', 1 + Math.floor(R() * 2)); add('core_chip', R() < 0.12 + L * 0.03 ? 1 : 0); }
     else { add('scrap', 1 + Math.floor(R() * (2 + L / 2))); add('ore_iron', Math.floor(R() * 3)); if (e.sub === 2) add('alloy', 1); }
@@ -480,7 +520,7 @@ export class World {
     this.store.tx(() => { this.store.setLoc(v.acc, 'cargo', v.cargo); this.store.setLoc(v.acc, 'ammo', v.ammo); this.store.savePos(v.acc, null, null, 0, v.fuel); });
     this.recalc(v);
     this.dropWreck(room, v.x, v.y, drop);
-    v.ev.push({ k: 'msg', m: '撃墜された。積荷はその場に残った（安全保持欄は無事）' });
+    v.ev.push({ k: 'msg', m: '撃墜された。戦利品はその場に残った（メモリーバンクは無事）' });
   }
   private stepBullets(room: Room) {
     for (let n = room.bullets.length - 1; n >= 0; n--) {

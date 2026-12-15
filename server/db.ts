@@ -1,6 +1,6 @@
 import Database from 'better-sqlite3';
 import { createHash, randomBytes } from 'node:crypto';
-import { DEFAULT_EQUIP, ITEMS, RECIPES, SLOTS, START_CREDITS, type Cargo, type Equip, type Slot } from '../shared/defs';
+import { DEFAULT_EQUIP, ITEMS, RECIPES, SLOTS, START_CREDITS, fitsSlot, type Cargo, type Equip, type Slot } from '../shared/defs';
 import { HULLDEFS } from '../shared/defs';
 
 /** 失敗したときに画面へ出す理由つきの例外 */
@@ -36,6 +36,15 @@ export class Store {
         from_loc TEXT, to_loc TEXT, reason TEXT, at INTEGER);
       CREATE TABLE IF NOT EXISTS dungeons(id INTEGER PRIMARY KEY, respawn_at INTEGER NOT NULL);
     `);
+    // v1.1: 発見したダンジョンの記録
+    this.db.exec(`CREATE TABLE IF NOT EXISTS discoveries(account_id INTEGER NOT NULL, dungeon_id INTEGER NOT NULL, found_at INTEGER NOT NULL,
+      entered INTEGER NOT NULL DEFAULT 0, cleared INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(account_id, dungeon_id))`);
+    // v1.1: 燃料の積み込み量、装備は枠ごとの置き場所（equip:primary など）へ
+    try { this.db.exec('ALTER TABLE accounts ADD COLUMN fuel_load REAL NOT NULL DEFAULT 100'); } catch { /* 追加済み */ }
+    for (const r of this.db.prepare("SELECT id, def FROM items WHERE loc='equip'").all() as any[]) {
+      const slot = ITEMS[r.def]?.slot ?? 'primary';
+      this.db.prepare('UPDATE items SET loc=? WHERE id=?').run('equip:' + slot, r.id);
+    }
   }
   static hash(s: string) { return createHash('sha256').update(s).digest('hex'); }
   tx<T>(fn: () => T): T { return this.db.transaction(fn)(); }
@@ -63,7 +72,7 @@ export class Store {
       const info = this.db.prepare('INSERT INTO accounts(token_hash,name,color,hull,created_at,last_seen) VALUES(?,?,?,?,?,?)')
         .run(Store.hash(fresh), name, color, hull, now, now);
       const acc = Number(info.lastInsertRowid);
-      for (const def of Object.values(DEFAULT_EQUIP)) this.add(acc, def!, 'equip', 1, 'start');
+      for (const [slot, def] of Object.entries(DEFAULT_EQUIP)) this.add(acc, def!, 'equip:' + slot, 1, 'start');
       this.add(acc, 'ammo_missile', 'storage', 10, 'start');
       return acc;
     });
@@ -121,36 +130,44 @@ export class Store {
   }
   equip(acc: number): Equip {
     const e: Equip = {};
-    for (const def of Object.keys(this.get(acc, 'equip'))) { const s = ITEMS[def]?.slot; if (s) e[s] = def; }
+    for (const r of this.db.prepare("SELECT def, loc FROM items WHERE account_id=? AND loc LIKE 'equip:%' AND qty>0").all(acc) as any[]) e[r.loc.slice(6) as Slot] = r.def;
     return e;
+  }
+  setFuelLoad(acc: number, pct: number) { this.db.prepare('UPDATE accounts SET fuel_load=? WHERE id=?').run(pct, acc); }
+  /** 置き場所の間でアイテムを動かす（倉庫・戦利品保管庫・メモリーバンク・弾薬）。容量の確認は呼ぶ側で行う */
+  transfer(acc: number, def: string, from: string, to: string, n: number) {
+    const ok = ['storage', 'cargo', 'safe', 'ammo'];
+    if (!ok.includes(from) || !ok.includes(to) || from === to || !(n > 0)) throw new Refuse('移せません');
+    this.tx(() => this.move(acc, def, from, to, n | 0, 'hangar'));
   }
 
   // ---------- 拠点での操作（すべて1つのトランザクション） ----------
-  /** 入庫: 積荷と安全保持欄を倉庫へ。弾薬庫を倉庫から各10発まで補充 */
+  /** 入庫: 戦利品・物資保管庫とメモリーバンクの中身を倉庫へ（貯蔵タンクの弾薬はそのまま） */
   dock(acc: number, cargo: Cargo, safe: Cargo) {
     return this.tx(() => {
       this.setLoc(acc, 'cargo', cargo); this.setLoc(acc, 'safe', safe);   // 宇宙での中身（サーバーのメモリ）を正とする
       for (const [d, n] of Object.entries(cargo)) this.move(acc, d, 'cargo', 'storage', n, 'dock');
       for (const [d, n] of Object.entries(safe)) this.move(acc, d, 'safe', 'storage', n, 'dock');
-      for (const a of ['ammo_missile', 'ammo_mine']) {
-        const need = 10 - this.qty(acc, a, 'ammo'), have = this.qty(acc, a, 'storage'), n = Math.min(need, have);
-        if (n > 0) this.move(acc, a, 'storage', 'ammo', n, 'reload');
-      }
     });
   }
-  doEquip(acc: number, def: string) {
+  /** slot を省くと、アイテムの種類の枠（拡張チップは空いている方）に付ける */
+  doEquip(acc: number, def: string, slotIn?: string) {
     const it = ITEMS[def]; if (!it?.slot) throw new Refuse('装備できないアイテムです');
     this.tx(() => {
-      const cur = this.equip(acc)[it.slot!];
+      const eq = this.equip(acc);
+      let slot = (SLOTS as string[]).includes(slotIn ?? '') ? slotIn as Slot : it.slot!;
+      if (!slotIn && it.slot === 'chip' && eq.chip && !eq.chip2) slot = 'chip2';
+      if (!fitsSlot(it.slot, slot)) throw new Refuse('その枠には付けられません');
+      const cur = eq[slot];
       if (cur === def) return;
-      if (cur) this.move(acc, cur, 'equip', 'storage', 1, 'unequip');
-      this.move(acc, def, 'storage', 'equip', 1, 'equip');
+      if (cur) this.move(acc, cur, 'equip:' + slot, 'storage', 1, 'unequip');
+      this.move(acc, def, 'storage', 'equip:' + slot, 1, 'equip');
     });
   }
   doUnequip(acc: number, slot: Slot) {
     if (!SLOTS.includes(slot)) throw new Refuse('その枠はありません');
     if (slot === 'primary') throw new Refuse('メイン武器は外せません（付け替えてください）');
-    this.tx(() => { const cur = this.equip(acc)[slot]; if (cur) this.move(acc, cur, 'equip', 'storage', 1, 'unequip'); });
+    this.tx(() => { const cur = this.equip(acc)[slot]; if (cur) this.move(acc, cur, 'equip:' + slot, 'storage', 1, 'unequip'); });
   }
   craft(acc: number, recipeId: string, times: number) {
     const r = RECIPES.find(x => x.id === recipeId); if (!r) throw new Refuse('レシピがありません');
@@ -210,6 +227,15 @@ export class Store {
   market() {
     return this.db.prepare('SELECT m.id, m.seller, a.name, m.def, m.qty, m.price FROM market m JOIN accounts a ON a.id=m.seller ORDER BY m.created_at DESC LIMIT 100').all() as any[];
   }
+
+  // ---------- 発見の記録（マップ） ----------
+  discoveries(acc: number) {
+    return (this.db.prepare('SELECT dungeon_id id, entered e, cleared c FROM discoveries WHERE account_id=?').all(acc) as any[]).map(r => [r.id, r.e ? 1 : 0, r.c] as [number, number, number]);
+  }
+  /** 新しく見つけたら true */
+  discover(acc: number, id: number) { return this.db.prepare('INSERT OR IGNORE INTO discoveries(account_id,dungeon_id,found_at) VALUES(?,?,?)').run(acc, id, Date.now()).changes > 0; }
+  markEntered(acc: number, id: number) { this.discover(acc, id); this.db.prepare('UPDATE discoveries SET entered=1 WHERE account_id=? AND dungeon_id=?').run(acc, id); }
+  markCleared(acc: number, id: number) { this.discover(acc, id); this.db.prepare('UPDATE discoveries SET cleared=cleared+1, entered=1 WHERE account_id=? AND dungeon_id=?').run(acc, id); }
 
   // ---------- ダンジョン ----------
   dungeonRespawnAt(id: number) { return ((this.db.prepare('SELECT respawn_at FROM dungeons WHERE id=?').get(id) as any)?.respawn_at ?? 0) as number; }

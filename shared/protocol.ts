@@ -10,8 +10,8 @@ export interface CInput { t: 'in'; s: number; mx: number; my: number; a: number;
 export interface CAct { t: 'act'; k: 'enter' | 'exit' | 'open' | 'protect' | 'unprotect'; id?: number; def?: string; }
 /** 拠点での操作（入庫できる場所にいるときだけ） */
 export interface CStation {
-  t: 'st'; k: 'equip' | 'unequip' | 'craft' | 'sell' | 'buy' | 'hull' | 'list' | 'buyl' | 'cancel' | 'market' | 'queue' | 'unqueue' | 'code';
-  def?: string; slot?: string; n?: number; price?: number; id?: number; mode?: '1v1' | '2v2';
+  t: 'st'; k: 'equip' | 'unequip' | 'craft' | 'sell' | 'buy' | 'hull' | 'list' | 'buyl' | 'cancel' | 'market' | 'queue' | 'unqueue' | 'code' | 'move' | 'fuel';
+  def?: string; slot?: string; n?: number; price?: number; id?: number; mode?: '1v1' | '2v2'; from?: string; to?: string;
 }
 export interface CChat { t: 'chat'; m: string; }
 export interface CPing { t: 'ping'; c: number; }
@@ -21,7 +21,7 @@ export type ClientMsg = CHello | CInput | CAct | CStation | CChat | CPing;
 export interface SWelcome { t: 'welcome'; id: number; token: string; name: string; color: string; }
 export interface SRoom { t: 'room'; layout: RoomLayout; dungeon?: number; team?: number; }
 /** 持ち物と装備（変わったときに送る） */
-export interface SProf { t: 'prof'; credits: number; hull: string; storage: Cargo; equip: Equip; wins: number; losses: number; queued: string; }
+export interface SProf { t: 'prof'; credits: number; hull: string; storage: Cargo; equip: Equip; wins: number; losses: number; queued: string; fuelLoad: number; }
 export interface YouState {
   x: number; y: number; vx: number; vy: number; a: number; en: number; fuel: number; hp: number; sh: number;
   alive: 0 | 1; rs: number; safe: 0 | 1; docked: 0 | 1; inv: number; cb: number; stun: number; cd2: number; cdu: number;
@@ -45,6 +45,8 @@ export interface SSnap { t: 'snap'; k: number; ack: number; you: YouState; e: En
 export interface SMarket { t: 'market'; list: { id: number; name: string; def: string; qty: number; price: number; mine: boolean }[]; }
 export interface SToast { t: 'toast'; m: string; ok: boolean; }
 export interface SCode { t: 'code'; code: string; exp: number; }
+/** 発見済みのダンジョン一覧: [id, 入ったことがある(0/1), 攻略した回数] */
+export interface SMap { t: 'map'; found: [number, number, number][]; }
 export interface SPong { t: 'pong'; c: number; s: number; }
 export interface SErr { t: 'err'; m: string; }
-export type ServerMsg = SWelcome | SRoom | SProf | SSnap | SMarket | SToast | SCode | SPong | SErr;
+export type ServerMsg = SWelcome | SRoom | SProf | SSnap | SMarket | SToast | SCode | SMap | SPong | SErr;

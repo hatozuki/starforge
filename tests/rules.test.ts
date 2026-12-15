@@ -39,11 +39,13 @@ assert.ok(A.combat > COMBAT_FLAG_SEC - 1); ok('攻撃側は「戦闘中」にな
 place(A, wreck.x, wreck.y); hold(A); w.step();
 assert.equal(A.cargo.ore_iron, 7); assert.equal(store.get(A.acc, 'cargo').ore_iron, 7); ok('残骸から回収し、その場でDBに保存');
 
-// --- 安全保持欄 ---
+// --- メモリーバンク（安全保持欄、kgで上限） ---
 w.act(A, { t: 'act', k: 'protect', def: 'core_chip' });
 assert.deepEqual(A.safe, { core_chip: 1 }); assert.equal(A.cargo.core_chip, undefined);
-w.act(A, { t: 'act', k: 'protect', def: 'ore_iron' });
-assert.equal(A.safe.ore_iron, undefined, '1枠しかないのに2つ目が入った'); ok('積荷を安全保持欄へ移せる（基本1枠）');
+A.cargo.boss_core = 10;                                  // 1.2kg × 10 = 12kg（メモリーバンクは5kg）
+w.act(A, { t: 'act', k: 'protect', def: 'boss_core' });
+assert.equal(A.safe.boss_core, 4, 'メモリーバンクの上限(5kg)を超えて入った'); delete A.cargo.boss_core; delete A.safe.boss_core;
+ok('メモリーバンクには5kgまで入る（超える分は残る）');
 
 // --- 入庫 ---
 place(A, st.x + 100, st.y); hold(A); run(1);
@@ -52,7 +54,16 @@ run(COMBAT_FLAG_SEC);
 assert.ok(A.docked); assert.deepEqual(A.cargo, {}); assert.deepEqual(A.safe, {});
 const stor = store.get(A.acc, 'storage');
 assert.equal(stor.ore_iron, 7); assert.equal(stor.core_chip, 1); ok('入庫: 積荷と安全保持欄が倉庫へ（DB）');
-assert.equal(A.ammo.ammo_missile, 10); ok('入庫時に倉庫から弾薬を補充');
+// --- 格納庫: 貯蔵タンク（弾薬＋燃料）の積み込み ---
+w.station(A, { t: 'st', k: 'fuel', n: 100 });          // 燃料満タン = 2.0kg
+const ammo0 = A.ammo.ammo_missile ?? 0;
+w.station(A, { t: 'st', k: 'move', def: 'ammo_missile', from: 'storage', to: 'ammo', n: 99 });
+assert.ok(A.st.tankCap - 2.0 - 0.25 * (A.ammo.ammo_missile ?? 0) < 0.25 + 1e-9, '貯蔵タンクの空きが残っている');
+const fullAmmo = A.ammo.ammo_missile;
+w.station(A, { t: 'st', k: 'fuel', n: 100 }); w.station(A, { t: 'st', k: 'move', def: 'ammo_missile', from: 'ammo', to: 'storage', n: fullAmmo - ammo0 });
+w.station(A, { t: 'st', k: 'fuel', n: 50 }); assert.equal(A.fuelLoad, 50);
+ok(`貯蔵タンクは弾薬と燃料で${A.st.tankCap}kgを分け合う（燃料を減らすと弾薬を多く積める）`);
+w.station(A, { t: 'st', k: 'fuel', n: 100 });
 
 // --- 製作・売買・装備と重量 ---
 w.station(A, { t: 'st', k: 'craft', def: 'alloy', n: 2 });
@@ -63,10 +74,18 @@ assert.equal(store.account(A.acc).credits, c0 + ITEMS.alloy.price); ok('売却�
 const speed0 = A.st.speed;
 w.station(A, { t: 'st', k: 'buy', def: 'minigun', n: 1 });
 w.station(A, { t: 'st', k: 'equip', def: 'minigun' });
-assert.equal(A.equip.primary, 'minigun'); assert.equal(store.get(A.acc, 'storage').laser_mk1, 1);
+assert.equal(A.equip.primary, 'minigun'); assert.equal(store.get(A.acc, 'storage').laser_mk1, 1); assert.equal(store.equip(A.acc).primary, 'minigun');
 assert.ok(A.st.speed < speed0, '重い武器で遅くならない'); ok('購入して装備 → 外した装備は倉庫へ、重くなって遅くなる');
 w.station(A, { t: 'st', k: 'buy', def: 'minigun', n: 50 });
 assert.equal(last('a', 'toast').ok, false); ok('お金が足りないと買えない');
+
+// --- 拡張チップ2枠 ---
+(store as any).tx(() => (store as any).add(A.acc, 'chip_cargo', 'storage', 2, 'test'));
+const cap0 = A.st.cargoCap;
+w.station(A, { t: 'st', k: 'equip', def: 'chip_cargo' }); w.station(A, { t: 'st', k: 'equip', def: 'chip_cargo' });
+assert.equal(A.equip.chip, 'chip_cargo'); assert.equal(A.equip.chip2, 'chip_cargo'); assert.equal(A.st.cargoCap, cap0 + 16);
+ok('拡張チップは2枠。積載拡張チップ2枚で保管庫+16kg');
+w.station(A, { t: 'st', k: 'unequip', slot: 'chip2' }); w.station(A, { t: 'st', k: 'unequip', slot: 'chip' });
 
 // --- 取引所 ---
 w.station(A, { t: 'st', k: 'list', def: 'laser_mk1', n: 1, price: 70 });
@@ -83,11 +102,17 @@ const again = store.login(undefined, code, 'x', 'red', 'arrow');
 assert.equal(again.id, A.acc); assert.notEqual(again.token, oldToken);
 assert.throws(() => store.login(undefined, code, 'x', 'red', 'arrow')); ok('引き継ぎコードで別の端末から同じ口座に入れる（1回限り）');
 
+// --- 発見の記録（マップ） ---
+{ const d0 = DUNGEONS[5]; place(A, d0.x + 1000, d0.y); A.combat = 0; hold(A); for (let i = 0; i < 16; i++) w.step();
+  assert.ok(store.discoveries(A.acc).some(r => r[0] === d0.id), '近づいても発見にならない');
+  assert.ok(last('a', 'map').found.some((r: number[]) => r[0] === d0.id)); ok('ダンジョンに近づくと発見として記録され、マップに送られる'); }
+
 // --- ダンジョン ---
 const d = DUNGEONS[0];
 place(A, d.x, d.y); A.combat = 0; hold(A); w.step();
 w.act(A, { t: 'act', k: 'enter', id: d.id });
 assert.equal(A.room.kind, 'dungeon'); const room = A.room;
+assert.equal(store.discoveries(A.acc).find(r => r[0] === d.id)?.[1], 1); ok('入ったダンジョンは「入った」と記録される');
 const boss = [...room.enemies.values()].find(e => e.sub === 3)!;
 assert.ok(boss && room.enemies.size > 5 && room.chests.size >= 3); ok(`ダンジョンに入った（敵${room.enemies.size}体・宝箱${room.chests.size}個・ボス1体）`);
 const chest = [...room.chests.values()][0];
@@ -96,6 +121,7 @@ w.act(A, { t: 'act', k: 'open', id: chest.id });
 assert.ok(chest.opened && Object.keys(A.cargo).length > 0); ok('宝箱を開けると積荷に入る');
 (w as any).hurtEnemy(room, boss, 1e6);
 assert.ok(store.dungeonRespawnAt(d.id) > Date.now()); ok('ボスを倒すと攻略済みになり、復活時刻が記録される');
+assert.equal(store.discoveries(A.acc).find(r => r[0] === d.id)?.[2], 1); ok('攻略した回数もマップ用に記録される');
 place(A, room.layout.exit!.x, room.layout.exit!.y); hold(A); w.step();
 w.act(A, { t: 'act', k: 'exit' });
 assert.equal(A.room, w.space); ok('出口から宇宙へ戻れる');
