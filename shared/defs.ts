@@ -2,14 +2,17 @@
 
 /** 機体は全員共通。左の翼・中央・右の翼の3ブロックに枠がある（図のとおり）
  *  先端: 攻撃と防御が1つずつ ×3、左右の翼の胴: カスタム ×2、中央の下: エンジン・ブースター・後部防御 */
-export type Slot = 'atkL' | 'atkC' | 'atkR' | 'defL' | 'defC' | 'defR' | 'defB' | 'cusL' | 'cusR' | 'engine' | 'booster';
-export const SLOTS: Slot[] = ['atkL', 'atkC', 'atkR', 'defL', 'defC', 'defR', 'defB', 'cusL', 'cusR', 'engine', 'booster'];
-export type PartKind = 'atk' | 'def' | 'cus' | 'engine' | 'booster';
-export const KIND_OF: Record<Slot, PartKind> = { atkL: 'atk', atkC: 'atk', atkR: 'atk', defL: 'def', defC: 'def', defR: 'def', defB: 'def', cusL: 'cus', cusR: 'cus', engine: 'engine', booster: 'booster' };
-export const KIND_JA: Record<PartKind, string> = { atk: '攻撃', def: '防御', cus: 'カスタム', engine: 'エンジン', booster: 'ブースター' };
+export type Slot = 'atkL' | 'atkC' | 'atkR' | 'defL' | 'defC' | 'defR' | 'defB' | 'cusL' | 'cusR' | 'engine' | 'booster' | 'chip1' | 'chip2' | 'chip3';
+export const SLOTS: Slot[] = ['atkL', 'atkC', 'atkR', 'defL', 'defC', 'defR', 'defB', 'cusL', 'cusR', 'engine', 'booster', 'chip1', 'chip2', 'chip3'];
+/** 機体に付ける部品の枠（重量限界に数える）。拡張チップ3枠は持ち物欄の拡張なので別 */
+export const FRAME_SLOTS: Slot[] = SLOTS.filter(s => !s.startsWith('chip'));
+export const CHIP_SLOTS: Slot[] = ['chip1', 'chip2', 'chip3'];
+export type PartKind = 'atk' | 'def' | 'cus' | 'engine' | 'booster' | 'chip';
+export const KIND_OF: Record<Slot, PartKind> = { atkL: 'atk', atkC: 'atk', atkR: 'atk', defL: 'def', defC: 'def', defR: 'def', defB: 'def', cusL: 'cus', cusR: 'cus', engine: 'engine', booster: 'booster', chip1: 'chip', chip2: 'chip', chip3: 'chip' };
+export const KIND_JA: Record<PartKind, string> = { atk: '攻撃', def: '防御', cus: 'カスタム', engine: 'エンジン', booster: 'ブースター', chip: '拡張チップ' };
 export const SLOT_JA: Record<Slot, string> = {
   atkL: '左翼の攻撃', atkC: '機首の攻撃', atkR: '右翼の攻撃', defL: '左翼の防御', defC: '機首の防御', defR: '右翼の防御', defB: '後部の防御',
-  cusL: '左翼のカスタム', cusR: '右翼のカスタム', engine: 'エンジン', booster: 'ブースター',
+  cusL: '左翼のカスタム', cusR: '右翼のカスタム', engine: 'エンジン', booster: 'ブースター', chip1: '拡張チップ1', chip2: '拡張チップ2', chip3: '拡張チップ3',
 };
 /** アイテムがその枠に付けられるか。フレアは後部の防御枠だけ */
 export const fitsSlot = (def: string | undefined, slot: Slot) => {
@@ -21,7 +24,9 @@ export const fitsSlot = (def: string | undefined, slot: Slot) => {
 /** 部品の重さは全部同じ。何を付けるかで個性を出す */
 export const PART_KG = 1.0;
 /** 共通機体の性能（部品なし） */
-export const FRAME = { hp: 120, equipKg: 9, speed: 230, turn: 8, cargoKg: 25, cargoSlots: 18, tankKg: 6, bankKg: 5, bankSlots: 4, boost: 1.25, drain: 45 };
+export const FRAME = { hp: 120, equipKg: 9, speed: 230, turn: 8, cargoKg: 25, cargoSlots: 18, tankKg: 6, tankSlots: 2, bankKg: 5, bankSlots: 4, boost: 1.25, drain: 45 };
+/** アウトフィッターに保存できる機体のセットの数 */
+export const LOADOUT_SLOTS = 10;
 /** 攻撃枠を武器の種類ごとにまとめる。同じ武器は1つのボタンで一緒に撃つ（ボタンは最大3つ） */
 export function weaponGroups(eq: Equip): { def: string; slots: Slot[] }[] {
   const out: { def: string; slots: Slot[] }[] = [];
@@ -42,7 +47,7 @@ export interface PartStats {
   dmg?: number; cd?: number; speed?: number; spread?: number; life?: number; ammo?: string;
   kind?: 'bullet' | 'missile' | 'mine' | 'emp' | 'flare' | 'barrier'; aim?: boolean; guard?: number;
   addSpeed?: number; boost?: number; drain?: number; shield?: number; radius?: number;
-  addCargo?: number; addBank?: number; addTank?: number; addSlots?: number; addBankSlots?: number; radar?: number; turnMul?: number; addEquipKg?: number;
+  addCargo?: number; addBank?: number; addTank?: number; addSlots?: number; addBankSlots?: number; addTankSlots?: number; radar?: number; turnMul?: number; addEquipKg?: number;
 }
 
 export const ITEMS: Record<string, ItemDef> = {
@@ -87,10 +92,14 @@ export const ITEMS: Record<string, ItemDef> = {
   // カスタム（左右の翼の胴）
   cus_turn: { id: 'cus_turn', name: '旋回モジュール', weight: PART_KG, price: 90, buy: 300, part: 'cus', desc: '旋回UP：機首の向きを変える速さ×1.6', stats: { turnMul: 1.6 } },
   cus_load: { id: 'cus_load', name: '重量限界拡張', weight: PART_KG, price: 110, buy: 340, part: 'cus', desc: '重量限界UP：装備できる重さ+3kg', stats: { addEquipKg: 3 } },
-  chip_safe: { id: 'chip_safe', name: '保存モジュール', weight: PART_KG, price: 120, part: 'cus', desc: 'メモリーバンク +2マス・+2.5kg', stats: { addBank: 2.5, addBankSlots: 2 } },
-  chip_cargo: { id: 'chip_cargo', name: '積載拡張モジュール', weight: PART_KG, price: 90, part: 'cus', desc: '戦利品・物資保管庫 +6マス・+8kg', stats: { addCargo: 8, addSlots: 6 } },
-  chip_tank: { id: 'chip_tank', name: '増設タンク', weight: PART_KG, price: 80, part: 'cus', desc: '貯蔵タンク +2kg', stats: { addTank: 2 } },
   chip_radar: { id: 'chip_radar', name: '索敵モジュール', weight: PART_KG, price: 70, part: 'cus', desc: 'レーダーの範囲が2倍', stats: { radar: 2 } },
+  // 拡張チップ（持ち物欄を広げる。3枠。機体の重量限界には数えない）
+  chip_bank_slot: { id: 'chip_bank_slot', name: 'メモリーバンク スロット拡張', weight: 0.1, price: 100, buy: 330, part: 'chip', desc: 'メモリーバンク +2マス', stats: { addBankSlots: 2 } },
+  chip_bank_kg: { id: 'chip_bank_kg', name: 'メモリーバンク 重量UP', weight: 0.1, price: 100, buy: 330, part: 'chip', desc: 'メモリーバンク +2.5kg', stats: { addBank: 2.5 } },
+  chip_cargo_slot: { id: 'chip_cargo_slot', name: '戦利品保管庫 スロット拡張', weight: 0.1, price: 80, buy: 260, part: 'chip', desc: '戦利品・物資保管庫 +6マス', stats: { addSlots: 6 } },
+  chip_cargo_kg: { id: 'chip_cargo_kg', name: '戦利品保管庫 重量UP', weight: 0.1, price: 80, buy: 260, part: 'chip', desc: '戦利品・物資保管庫 +8kg', stats: { addCargo: 8 } },
+  chip_tank_slot: { id: 'chip_tank_slot', name: '貯蔵タンク スロット拡張', weight: 0.1, price: 80, buy: 260, part: 'chip', desc: '貯蔵タンクの弾薬 +1マス', stats: { addTankSlots: 1 } },
+  chip_tank_kg: { id: 'chip_tank_kg', name: '貯蔵タンク 重量UP', weight: 0.1, price: 80, buy: 260, part: 'chip', desc: '貯蔵タンク +2kg', stats: { addTank: 2 } },
 };
 
 export interface Recipe { id: string; out: string; n: number; need: Record<string, number>; }
@@ -108,10 +117,13 @@ export const RECIPES: Recipe[] = [
   { id: 'barrier', out: 'barrier', n: 1, need: { circuit: 3, core_chip: 1 } },
   { id: 'engine_tuned', out: 'engine_tuned', n: 1, need: { alloy: 5, circuit: 2 } },
   { id: 'booster_hi', out: 'booster_hi', n: 1, need: { alloy: 3, circuit: 2, boss_core: 1 } },
-  { id: 'chip_safe', out: 'chip_safe', n: 1, need: { core_chip: 2, circuit: 2 } },
-  { id: 'chip_cargo', out: 'chip_cargo', n: 1, need: { alloy: 4, core_chip: 1 } },
+  { id: 'chip_bank_slot', out: 'chip_bank_slot', n: 1, need: { core_chip: 2, circuit: 2 } },
+  { id: 'chip_bank_kg', out: 'chip_bank_kg', n: 1, need: { core_chip: 1, alloy: 3 } },
+  { id: 'chip_cargo_slot', out: 'chip_cargo_slot', n: 1, need: { alloy: 3, core_chip: 1 } },
+  { id: 'chip_cargo_kg', out: 'chip_cargo_kg', n: 1, need: { alloy: 4, circuit: 1 } },
+  { id: 'chip_tank_slot', out: 'chip_tank_slot', n: 1, need: { circuit: 2, alloy: 2 } },
   { id: 'chip_radar', out: 'chip_radar', n: 1, need: { circuit: 2, core_chip: 1 } },
-  { id: 'chip_tank', out: 'chip_tank', n: 1, need: { alloy: 3, circuit: 1 } },
+  { id: 'chip_tank_kg', out: 'chip_tank_kg', n: 1, need: { alloy: 3, circuit: 1 } },
   { id: 'cannon', out: 'cannon', n: 1, need: { alloy: 5, circuit: 1 } },
   { id: 'aim_gun', out: 'aim_gun', n: 1, need: { alloy: 3, circuit: 2 } },
   { id: 'cus_turn', out: 'cus_turn', n: 1, need: { alloy: 2, circuit: 2 } },
@@ -142,7 +154,8 @@ export function canFit(c: Cargo, def: string, want: number, slotCap: number, kgC
   const freeSlots = slotCap - slotsUsed(c), room = (Math.ceil(have / st) * st - have) + Math.max(0, freeSlots) * st;
   return Math.max(0, Math.min(want, byKg, room));
 }
-export const TANK_SLOTS = 2;      // 貯蔵タンクの弾薬のマス（追跡ミサイル弾・地雷）
+/** 古いアイテム名 → 新しいアイテム名（v1.5で拡張チップを分けた） */
+export const RENAMED: Record<string, string> = { chip_safe: 'chip_bank_slot', chip_cargo: 'chip_cargo_slot', chip_tank: 'chip_tank_kg' };
 export const CHEST_SLOTS = 10;    // 拠点の物資保管倉庫のマス（少量だけ。たくさんはハザードの保管箱へ）
 export const BOX_SLOTS = 15;      // ハザードに置く保管箱のマス
 export const MAX_BOXES = 3;       // 1人が置ける保管箱の数
@@ -160,7 +173,7 @@ export function dailyShop(day = shopDay()): string[] {
 
 export interface ShipStats {
   hp: number; speed: number; boostSpeed: number; drain: number; turn: number;
-  cargoCap: number; tankCap: number; bankCap: number; cargoSlots: number; bankSlots: number;
+  cargoCap: number; tankCap: number; bankCap: number; cargoSlots: number; bankSlots: number; tankSlots: number;
   equipKg: number; equipCap: number; radar: number;
   /** 方向ごとのダメージ軽減（0前 1右 2後ろ 3左） */ guard: number[]; flare: boolean;
 }
@@ -169,15 +182,16 @@ export interface ShipStats {
 export function shipStats(eq: Equip): ShipStats {
   const part = (s: Slot) => (eq[s] ? ITEMS[eq[s]!] : undefined);
   const cus = [part('cusL')?.stats ?? {}, part('cusR')?.stats ?? {}];
-  const sum = (k: keyof PartStats) => cus.reduce((a, c) => a + ((c[k] as number) ?? 0), 0);
-  const equipKg = Math.round(SLOTS.reduce((w, s) => w + (part(s)?.weight ?? 0), 0) * 100) / 100;
+  const mods = [...cus, ...CHIP_SLOTS.map(s => part(s)?.stats ?? {})];     // 持ち物欄の拡張はカスタムとチップの両方から
+  const sum = (k: keyof PartStats) => mods.reduce((a, c) => a + ((c[k] as number) ?? 0), 0);
+  const equipKg = Math.round(FRAME_SLOTS.reduce((w, s) => w + (part(s)?.weight ?? 0), 0) * 100) / 100;
   const speed = FRAME.speed + (part('engine')?.stats?.addSpeed ?? 0);
   const b = part('booster')?.stats ?? { boost: FRAME.boost, drain: FRAME.drain };
   return {
     hp: FRAME.hp, speed, boostSpeed: speed * (b.boost ?? FRAME.boost), drain: b.drain ?? FRAME.drain,
     turn: FRAME.turn * cus.reduce((m, c) => m * (c.turnMul ?? 1), 1),
     cargoCap: FRAME.cargoKg + sum('addCargo'), tankCap: FRAME.tankKg + sum('addTank'), bankCap: FRAME.bankKg + sum('addBank'),
-    cargoSlots: FRAME.cargoSlots + sum('addSlots'), bankSlots: FRAME.bankSlots + sum('addBankSlots'),
+    cargoSlots: FRAME.cargoSlots + sum('addSlots'), bankSlots: FRAME.bankSlots + sum('addBankSlots'), tankSlots: FRAME.tankSlots + sum('addTankSlots'),
     equipKg, equipCap: FRAME.equipKg + sum('addEquipKg'), radar: 20000 * Math.max(1, ...cus.map(c => c.radar ?? 1)),
     guard: DIR_SLOT.map(s => part(s)?.stats?.guard ?? 0), flare: part('defB')?.stats?.kind === 'flare',
   };

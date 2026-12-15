@@ -11,8 +11,8 @@ export interface CInput { t: 'in'; s: number; mx: number; my: number; a: number;
 export interface CAct { t: 'act'; k: 'enter' | 'exit' | 'open' | 'protect' | 'unprotect' | 'equip' | 'unequip' | 'move' | 'drop' | 'placeBox' | 'openBox' | 'packBox'; id?: number; def?: string; slot?: string; from?: string; to?: string; n?: number; }
 /** 拠点での操作（入庫できる場所にいるときだけ） */
 export interface CStation {
-  t: 'st'; k: 'equip' | 'unequip' | 'craft' | 'sell' | 'buy' | 'list' | 'buyl' | 'cancel' | 'market' | 'queue' | 'unqueue' | 'code' | 'move' | 'fuel' | 'depositAll' | 'restock';
-  def?: string; slot?: string; n?: number; price?: number; id?: number; mode?: '1v1' | '2v2'; from?: string; to?: string;
+  t: 'st'; k: 'equip' | 'unequip' | 'craft' | 'sell' | 'buy' | 'list' | 'buyl' | 'cancel' | 'market' | 'queue' | 'unqueue' | 'code' | 'move' | 'fuel' | 'depositAll' | 'restock' | 'saveSet' | 'loadSet' | 'nameSet' | 'delSet';
+  def?: string; slot?: string; n?: number; price?: number; id?: number; mode?: '1v1' | '2v2'; from?: string; to?: string; name?: string;
 }
 export interface CChat { t: 'chat'; m: string; }
 export interface CPing { t: 'ping'; c: number; }
@@ -23,7 +23,7 @@ export interface SWelcome { t: 'welcome'; id: number; token: string; name: strin
 export interface SRoom { t: 'room'; layout: RoomLayout; dungeon?: number; team?: number; }
 /** 持ち物と装備（変わったときに送る） */
 /** boxes = 自分の保管箱 [id, x, y, 中身の数, 偽装が解けていれば回収可能になるまでの秒(なければ-1)] */
-export interface SProf { t: 'prof'; credits: number; storage: Cargo; equip: Equip; wins: number; losses: number; queued: string; fuelLoad: number; boxes: [number, number, number, number, number][]; shopDay: number; }
+export interface SProf { t: 'prof'; credits: number; storage: Cargo; equip: Equip; wins: number; losses: number; queued: string; fuelLoad: number; boxes: [number, number, number, number, number][]; shopDay: number; /** アウトフィッターに保存した機体のセット */ sets: { i: number; name: string; equip: Equip }[]; }
 /** 開いている保管箱の中身（id=0 で閉じた） */
 export interface SBox { t: 'box'; id: number; items: Cargo; /** 自分の保管箱か（ほかの人のチェストは持っていくだけ） */ mine?: 0 | 1; }
 export interface YouState {

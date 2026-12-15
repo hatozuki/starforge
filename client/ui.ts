@@ -1,6 +1,8 @@
 // 格納庫（出撃準備）・製作・ショップ・取引所・コロシアム・飛行中の積荷パネル・チャット・お知らせ
-import { CHEST_SLOTS, FUEL_KG, ITEMS, RECIPES, SHOP_ALWAYS, dailyShop, fuelKg, isAmmo, itemName, shipStats, shopPrice } from '../shared/defs';
+import { CHEST_SLOTS, FUEL_KG, LOADOUT_SLOTS, SLOTS, SLOT_JA, type Equip, ITEMS, RECIPES, SHOP_ALWAYS, dailyShop, fuelKg, isAmmo, itemName, shipStats, shopPrice } from '../shared/defs';
 import { S, el } from './state';
+import { icon } from './icons';
+import { shipPanel } from './inv';
 
 const $ = (s: string) => document.querySelector(s) as HTMLElement;
 let tab = 'ship';
@@ -124,17 +126,45 @@ export function renderMenu() {
   }
 }
 
-/** 整備 > 燃料: 拠点で補給する燃料の量（機体は全員共通なので乗り換えはない） */
+/** アウトフィッター: 機体プレビュー（付け替え）＋ 機体のセット10個 ＋ 燃料の補給量 */
 function renderShipTab(body: HTMLElement) {
   const P = S.prof, s = shipStats(P.equip);
+  body.className = 'pbody outfit';
+  const left = el('div', { class: 'hcol' }, ...shipPanel());
+  const right = el('div', { class: 'hcol' });
+  // 機体のセット
+  const same = (e: Equip) => SLOTS.every(k => (e[k] ?? '') === (P.equip[k] ?? ''));
+  const list = el('div', { class: 'sets' });
+  for (let i = 0; i < LOADOUT_SLOTS; i++) {
+    const set = P.sets?.find(x => x.i === i);
+    const icons = el('div', { class: 'ic' }, ...(set ? SLOTS.filter(k => set.equip[k]).map(k => el('img', { src: icon(set.equip[k]!, itemName(set.equip[k]!)), alt: itemName(set.equip[k]!), title: `${SLOT_JA[k]}: ${itemName(set.equip[k]!)}` })) : []));
+    list.append(el('div', { class: 'setrow' + (set && same(set.equip) ? ' on' : '') }, el('b', {}, String(i + 1)),
+      el('div', {}, el('div', {}, set ? set.name : el('span', { class: 'note' }, '空き')), icons),
+      el('div', { class: 'acts2' },
+        set ? btn('呼び出す', () => st('loadSet', { n: i }), 'pri', same(set.equip)) : null,
+        btn(set ? '上書き' : '今の機体を保存', () => namePrompt(set ? set.name : `セット${i + 1}`, name => st('saveSet', { n: i, name }), set ? `セット${i + 1}を今の機体で上書きします` : '今の機体をこの番号に保存します')),
+        set ? btn('…', () => sheet(set.name, 'このセットの名前を変えるか、消します', [
+          { label: '名前を変える', run: () => setTimeout(() => namePrompt(set.name, name => st('nameSet', { n: i, name }), '新しい名前'), 0) },
+          { label: '消す', run: () => st('delSet', { n: i }) }])) : null)));
+  }
+  right.append(el('section', { class: 'hp' }, el('div', { class: 'phd' }, el('span', {}, '機体のセット'), el('span', { class: 'note' }, `${P.sets?.length ?? 0}/${LOADOUT_SLOTS}`)),
+    el('div', { class: 'pbx' }, el('p', { class: 'note' }, '呼び出すと、足りない部品を戦利品保管庫と物資保管倉庫から探して付け替えます。外した部品は保管庫（入らなければ倉庫）へ。'), list)));
+  // 燃料
   const fuel = el('input', { type: 'range', min: '0', max: '100', step: '10', value: String(P.fuelLoad), 'aria-label': '補給する燃料の量' }) as HTMLInputElement;
   const lbl = el('b', {}, `${P.fuelLoad}%（${fuelKg(P.fuelLoad).toFixed(1)}kg）`);
   fuel.oninput = () => { lbl.textContent = `${fuel.value}%（${fuelKg(Number(fuel.value)).toFixed(1)}kg）`; };
   fuel.onchange = () => st('fuel', { n: Number(fuel.value) });
-  body.append(el('h3', {}, '燃料の補給量'), el('p', { class: 'note' }, `貯蔵タンク（${s.tankCap}kg）は弾薬と燃料で分け合います。満タン（100%）は${FUEL_KG}kg。燃料を減らすと弾薬を多く積めます。`),
-    el('div', { class: 'fuelset' }, lbl, fuel),
-    el('h3', {}, '機体のカスタマイズ・チップ変更'), el('p', { class: 'note' }, '武器・防御・エンジン・カスタム（チップ）の付け替えは「持ち物」の機体図から。持ち物はどこでも開けます。'),
-    btn('機体のカスタマイズを開く', () => (window as any).__openInv?.(), 'pri'));
+  right.append(el('section', { class: 'hp' }, el('div', { class: 'phd' }, el('span', {}, '燃料の補給量')),
+    el('div', { class: 'pbx' }, el('p', { class: 'note' }, `貯蔵タンク（${s.tankCap}kg）は弾薬と燃料で分け合います。満タンは${FUEL_KG}kg。`), el('div', { class: 'fuelset' }, lbl, fuel))));
+  body.append(left, right);
+}
+/** 名前を入れる小さな画面 */
+function namePrompt(def: string, done: (name: string) => void, sub: string) {
+  const s = $('#sheet'), body = $('#sheetBody'); body.textContent = '';
+  const inp = el('input', { type: 'text', maxlength: '16', value: def, 'aria-label': '名前' }) as HTMLInputElement;
+  body.append(el('h3', {}, 'セットの名前'), el('p', { class: 'note' }, sub), inp,
+    el('div', { class: 'acts' }, btn('決定', () => { done(inp.value.trim() || def); closeSheet(); }, 'pri'), btn('やめる', closeSheet, 'ghost')));
+  s.classList.remove('hide'); setTimeout(() => inp.select(), 50);
 }
 export function listPrompt(def: string, n: number) {
   const s = $('#sheet'), body = $('#sheetBody'); body.textContent = '';

@@ -30,7 +30,7 @@ function gear(g: G, c1: string, c2: string) {
 function chipBoard(g: G, body: string, pin: string, mark?: string, markColor = '#fff') {
   g.fillStyle = pin; for (let i = 0; i < 4; i++) { g.fillRect(18 + i * 8, 8, 4, 8); g.fillRect(18 + i * 8, 48, 4, 8); g.fillRect(8, 18 + i * 8, 8, 4); g.fillRect(48, 18 + i * 8, 8, 4); }
   g.beginPath(); g.roundRect(14, 14, 36, 36, 5); g.fillStyle = grad(g, 14, 50, body, '#111823'); g.fill(); outline(g);
-  if (mark) { g.fillStyle = markColor; g.font = 'bold 20px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(mark, 32, 33); }
+  if (mark) { g.fillStyle = markColor; g.font = `bold ${mark.length > 1 ? 16 : 20}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(mark, 32, 33); }
 }
 function plate(g: G) {
   for (let i = 2; i >= 0; i--) { g.beginPath(); g.roundRect(10 + i * 3, 18 + i * 6, 42, 14, 3); g.fillStyle = grad(g, 18 + i * 6, 32 + i * 6, '#e4ebf2', '#7d8a96'); g.fill(); outline(g, 2); }
@@ -121,10 +121,13 @@ const DRAW: Record<string, (g: G) => void> = {
   emp: bolt, flare: sparkle, barrier: shield,
   engine_std: g => engine(g, false), engine_tuned: g => engine(g, true),
   booster_std: g => booster(g, false), booster_hi: g => booster(g, true),
-  chip_safe: g => chipBoard(g, '#1f4a3a', '#9fe8b4', 'M', '#5be37d'),
-  chip_cargo: g => chipBoard(g, '#4a3a1f', '#ffd36a', 'C', '#ffb547'),
+  chip_bank_slot: g => chipBoard(g, '#1f4a3a', '#9fe8b4', 'M+', '#5be37d'),
+  chip_bank_kg: g => chipBoard(g, '#1f4a3a', '#9fe8b4', 'Mk', '#5be37d'),
+  chip_cargo_slot: g => chipBoard(g, '#4a3a1f', '#ffd36a', 'C+', '#ffb547'),
+  chip_cargo_kg: g => chipBoard(g, '#4a3a1f', '#ffd36a', 'Ck', '#ffb547'),
+  chip_tank_slot: g => chipBoard(g, '#4a1f2a', '#ffb3b3', 'T+', '#ff8a8a'),
   chip_radar: g => chipBoard(g, '#1f3a4a', '#9fd8ff', 'R', '#4fb3ff'),
-  chip_tank: g => chipBoard(g, '#4a1f2a', '#ffb3b3', 'T', '#ff8a8a'),
+  chip_tank_kg: g => chipBoard(g, '#4a1f2a', '#ffb3b3', 'Tk', '#ff8a8a'),
   cannon, aim_gun: aimGun, cus_turn: turnMod, cus_load: loadMod,
 };
 

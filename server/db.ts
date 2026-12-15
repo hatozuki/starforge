@@ -1,6 +1,6 @@
 import Database from 'better-sqlite3';
 import { createHash, randomBytes } from 'node:crypto';
-import { DEFAULT_EQUIP, ITEMS, RECIPES, SLOTS, START_CREDITS, fitsSlot, type Cargo, type Equip, type Slot } from '../shared/defs';
+import { DEFAULT_EQUIP, ITEMS, RECIPES, RENAMED, SLOTS, START_CREDITS, fitsSlot, type Cargo, type Equip, type Slot } from '../shared/defs';
 
 /** 失敗したときに画面へ出す理由つきの例外 */
 export class Refuse extends Error {}
@@ -43,12 +43,21 @@ export class Store {
     // v1.4: ハザードに置く保管箱（中身は items の loc='box:<id>'）
     this.db.exec(`CREATE TABLE IF NOT EXISTS boxes(id INTEGER PRIMARY KEY, account_id INTEGER NOT NULL, x REAL NOT NULL, y REAL NOT NULL,
       v INTEGER NOT NULL, rot REAL NOT NULL, exposed_at INTEGER, created_at INTEGER NOT NULL)`);
+    // v1.5: 拡張チップを6種類に分けた（古い名前を新しい名前へ）。機体のセットの保存
+    for (const [o, n] of Object.entries(RENAMED)) {
+      for (const r of this.db.prepare('SELECT id, account_id, qty, loc FROM items WHERE def=?').all(o) as any[]) {
+        this.db.prepare(`INSERT INTO items(account_id,def,qty,loc) VALUES(?,?,?,?) ON CONFLICT(account_id,def,loc) DO UPDATE SET qty=qty+excluded.qty`).run(r.account_id, n, r.qty, r.loc);
+        this.db.prepare('DELETE FROM items WHERE id=?').run(r.id);
+      }
+      this.db.prepare('UPDATE market SET def=? WHERE def=?').run(n, o);
+    }
+    this.db.exec(`CREATE TABLE IF NOT EXISTS loadouts(account_id INTEGER NOT NULL, idx INTEGER NOT NULL, name TEXT NOT NULL, equip TEXT NOT NULL, PRIMARY KEY(account_id, idx))`);
     // v1.3: 機体は全員共通、11枠へ。古い枠（primary・secondary・utility・chip…）の部品を新しい枠へ移す。入らなければ倉庫へ
     const old = this.db.prepare("SELECT id, account_id, def, loc FROM items WHERE loc LIKE 'equip%' ORDER BY id").all() as any[];
     const taken = new Set<string>();
-    for (const r of old) { const s = String(r.loc).slice(6); if ((SLOTS as string[]).includes(s)) taken.add(r.account_id + ':' + s); }
+    for (const r of old) { const s = String(r.loc).slice(6); if ((SLOTS as string[]).includes(s) && fitsSlot(r.def, s as Slot)) taken.add(r.account_id + ':' + s); }
     for (const r of old) {
-      const s = String(r.loc).slice(6); if ((SLOTS as string[]).includes(s)) continue;
+      const s = String(r.loc).slice(6); if ((SLOTS as string[]).includes(s) && fitsSlot(r.def, s as Slot)) continue;
       const k = ITEMS[r.def]?.stats?.kind;
       const want: Slot[] = k === 'bullet' ? ['atkC', 'atkL', 'atkR'] : k === 'missile' || k === 'mine' ? ['atkL', 'atkR', 'atkC'] : k === 'emp' ? ['atkR', 'atkL', 'atkC']
         : SLOTS.filter(x => fitsSlot(r.def, x));
@@ -146,6 +155,20 @@ export class Store {
   setEquip(acc: number, slot: string, def: string | null) {
     this.db.prepare('DELETE FROM items WHERE account_id=? AND loc=?').run(acc, 'equip:' + slot);
     if (def) this.db.prepare('INSERT INTO items(account_id,def,qty,loc) VALUES(?,?,1,?)').run(acc, def, 'equip:' + slot);
+  }
+  // ---------- 機体のセット（アウトフィッター） ----------
+  loadouts(acc: number): { i: number; name: string; equip: Equip }[] {
+    return (this.db.prepare('SELECT idx, name, equip FROM loadouts WHERE account_id=? ORDER BY idx').all(acc) as any[]).map(r => ({ i: r.idx, name: r.name, equip: JSON.parse(r.equip) }));
+  }
+  saveLoadout(acc: number, idx: number, name: string, equip: Equip) {
+    this.db.prepare('INSERT INTO loadouts(account_id,idx,name,equip) VALUES(?,?,?,?) ON CONFLICT(account_id,idx) DO UPDATE SET name=excluded.name, equip=excluded.equip').run(acc, idx, name, JSON.stringify(equip));
+  }
+  deleteLoadout(acc: number, idx: number) { this.db.prepare('DELETE FROM loadouts WHERE account_id=? AND idx=?').run(acc, idx); }
+  /** 倉庫の中身を丸ごと書き換える（セットの呼び出しで部品を出し入れしたとき） */
+  setStorage(acc: number, c: Cargo) {
+    this.db.prepare("DELETE FROM items WHERE account_id=? AND loc='storage'").run(acc);
+    const ins = this.db.prepare("INSERT INTO items(account_id,def,qty,loc) VALUES(?,?,?,'storage')");
+    for (const [d, q] of Object.entries(c)) if (q > 0) ins.run(acc, d, q);
   }
   setFuelLoad(acc: number, pct: number) { this.db.prepare('UPDATE accounts SET fuel_load=? WHERE id=?').run(pct, acc); }
   /** 置き場所の間でアイテムを動かす（倉庫・戦利品保管庫・メモリーバンク・弾薬）。容量の確認は呼ぶ側で行う */

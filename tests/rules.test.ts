@@ -23,7 +23,7 @@ const dock = (p: Player) => { place(p, st.x + 50, st.y); hold(p); w.step(); asse
 const ok = (m: string) => console.log('✓ ' + m);
 /** 拠点の施設の上へ動かす */
 const at = (p: Player, k: FacKind) => { const f = FACILITIES.find(x => x.station === st.id && x.kind === k)!; place(p, f.x + 20, f.y); hold(p); w.step(); assert.equal(p.fac, k, `${p.name}が${k}にいない`); };
-const NEED: Record<string, FacKind> = { move: 'storage', depositAll: 'storage', restock: 'storage', fuel: 'outfit', craft: 'fab', sell: 'trade', buy: 'trade', list: 'trade', buyl: 'trade', cancel: 'trade', queue: 'arena', unqueue: 'arena' };
+const NEED: Record<string, FacKind> = { saveSet: 'outfit', loadSet: 'outfit', nameSet: 'outfit', delSet: 'outfit', move: 'storage', depositAll: 'storage', restock: 'storage', fuel: 'outfit', craft: 'fab', sell: 'trade', buy: 'trade', list: 'trade', buyl: 'trade', cancel: 'trade', queue: 'arena', unqueue: 'arena' };
 const wipe = (p: Player) => { (store as any).db.prepare("DELETE FROM items WHERE account_id=? AND loc IN ('storage','cargo')").run(p.acc); p.cargo = {}; (w as any).recalc(p); };
 const stn = (p: Player, m: any) => { if (NEED[m.k] && p.fac !== NEED[m.k]) at(p, NEED[m.k]); w.station(p, m); };
 
@@ -126,15 +126,20 @@ for (const s of ['defC', 'defR', 'defL', 'defB', 'atkR', 'cusR', 'atkL']) w.act(
 w.act(A, { t: 'act', k: 'unequip', slot: 'cusL' }); assert.equal(A.st.equipKg, 3); dock(A);
 stn(A, { t: 'st', k: 'depositAll' });
 
-// --- カスタム2枠 ---
-(store as any).tx(() => (store as any).add(A.acc, 'chip_cargo', 'storage', 2, 'test'));
-const cap0 = A.st.cargoCap, slots0 = A.st.cargoSlots;
-w.act(A, { t: 'act', k: 'move', def: 'chip_cargo', from: 'storage', to: 'cargo', n: 2 });
-w.act(A, { t: 'act', k: 'equip', def: 'chip_cargo' }); w.act(A, { t: 'act', k: 'equip', def: 'chip_cargo' });
-assert.equal(A.equip.cusL, 'chip_cargo'); assert.equal(A.equip.cusR, 'chip_cargo'); assert.equal(A.st.cargoCap, cap0 + 16); assert.equal(A.st.cargoSlots, slots0 + 12);
-ok('カスタムは左右の翼に2枠。積載拡張モジュール2個で保管庫 +12マス・+16kg');
-w.act(A, { t: 'act', k: 'unequip', slot: 'cusR' }); w.act(A, { t: 'act', k: 'unequip', slot: 'cusL' });
-assert.equal(A.cargo.chip_cargo, 2); stn(A, { t: 'st', k: 'depositAll' });
+// --- 拡張チップ3枠（持ち物欄の拡張。機体の重量限界には数えない） ---
+for (const d of ['chip_cargo_slot', 'chip_cargo_kg', 'chip_tank_slot', 'chip_bank_kg']) (store as any).tx(() => (store as any).add(A.acc, d, 'cargo', 1, 'test'));
+A.cargo = store.get(A.acc, 'cargo');
+const st0 = A.st;
+for (const d of ['chip_cargo_slot', 'chip_cargo_kg', 'chip_tank_slot']) w.act(A, { t: 'act', k: 'equip', def: d });
+assert.deepEqual([A.equip.chip1, A.equip.chip2, A.equip.chip3], ['chip_cargo_slot', 'chip_cargo_kg', 'chip_tank_slot']); assert.equal(A.cargo.chip_bank_kg, 1);
+assert.equal(A.st.cargoSlots, st0.cargoSlots + 6); assert.equal(A.st.cargoCap, st0.cargoCap + 8); assert.equal(A.st.tankSlots, st0.tankSlots + 1); assert.equal(A.st.equipKg, st0.equipKg);
+ok('拡張チップは3枠。保管庫スロット拡張+6マス・重量UP+8kg・タンクスロット拡張+1マス。重量限界には数えない');
+w.act(A, { t: 'act', k: 'equip', def: 'chip_bank_kg', slot: 'cusL' }); assert.equal(A.equip.cusL, undefined); ok('拡張チップは機体のカスタム枠には付かない');
+(store as any).tx(() => (store as any).add(A.acc, 'ore_iron', 'cargo', 60, 'test')); A.cargo = store.get(A.acc, 'cargo');
+w.act(A, { t: 'act', k: 'unequip', slot: 'chip2' }); assert.equal(A.equip.chip2, 'chip_cargo_kg'); ok('外すと中身が入りきらなくなるチップは外せない');
+(store as any).db.prepare("DELETE FROM items WHERE account_id=? AND def='ore_iron' AND loc='cargo'").run(A.acc); A.cargo = store.get(A.acc, 'cargo');
+for (const s of ['chip1', 'chip2', 'chip3']) w.act(A, { t: 'act', k: 'unequip', slot: s });
+wipe(A);
 
 // --- マス目の上限と、宇宙での装備・捨てる ---
 wipe(A);
@@ -282,6 +287,36 @@ assert.equal(B2, B); ok('同じトークンで再接続すると同じ機体に�
 const bx = B.x; B.inv = 0;
 for (let i = 1; i <= 30; i++) { w.input(B, { s: i, mx: 1, my: 0, a: 0, w: 0, b: 0 }); w.step(); }
 assert.ok(B.x > bx + 50, '再接続後、番号1からの操作が受け付けられていない'); ok('ページを開き直しても（番号が1に戻っても）操作が効く');
+// --- アウトフィッター: 機体のセット ---
+{ if (!A.alive) run(16); A.combat = 0; wipe(A);
+  for (const d of ['missile_launcher', 'barrier', 'chip_cargo_slot']) (store as any).tx(() => (store as any).add(A.acc, d, 'cargo', 1, 'test'));
+  A.cargo = store.get(A.acc, 'cargo');
+  for (const d of ['missile_launcher', 'barrier', 'chip_cargo_slot']) w.act(A, { t: 'act', k: 'equip', def: d });
+  const clean = (e: any) => JSON.stringify(Object.fromEntries(Object.entries(e).filter(([, v]) => v).sort()));
+  const setA = clean(A.equip);
+  w.station(A, { t: 'st', k: 'saveSet', n: 0, name: '攻撃型' }); assert.equal(last('a', 'toast').ok, false); ok('セットの保存はアウトフィッターでだけ');
+  stn(A, { t: 'st', k: 'saveSet', n: 0, name: '攻撃型' }); assert.equal(last('a', 'prof').sets[0].name, '攻撃型');
+  for (const s of ['atkL', 'defL', 'chip1']) w.act(A, { t: 'act', k: 'unequip', slot: s });
+  stn(A, { t: 'st', k: 'move', def: 'missile_launcher', from: 'cargo', to: 'storage', n: 1 }); at(A, 'outfit');
+  assert.equal(A.equip.atkL, undefined);
+  stn(A, { t: 'st', k: 'loadSet', n: 0 });
+  assert.equal(clean(A.equip), setA); assert.deepEqual(A.cargo, {}); assert.equal(store.get(A.acc, 'storage').missile_launcher, undefined);
+  assert.equal(clean(store.equip(A.acc)), setA); ok('保存したセットを呼び出すと、保管庫と倉庫から部品を集めて付け直す');
+  w.act(A, { t: 'act', k: 'unequip', slot: 'defL' }); w.act(A, { t: 'act', k: 'drop', def: 'barrier', n: 1 });
+  stn(A, { t: 'st', k: 'loadSet', n: 0 }); assert.equal(A.equip.defL, undefined); assert.ok(/足りない部品: バリア/.test(last('a', 'toast').m)); ok('部品が足りないときは、その枠を空けて知らせる');
+  stn(A, { t: 'st', k: 'saveSet', n: 10 }); assert.equal(last('a', 'toast').ok, false); ok('セットは10個まで');
+  for (const s of ['atkL', 'chip1']) w.act(A, { t: 'act', k: 'unequip', slot: s }); wipe(A); }
+
+// --- 古い拡張チップの移行 ---
+{ const f2 = '/tmp/sf-mig.db'; for (const x of ['', '-wal', '-shm']) rmSync(f2 + x, { force: true });
+  const s2 = new Store(f2); const acc = s2.login(undefined, undefined, 'x', 'blue', 'frame').id;
+  (s2 as any).db.prepare("DELETE FROM items WHERE account_id=?").run(acc);
+  for (const [d, l] of [['chip_cargo', 'equip:cusL'], ['chip_safe', 'equip:cusR'], ['chip_tank', 'storage'], ['chip_radar', 'equip:cusL']] as const) (s2 as any).db.prepare('INSERT OR IGNORE INTO items(account_id,def,qty,loc) VALUES(?,?,1,?)').run(acc, d, l);
+  (s2 as any).db.prepare("UPDATE items SET loc='equip:chip' WHERE def='chip_radar'").run();
+  s2.close(); const s3 = new Store(f2);
+  const eq = s3.equip(acc); assert.deepEqual([eq.chip1, eq.chip2].sort(), ['chip_bank_slot', 'chip_cargo_slot']); assert.equal(eq.cusL, 'chip_radar'); assert.equal(s3.get(acc, 'storage').chip_tank_kg, 1);
+  s3.close(); ok('古い拡張チップは新しいチップに置き換わり、チップ枠へ移る'); }
+
 // --- 残骸・遮蔽物、復活時間 ---
 { let rock: any = null; for (let cx = 20; cx < 160 && !rock; cx++) rock = propsInCell(cx, 40).find(o => o.kind === 0);
   const n = propsNear(STATIONS[0].x + 20000, STATIONS[0].y + 20000, 6000).length; assert.ok(n > 30, `残骸が少ない(${n})`); ok(`ハザードには残骸と小惑星がある（12km四方に${n}個）`);
