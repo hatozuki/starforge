@@ -38,6 +38,16 @@ $('#goBtn').onclick = () => {
   $('#lstatus').textContent = '接続中…'; wantOnline = true; connect();
 };
 
+/* ================= スマホでの意図しない拡大を防ぐ ================= */
+// iPhone の Safari は「拡大禁止」の設定を無視するため、2本指の操作とダブルタップによる拡大をここで止める
+document.addEventListener('gesturestart', e => e.preventDefault(), { passive: false } as any);
+document.addEventListener('gesturechange', e => e.preventDefault(), { passive: false } as any);
+document.addEventListener('touchmove', e => { if (e.touches.length > 1 && !(e.target as HTMLElement).closest('#touch')) e.preventDefault(); }, { passive: false });
+let lastTouchEnd = 0;
+document.addEventListener('touchend', e => { const now = Date.now(); if (now - lastTouchEnd < 300 && !(e.target as HTMLElement).closest('input,select,button')) e.preventDefault(); lastTouchEnd = now; }, { passive: false });
+// もし拡大されてしまっても、画面を回転・リサイズすれば元の大きさで描き直す
+addEventListener('resize', () => window.scrollTo(0, 0));
+
 /* ================= 通信 ================= */
 let ws: WebSocket | null = null, wantOnline = false, retry = 0, pingMs = 0;
 function connect() {
