@@ -44,7 +44,15 @@ document.addEventListener('gesturestart', e => e.preventDefault(), { passive: fa
 document.addEventListener('gesturechange', e => e.preventDefault(), { passive: false } as any);
 document.addEventListener('touchmove', e => { if (e.touches.length > 1 && !(e.target as HTMLElement).closest('#touch')) e.preventDefault(); }, { passive: false });
 let lastTouchEnd = 0;
-document.addEventListener('touchend', e => { const now = Date.now(); if (now - lastTouchEnd < 300 && !(e.target as HTMLElement).closest('input,select,button')) e.preventDefault(); lastTouchEnd = now; }, { passive: false });
+document.addEventListener('touchend', e => {
+  const now = Date.now(), t = e.target as HTMLElement;
+  if (now - lastTouchEnd < 350 && !t.closest('input,select,textarea')) {
+    e.preventDefault();                                     // 2回目のタップでは拡大させない
+    if (t.closest('button')) (t.closest('button') as HTMLButtonElement).click();   // ボタンなら押した扱いにする
+  }
+  lastTouchEnd = now;
+}, { passive: false });
+document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
 // もし拡大されてしまっても、画面を回転・リサイズすれば元の大きさで描き直す
 addEventListener('resize', () => window.scrollTo(0, 0));
 

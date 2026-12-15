@@ -12,7 +12,7 @@
 <title>STARFORGE</title>
 <style>
 :root{--ink:#e6eef8;--mut:#8fa3bd;--acc:#ffb547;--safe:#5be37d;--haz:#ff5d5d;--pan:rgba(8,14,30,.82);--line:rgba(140,170,220,.25)}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;min-width:0}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;min-width:0;touch-action:manipulation}  /* manipulation = ダブルタップで拡大しない */
 html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;touch-action:none;-ms-touch-action:none;user-select:none;-webkit-user-select:none;
   background:#050816 url(assets/fx/starfield_tile_1024.png) repeat;color:var(--ink);font:15px/1.45 "Hiragino Sans","Noto Sans JP","Yu Gothic UI",system-ui,sans-serif}
 #game{position:fixed;inset:0}
@@ -74,7 +74,8 @@ input,select{background:#0b1730;border:1px solid var(--line);border-radius:10px;
 .hullgrid img{width:48px;height:48px;transform:rotate(-90deg)}.hullgrid small{font-size:11px;color:var(--mut)}
 @media(max-width:600px){.hullgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 /* タッチ */
-#touch{position:fixed;inset:0;z-index:4;touch-action:none}
+#touch,#touch *,.stick,#game,#game *{touch-action:none!important}
+#touch{position:fixed;inset:0;z-index:4}
 #game canvas{touch-action:none}
 .stick{position:fixed;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;border:2px solid rgba(255,255,255,.25);background:rgba(255,255,255,.06);pointer-events:none;z-index:5}
 .stick i{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px;border-radius:50%;background:rgba(255,255,255,.3)}
