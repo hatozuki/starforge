@@ -10,9 +10,10 @@ export class Refuse extends Error {}
 // アイテムの出入りは必ずトランザクションの中で「数を確かめてから」動かす。
 export class Store {
   db: Database.Database;
-  constructor(file: string) {
-    this.db = new Database(file);
-    this.db.pragma('journal_mode = WAL');
+  /** file = DBファイルの場所。Buffer を渡すと、保存してあった中身からメモリ上に復元する */
+  constructor(file: string | Buffer) {
+    this.db = new Database(file as any);
+    if (typeof file === 'string' && file !== ':memory:') this.db.pragma('journal_mode = WAL');
     this.db.pragma('synchronous = NORMAL');
     this.db.pragma('foreign_keys = ON');
     this.db.exec(`
@@ -213,5 +214,8 @@ export class Store {
   // ---------- ダンジョン ----------
   dungeonRespawnAt(id: number) { return ((this.db.prepare('SELECT respawn_at FROM dungeons WHERE id=?').get(id) as any)?.respawn_at ?? 0) as number; }
   setDungeonCleared(id: number, respawnAt: number) { this.db.prepare('INSERT INTO dungeons(id,respawn_at) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET respawn_at=excluded.respawn_at').run(id, respawnAt); }
+  /** 前回から変更があったか（スナップショット保存の判定用） */
+  changeCount() { return (this.db.prepare('SELECT total_changes() AS n').get() as any).n as number; }
+  serialize() { return this.db.serialize(); }
   close() { this.db.close(); }
 }

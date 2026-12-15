@@ -54,9 +54,11 @@ function connect() {
   sock.onclose = () => {
     if (ws !== sock) return; ws = null;
     if (!wantOnline) return;
-    const wait = Math.min(8000, 500 * 2 ** retry++);
-    const msg = `接続が切れました。${Math.ceil(wait / 1000)}秒後に再接続します…`;
-    $('#netmsg').textContent = msg; if (!game) $('#lstatus').textContent = msg + '（サーバーが動いているか確認してください）';
+    const wait = Math.min(5000, 500 * 2 ** retry++);
+    // 無料サーバーは誰もいないと眠っている。/health を開いて起こしながら、つながるまで待つ
+    try { fetch(SERVER_URL.replace(/^ws/, 'http').replace(/\/ws$/, '/health'), { mode: 'no-cors', cache: 'no-store' }).catch(() => {}); } catch { /* 起こせなくても再接続は続ける */ }
+    const msg = game ? `接続が切れました。再接続しています…` : `サーバーを起こしています。しばらく誰もいなかったときは1分ほどかかります…（${retry}回目）`;
+    $('#netmsg').textContent = msg; if (!game) $('#lstatus').textContent = msg;
     setTimeout(connect, wait);
   };
 }

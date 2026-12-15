@@ -602,6 +602,8 @@ export class World {
       }
     }
   }
+  /** 終了前に全員の位置とHPを保存 */
+  saveAll() { for (const p of this.players.values()) this.store.savePos(p.acc, p.room === this.space && p.alive ? p.x : null, p.room === this.space && p.alive ? p.y : null, p.hp, p.fuel); }
   stats() {
     let enemies = 0; for (const r of this.rooms.values()) enemies += r.enemies.size;
     return { tick: this.tick, players: this.players.size, rooms: this.rooms.size, enemies, awakeSectors: this.sectorSeen.size };

@@ -1,7 +1,7 @@
 # STARFORGE v1.0
 
 2D宇宙探索・戦闘・クラフトのオンラインPvPvE。PC（キーボード＋マウス）でもスマホ（タッチ）でも、URLを開くだけで遊べます。
-画面は GitHub Pages、ゲームサーバーは Oracle Cloud の無料VMで動かし、**月額0円**で運営できます。公開手順は [`deploy/SETUP.md`](deploy/SETUP.md)。
+画面は GitHub Pages、ゲームサーバーは Render の無料プラン、データは Neon の無料 PostgreSQL に置き、**月額0円**で運営できます。公開手順は [`deploy/SETUP.md`](deploy/SETUP.md)。
 
 ## 遊びの1周
 1. **出撃準備**: 拠点で機体を選び、装備を付け替える（重さが上限に近いほど遅く、旋回も鈍くなる）
@@ -40,4 +40,6 @@
 | `server/` | ゲームサーバー（`game.ts` ゲーム本体、`db.ts` データベース、`rules.json` 撃墜ルール） |
 | `client/` | ゲーム画面（Phaser 3）。`ui.ts` が拠点メニュー |
 | `deploy/` | 公開手順と設定ファイル |
-| `.github/workflows/` | GitHub Pages への公開と、サーバーの自動更新 |
+| `.github/workflows/` | GitHub Pages への公開 |
+| `render.yaml` | Render のサーバー設定 |
+| `server/persist.ts` | データを Neon（PostgreSQL）へ丸ごと保存・復元 |

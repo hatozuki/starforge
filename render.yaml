@@ -1,0 +1,18 @@
+# Render の設定（Blueprint）。Render の画面で「New → Blueprint」からこのリポジトリを選ぶと、この内容でサーバーが作られる。
+services:
+  - type: web
+    name: starforge
+    runtime: node
+    plan: free
+    region: singapore          # 日本から一番近い地域
+    buildCommand: npm ci && npm run build:server
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeploy: true            # GitHub の main が更新されたら自動でサーバーも更新
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: ALLOWED_ORIGINS
+        value: https://hatozuki.github.io
+      - key: DATABASE_URL       # Neon の接続文字列を Render の画面で貼り付ける
+        sync: false
