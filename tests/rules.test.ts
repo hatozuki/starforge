@@ -287,25 +287,30 @@ assert.equal(B2, B); ok('同じトークンで再接続すると同じ機体に�
 const bx = B.x; B.inv = 0;
 for (let i = 1; i <= 30; i++) { w.input(B, { s: i, mx: 1, my: 0, a: 0, w: 0, b: 0 }); w.step(); }
 assert.ok(B.x > bx + 50, '再接続後、番号1からの操作が受け付けられていない'); ok('ページを開き直しても（番号が1に戻っても）操作が効く');
-// --- アウトフィッター: 機体のセット ---
+// --- アウトフィッター: 機体のセット（部品ごとしまって入れ替える） ---
 { if (!A.alive) run(16); A.combat = 0; wipe(A);
-  for (const d of ['missile_launcher', 'barrier', 'chip_cargo_slot']) (store as any).tx(() => (store as any).add(A.acc, d, 'cargo', 1, 'test'));
+  for (const d of ['missile_launcher', 'barrier', 'chip_cargo_slot', 'cannon']) (store as any).tx(() => (store as any).add(A.acc, d, 'cargo', 1, 'test'));
   A.cargo = store.get(A.acc, 'cargo');
   for (const d of ['missile_launcher', 'barrier', 'chip_cargo_slot']) w.act(A, { t: 'act', k: 'equip', def: d });
   const clean = (e: any) => JSON.stringify(Object.fromEntries(Object.entries(e).filter(([, v]) => v).sort()));
-  const setA = clean(A.equip);
-  w.station(A, { t: 'st', k: 'saveSet', n: 0, name: '攻撃型' }); assert.equal(last('a', 'toast').ok, false); ok('セットの保存はアウトフィッターでだけ');
-  stn(A, { t: 'st', k: 'saveSet', n: 0, name: '攻撃型' }); assert.equal(last('a', 'prof').sets[0].name, '攻撃型');
-  for (const s of ['atkL', 'defL', 'chip1']) w.act(A, { t: 'act', k: 'unequip', slot: s });
-  stn(A, { t: 'st', k: 'move', def: 'missile_launcher', from: 'cargo', to: 'storage', n: 1 }); at(A, 'outfit');
-  assert.equal(A.equip.atkL, undefined);
+  const setA = clean(A.equip), cargo0 = JSON.stringify(A.cargo), stor0 = JSON.stringify(store.get(A.acc, 'storage'));
+  w.station(A, { t: 'st', k: 'loadSet', n: 1 }); assert.equal(last('a', 'toast').ok, false); ok('乗り換えはアウトフィッターでだけ');
+  stn(A, { t: 'st', k: 'nameSet', n: 0, name: '攻撃型' });
+  stn(A, { t: 'st', k: 'loadSet', n: 1 });
+  assert.equal(clean(A.equip), '{}'); assert.equal(JSON.stringify(A.cargo), cargo0); assert.equal(JSON.stringify(store.get(A.acc, 'storage')), stor0);
+  { const parts: Record<string, number> = {}; for (const d of Object.values(JSON.parse(setA)) as string[]) parts[d] = (parts[d] ?? 0) + 1; assert.equal(clean(store.get(A.acc, 'set:0')), clean(parts)); }
+  ok('空のセットに乗り換えると、今の部品はそのままセット1にしまわれる（保管庫も倉庫も変わらない）');
+  w.act(A, { t: 'act', k: 'equip', def: 'cannon' }); assert.equal(A.equip.atkL, 'cannon');
   stn(A, { t: 'st', k: 'loadSet', n: 0 });
-  assert.equal(clean(A.equip), setA); assert.deepEqual(A.cargo, {}); assert.equal(store.get(A.acc, 'storage').missile_launcher, undefined);
-  assert.equal(clean(store.equip(A.acc)), setA); ok('保存したセットを呼び出すと、保管庫と倉庫から部品を集めて付け直す');
-  w.act(A, { t: 'act', k: 'unequip', slot: 'defL' }); w.act(A, { t: 'act', k: 'drop', def: 'barrier', n: 1 });
-  stn(A, { t: 'st', k: 'loadSet', n: 0 }); assert.equal(A.equip.defL, undefined); assert.ok(/足りない部品: バリア/.test(last('a', 'toast').m)); ok('部品が足りないときは、その枠を空けて知らせる');
-  stn(A, { t: 'st', k: 'saveSet', n: 10 }); assert.equal(last('a', 'toast').ok, false); ok('セットは10個まで');
-  for (const s of ['atkL', 'chip1']) w.act(A, { t: 'act', k: 'unequip', slot: s }); wipe(A); }
+  assert.equal(clean(A.equip), setA); assert.equal(clean(store.equip(A.acc)), setA); assert.equal(store.get(A.acc, 'set:1').cannon, 1);
+  const prof = last('a', 'prof'); assert.equal(prof.activeSet, 0); assert.equal(prof.sets.find((x: any) => x.i === 0).name, '攻撃型'); assert.equal(prof.sets.find((x: any) => x.i === 1).equip.atkL, 'cannon');
+  ok('セットに戻ると元の部品がそのまま付き、乗っていた機体はセット2にしまわれる');
+  stn(A, { t: 'st', k: 'loadSet', n: 0 }); assert.equal(last('a', 'toast').ok, false); ok('いま乗っているセットには乗り換えられない');
+  stn(A, { t: 'st', k: 'loadSet', n: 10 }); assert.equal(last('a', 'toast').ok, false); ok('セットは10個まで');
+  // 拡張チップが無いセットに乗り換えると保管庫があふれる場合は断る
+  (store as any).tx(() => (store as any).add(A.acc, 'flare', 'cargo', A.st.cargoSlots, 'test')); A.cargo = store.get(A.acc, 'cargo');
+  stn(A, { t: 'st', k: 'loadSet', n: 1 }); assert.equal(last('a', 'toast').ok, false); assert.equal(clean(A.equip), setA); ok('乗り換えると持ち物が入りきらなくなる場合は断る');
+  for (const s of ['atkL', 'defL', 'chip1']) w.act(A, { t: 'act', k: 'unequip', slot: s }); wipe(A); }
 
 // --- 古い拡張チップの移行 ---
 { const f2 = '/tmp/sf-mig.db'; for (const x of ['', '-wal', '-shm']) rmSync(f2 + x, { force: true });

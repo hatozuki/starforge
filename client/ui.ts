@@ -1,5 +1,5 @@
 // 格納庫（出撃準備）・製作・ショップ・取引所・コロシアム・飛行中の積荷パネル・チャット・お知らせ
-import { CHEST_SLOTS, FUEL_KG, LOADOUT_SLOTS, SLOTS, SLOT_JA, type Equip, ITEMS, RECIPES, SHOP_ALWAYS, dailyShop, fuelKg, isAmmo, itemName, shipStats, shopPrice } from '../shared/defs';
+import { CHEST_SLOTS, FUEL_KG, LOADOUT_SLOTS, SLOTS, SLOT_JA, ITEMS, RECIPES, SHOP_ALWAYS, dailyShop, fuelKg, isAmmo, itemName, shipStats, shopPrice } from '../shared/defs';
 import { S, el } from './state';
 import { icon } from './icons';
 import { shipPanel } from './inv';
@@ -132,23 +132,20 @@ function renderShipTab(body: HTMLElement) {
   body.className = 'pbody outfit';
   const left = el('div', { class: 'hcol' }, ...shipPanel());
   const right = el('div', { class: 'hcol' });
-  // 機体のセット
-  const same = (e: Equip) => SLOTS.every(k => (e[k] ?? '') === (P.equip[k] ?? ''));
-  const list = el('div', { class: 'sets' });
+  // 機体のセット: 部品ごとしまっておき、乗り換えると今の機体と入れ替わる
+  const list = el('div', { class: 'sets' }), act = P.activeSet ?? 0;
   for (let i = 0; i < LOADOUT_SLOTS; i++) {
-    const set = P.sets?.find(x => x.i === i);
-    const icons = el('div', { class: 'ic' }, ...(set ? SLOTS.filter(k => set.equip[k]).map(k => el('img', { src: icon(set.equip[k]!, itemName(set.equip[k]!)), alt: itemName(set.equip[k]!), title: `${SLOT_JA[k]}: ${itemName(set.equip[k]!)}` })) : []));
-    list.append(el('div', { class: 'setrow' + (set && same(set.equip) ? ' on' : '') }, el('b', {}, String(i + 1)),
-      el('div', {}, el('div', {}, set ? set.name : el('span', { class: 'note' }, '空き')), icons),
+    const set = P.sets?.find(x => x.i === i), on = i === act, eq = on ? P.equip : set?.equip ?? {};
+    const parts = SLOTS.filter(k => eq[k]), name = set?.name ?? `セット${i + 1}`;
+    const icons = el('div', { class: 'ic' }, ...parts.map(k => el('img', { src: icon(eq[k]!, itemName(eq[k]!)), alt: itemName(eq[k]!), title: `${SLOT_JA[k]}: ${itemName(eq[k]!)}` })));
+    list.append(el('div', { class: 'setrow' + (on ? ' on' : '') }, el('b', {}, String(i + 1)),
+      el('div', {}, el('div', {}, name, on ? el('span', { class: 'badge' }, '乗っている機体') : null, !on && !parts.length ? el('span', { class: 'note' }, '　（空）') : null), icons),
       el('div', { class: 'acts2' },
-        set ? btn('呼び出す', () => st('loadSet', { n: i }), 'pri', same(set.equip)) : null,
-        btn(set ? '上書き' : '今の機体を保存', () => namePrompt(set ? set.name : `セット${i + 1}`, name => st('saveSet', { n: i, name }), set ? `セット${i + 1}を今の機体で上書きします` : '今の機体をこの番号に保存します')),
-        set ? btn('…', () => sheet(set.name, 'このセットの名前を変えるか、消します', [
-          { label: '名前を変える', run: () => setTimeout(() => namePrompt(set.name, name => st('nameSet', { n: i, name }), '新しい名前'), 0) },
-          { label: '消す', run: () => st('delSet', { n: i }) }])) : null)));
+        on ? null : btn('乗り換える', () => st('loadSet', { n: i }), 'pri'),
+        btn('名前', () => namePrompt(name, nm => st('nameSet', { n: i, name: nm }), `セット${i + 1}の名前`)))));
   }
-  right.append(el('section', { class: 'hp' }, el('div', { class: 'phd' }, el('span', {}, '機体のセット'), el('span', { class: 'note' }, `${P.sets?.length ?? 0}/${LOADOUT_SLOTS}`)),
-    el('div', { class: 'pbx' }, el('p', { class: 'note' }, '呼び出すと、足りない部品を戦利品保管庫と物資保管倉庫から探して付け替えます。外した部品は保管庫（入らなければ倉庫）へ。'), list)));
+  right.append(el('section', { class: 'hp' }, el('div', { class: 'phd' }, el('span', {}, '機体のセット'), el('span', { class: 'note' }, `${LOADOUT_SLOTS}枠`)),
+    el('div', { class: 'pbx' }, el('p', { class: 'note' }, '乗り換えると、今付けている部品はそのままこのセットにしまわれ、選んだセットの部品が付きます（保管庫や倉庫は使いません）。空のセットに乗り換えると部品なしの機体になり、そこに付けた部品がそのセットになります。'), list)));
   // 燃料
   const fuel = el('input', { type: 'range', min: '0', max: '100', step: '10', value: String(P.fuelLoad), 'aria-label': '補給する燃料の量' }) as HTMLInputElement;
   const lbl = el('b', {}, `${P.fuelLoad}%（${fuelKg(P.fuelLoad).toFixed(1)}kg）`);

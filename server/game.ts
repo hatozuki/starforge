@@ -144,7 +144,7 @@ export class World {
     const queued = this.queues['1v1'].includes(p) ? '1v1' : this.queues['2v2'].includes(p) ? '2v2' : '';
     const now = Date.now(), boxes = [...this.boxes.values()].filter(b => b.acc === p.acc)
       .map(b => [b.id, Math.round(b.x), Math.round(b.y), b.n, b.exposedAt ? Math.max(0, Math.round((b.exposedAt + BOX_REVEAL_MIN * 60_000 - now) / 1000)) : -1] as [number, number, number, number, number]);
-    p.conn.send({ t: 'prof', credits: a.credits, storage: this.store.get(p.acc, 'storage'), equip: p.equip, wins: a.wins, losses: a.losses, queued, fuelLoad: p.fuelLoad, boxes, shopDay: shopDay(), sets: this.store.loadouts(p.acc) });
+    p.conn.send({ t: 'prof', credits: a.credits, storage: this.store.get(p.acc, 'storage'), equip: p.equip, wins: a.wins, losses: a.losses, queued, fuelLoad: p.fuelLoad, boxes, shopDay: shopDay(), sets: this.store.sets(p.acc), activeSet: this.store.activeSet(p.acc) });
   }
   private sendMap(p: Player) { p.conn?.send({ t: 'map', found: this.store.discoveries(p.acc) }); }
   /** 近づいたダンジョンを「発見」として記録する（1800以内） */
@@ -304,36 +304,17 @@ export class World {
     if (slotsUsed(p.safe) > ns.bankSlots || kg(p.safe) > ns.bankCap + 1e-9) throw new Refuse('メモリーバンクが入りきらなくなります。先に中身を減らしてください');
     if (slotsUsed(p.ammo) > ns.tankSlots || kg(p.ammo) + fuelKg(p.fuelLoad) > ns.tankCap + 1e-9) throw new Refuse('貯蔵タンクが入りきらなくなります。先に弾薬を減らしてください');
   }
-  /** アウトフィッター: 保存した機体のセットを呼び出す。足りない部品は保管庫→倉庫の順に探し、外れた部品は保管庫（入らなければ倉庫）へ */
-  private loadSet(p: Player, idx: number) {
-    const set = this.store.loadouts(p.acc).find(l => l.i === idx); if (!set) throw new Refuse('そのセットは空です');
-    const cargo = { ...p.cargo }, storage = { ...this.store.get(p.acc, 'storage') }, eq: Equip = {}, missing: string[] = [];
-    const take = (c: Cargo, d: string) => { if ((c[d] ?? 0) <= 0) return false; c[d]--; if (!c[d]) delete c[d]; return true; };
-    const pool = { ...cargo }; for (const s of SLOTS) { const d = p.equip[s]; if (d) pool[d] = (pool[d] ?? 0) + 1; }   // 今付けている部品も使える
-    const fromEquip: Cargo = {}; for (const s of SLOTS) { const d = p.equip[s]; if (d) fromEquip[d] = (fromEquip[d] ?? 0) + 1; }
-    for (const s of SLOTS) {
-      const want = set.equip[s]; if (!want || !fitsSlot(want, s)) continue;
-      if (take(fromEquip, want) || take(cargo, want) || take(storage, want)) eq[s] = want; else missing.push(itemName(want));
-    }
-    for (const [d, n] of Object.entries(fromEquip)) cargo[d] = (cargo[d] ?? 0) + n;   // 使わなくなった部品は保管庫へ
-    const ns = shipStats(eq);
-    if (ns.equipKg > ns.equipCap + 1e-9) throw new Refuse('重量限界を超えるので呼び出せません');
-    // 保管庫に入りきらない部品は倉庫へ
-    for (const d of Object.keys(cargo).filter(d => ITEMS[d]?.part)) {
-      while ((cargo[d] ?? 0) > 0 && (slotsUsed(cargo) > ns.cargoSlots || kg(cargo) > ns.cargoCap + 1e-9)) {
-        if (canFit(storage, d, 1, CHEST_SLOTS, 1e9) < 1) break;
-        take(cargo, d); storage[d] = (storage[d] ?? 0) + 1;
-      }
-    }
-    this.checkHolds(p, ns, cargo);
-    void pool;
-    this.store.tx(() => {
-      this.store.setLoc(p.acc, 'cargo', cargo); this.store.setStorage(p.acc, storage);
-      for (const s of SLOTS) if (p.equip[s] !== eq[s]) this.store.setEquip(p.acc, s, eq[s] ?? null);
-      this.store.log(p.acc, 'loadout', idx, 'outfit', 'equip', 'load-set');
-    });
-    p.cargo = cargo; p.equip = eq; this.recalc(p);
-    this.toast(p, `「${set.name}」を呼び出した${missing.length ? `（足りない部品: ${missing.join('、')}）` : ''}`, !missing.length);
+  /** アウトフィッター: 今の機体（付けている部品そのまま）をしまって、別のセットに乗り換える。部品を倉庫や保管庫に出し入れしないので、容量があふれない */
+  private swapSet(p: Player, to: number) {
+    if (!(to >= 0 && to < LOADOUT_SLOTS)) throw new Refuse('その番号はありません');
+    if (to === this.store.activeSet(p.acc)) throw new Refuse('いま乗っているセットです');
+    if (!p.alive) throw new Refuse('撃墜中は乗り換えられません');
+    const target = this.store.sets(p.acc).find(x => x.i === to)?.equip ?? {};
+    this.checkHolds(p, shipStats(target), p.cargo);           // 拡張チップが変わって持ち物が入りきらなくなる場合は断る
+    const eq = this.store.swapSet(p.acc, to, p.equip);
+    p.equip = { ...eq }; this.recalc(p);
+    const name = this.store.sets(p.acc).find(x => x.i === to)?.name ?? `セット${to + 1}`;
+    this.toast(p, Object.keys(eq).length ? `「${name}」に乗り換えた` : `「${name}」（空の機体）に乗り換えた。部品を付けるとこのセットになります`);
   }
 
   /** 宇宙に捨てる（残骸コンテナになって、だれでも拾える） */
@@ -401,7 +382,7 @@ export class World {
     if (m.k === 'code') { const c = this.store.makeTransferCode(p.acc); p.conn?.send({ t: 'code', ...c }); return; }   // 引き継ぎコードはどこでも
     if (m.k === 'market') return this.sendMarket(p);
     // 施設ごとにできることが違う。その施設の円の中にいるときだけ
-    const need: Partial<Record<CStation['k'], FacKind>> = { move: 'storage', depositAll: 'storage', restock: 'storage', fuel: 'outfit', saveSet: 'outfit', loadSet: 'outfit', nameSet: 'outfit', delSet: 'outfit', craft: 'fab',
+    const need: Partial<Record<CStation['k'], FacKind>> = { move: 'storage', depositAll: 'storage', restock: 'storage', fuel: 'outfit', loadSet: 'outfit', nameSet: 'outfit', craft: 'fab',
       sell: 'trade', buy: 'trade', list: 'trade', buyl: 'trade', cancel: 'trade', queue: 'arena', unqueue: 'arena' };
     const f = need[m.k];
     if (f && p.fac !== f) return this.toast(p, `拠点の「${FAC_LABEL[f]}」でだけ使えます`, false);
@@ -423,15 +404,12 @@ export class World {
           if (kg(p.ammo) + fuelKg(pct) > p.st.tankCap + 1e-9) throw new Refuse(`貯蔵タンクに入りません（弾薬と燃料で${p.st.tankCap}kgまで）`);
           p.fuelLoad = pct; p.fuel = pct; this.store.setFuelLoad(p.acc, pct); this.recalc(p); break;
         }
-        case 'saveSet': case 'nameSet': case 'delSet': {
+        case 'nameSet': {
           const idx = Math.floor(Number(m.n)); if (!(idx >= 0 && idx < LOADOUT_SLOTS)) throw new Refuse('その番号はありません');
-          const cur = this.store.loadouts(p.acc).find(l => l.i === idx);
-          const name = String(m.name ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 16) || cur?.name || `セット${idx + 1}`;
-          if (m.k === 'delSet') { this.store.deleteLoadout(p.acc, idx); this.toast(p, `セット${idx + 1}を消した`); break; }
-          if (m.k === 'nameSet') { if (!cur) throw new Refuse('先に保存してください'); this.store.saveLoadout(p.acc, idx, name, cur.equip); break; }
-          this.store.saveLoadout(p.acc, idx, name, p.equip); this.toast(p, `今の機体を「${name}」に保存した`); break;
+          const name = String(m.name ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 16) || `セット${idx + 1}`;
+          this.store.nameSet(p.acc, idx, name); break;
         }
-        case 'loadSet': this.loadSet(p, Math.floor(Number(m.n))); break;
+        case 'loadSet': this.swapSet(p, Math.floor(Number(m.n))); break;
         case 'craft': {
           const r = RECIPES.find(x => x.id === String(m.def)); if (!r) throw new Refuse('レシピがありません');
           const times = Math.max(1, Math.min(20, (Number(m.n) || 1) | 0));

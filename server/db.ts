@@ -51,7 +51,10 @@ export class Store {
       }
       this.db.prepare('UPDATE market SET def=? WHERE def=?').run(n, o);
     }
-    this.db.exec(`CREATE TABLE IF NOT EXISTS loadouts(account_id INTEGER NOT NULL, idx INTEGER NOT NULL, name TEXT NOT NULL, equip TEXT NOT NULL, PRIMARY KEY(account_id, idx))`);
+    // 機体のセット: 部品そのものをセットごとにしまっておき、乗り換えるときに今の部品と入れ替える（中身は items の loc='set:<番号>'）
+    this.db.exec(`DROP TABLE IF EXISTS loadouts`);
+    this.db.exec(`CREATE TABLE IF NOT EXISTS ship_sets(account_id INTEGER NOT NULL, idx INTEGER NOT NULL, name TEXT NOT NULL, equip TEXT NOT NULL, PRIMARY KEY(account_id, idx))`);
+    try { this.db.exec('ALTER TABLE accounts ADD COLUMN active_set INTEGER NOT NULL DEFAULT 0'); } catch { /* 追加済み */ }
     // v1.3: 機体は全員共通、11枠へ。古い枠（primary・secondary・utility・chip…）の部品を新しい枠へ移す。入らなければ倉庫へ
     const old = this.db.prepare("SELECT id, account_id, def, loc FROM items WHERE loc LIKE 'equip%' ORDER BY id").all() as any[];
     const taken = new Set<string>();
@@ -157,13 +160,27 @@ export class Store {
     if (def) this.db.prepare('INSERT INTO items(account_id,def,qty,loc) VALUES(?,?,1,?)').run(acc, def, 'equip:' + slot);
   }
   // ---------- 機体のセット（アウトフィッター） ----------
-  loadouts(acc: number): { i: number; name: string; equip: Equip }[] {
-    return (this.db.prepare('SELECT idx, name, equip FROM loadouts WHERE account_id=? ORDER BY idx').all(acc) as any[]).map(r => ({ i: r.idx, name: r.name, equip: JSON.parse(r.equip) }));
+  /** 保存してあるセット（今乗っているセットは equip が空で、名前だけ） */
+  sets(acc: number): { i: number; name: string; equip: Equip }[] {
+    return (this.db.prepare('SELECT idx, name, equip FROM ship_sets WHERE account_id=? ORDER BY idx').all(acc) as any[]).map(r => ({ i: r.idx, name: r.name, equip: JSON.parse(r.equip) }));
   }
-  saveLoadout(acc: number, idx: number, name: string, equip: Equip) {
-    this.db.prepare('INSERT INTO loadouts(account_id,idx,name,equip) VALUES(?,?,?,?) ON CONFLICT(account_id,idx) DO UPDATE SET name=excluded.name, equip=excluded.equip').run(acc, idx, name, JSON.stringify(equip));
+  activeSet(acc: number) { return ((this.db.prepare('SELECT active_set FROM accounts WHERE id=?').get(acc) as any)?.active_set ?? 0) as number; }
+  nameSet(acc: number, idx: number, name: string) {
+    this.db.prepare(`INSERT INTO ship_sets(account_id,idx,name,equip) VALUES(?,?,?,'{}') ON CONFLICT(account_id,idx) DO UPDATE SET name=excluded.name`).run(acc, idx, name);
   }
-  deleteLoadout(acc: number, idx: number) { this.db.prepare('DELETE FROM loadouts WHERE account_id=? AND idx=?').run(acc, idx); }
+  /** 今付けている部品をそのまま今のセットにしまい、セット to の部品を付ける（1つのトランザクション） */
+  swapSet(acc: number, to: number, cur: Equip) {
+    return this.tx(() => {
+      const from = this.activeSet(acc);
+      const target = this.sets(acc).find(x => x.i === to)?.equip ?? {};
+      for (const [slot, d] of Object.entries(cur)) if (d) this.move(acc, d, 'equip:' + slot, 'set:' + from, 1, 'set-store');
+      this.db.prepare(`INSERT INTO ship_sets(account_id,idx,name,equip) VALUES(?,?,?,?) ON CONFLICT(account_id,idx) DO UPDATE SET equip=excluded.equip`).run(acc, from, `セット${from + 1}`, JSON.stringify(cur));
+      for (const [slot, d] of Object.entries(target)) if (d) this.move(acc, d, 'set:' + to, 'equip:' + slot, 1, 'set-load');
+      this.db.prepare(`INSERT INTO ship_sets(account_id,idx,name,equip) VALUES(?,?,?,'{}') ON CONFLICT(account_id,idx) DO UPDATE SET equip='{}'`).run(acc, to, `セット${to + 1}`);
+      this.db.prepare('UPDATE accounts SET active_set=? WHERE id=?').run(to, acc);
+      return target;
+    });
+  }
   /** 倉庫の中身を丸ごと書き換える（セットの呼び出しで部品を出し入れしたとき） */
   setStorage(acc: number, c: Cargo) {
     this.db.prepare("DELETE FROM items WHERE account_id=? AND loc='storage'").run(acc);

@@ -6,7 +6,7 @@ import { SPACE } from '../shared/rooms';
 
 export const S = {
   myId: 0, name: '', color: 'blue',
-  prof: { credits: 0, storage: {} as Cargo, equip: {} as Equip, wins: 0, losses: 0, queued: '', fuelLoad: 100, boxes: [] as [number, number, number, number, number][], shopDay: 0, sets: [] as { i: number; name: string; equip: Equip }[] },
+  prof: { credits: 0, storage: {} as Cargo, equip: {} as Equip, wins: 0, losses: 0, queued: '', fuelLoad: 100, boxes: [] as [number, number, number, number, number][], shopDay: 0, sets: [] as { i: number; name: string; equip: Equip }[], activeSet: 0 },
   /** 開いている保管箱 */ box: null as null | { id: number; items: Cargo; mine: boolean },
   /** 発見したダンジョン: id → [入った回数>0?, 攻略した回数] */
   found: new Map<number, { e: number; c: number }>(),
