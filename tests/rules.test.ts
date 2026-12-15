@@ -142,4 +142,7 @@ assert.equal(A.room, w.space); assert.equal(store.account(A.acc).wins, 1); asser
 const tokenB = last('b', 'welcome').token;
 w.disconnect(B, (B as any).conn); const B2 = w.join(conn('b'), tokenB, undefined, 'キャリアー', 'blue', 'heavy');
 assert.equal(B2, B); ok('同じトークンで再接続すると同じ機体に戻る');
+const bx = B.x; B.inv = 0;
+for (let i = 1; i <= 30; i++) { w.input(B, { s: i, mx: 1, my: 0, a: 0, f: 0, f2: 0, u: 0, b: 0 }); w.step(); }
+assert.ok(B.x > bx + 50, '再接続後、番号1からの操作が受け付けられていない'); ok('ページを開き直しても（番号が1に戻っても）操作が効く');
 store.close(); console.log('すべて合格');

@@ -75,7 +75,8 @@ export class World {
     let p = this.byAccount.get(acc.id);
     if (p) {
       if (p.conn && p.conn !== conn) p.conn.close();
-      Object.assign(p, { conn, dcAt: 0, name, color, inputs: [], last: { ...IDLE, a: p.a }, knownB: new Set(), knownP: new Set() });
+      // ack=0: 画面を開き直すと入力の通し番号が1から始まるので、受け取り済みの番号も戻す（戻さないと操作が全部捨てられる）
+      Object.assign(p, { conn, dcAt: 0, name, color, inputs: [], last: { ...IDLE, a: p.a }, ack: 0, knownB: new Set(), knownP: new Set() });
     } else {
       const row = this.store.account(acc.id);
       p = {
