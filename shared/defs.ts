@@ -7,12 +7,12 @@ export const SLOT_JA: Record<Slot, string> = { primary: 'メイン武器', secon
 export const fitsSlot = (itemSlot: Slot | undefined, slot: Slot) => !!itemSlot && (itemSlot === slot || (itemSlot === 'chip' && slot === 'chip2'));
 
 /** 重さはすべて kg。maxLoad = 重量限界（装備＋貯蔵タンク＋メモリーバンク＋戦利品の合計）。区画ごとにも上限がある */
-export interface HullDef { id: string; name: string; hp: number; maxLoad: number; cargoKg: number; tankKg: number; bankKg: number; speed: number; turn: number; desc: string; }
+export interface HullDef { id: string; name: string; hp: number; maxLoad: number; cargoKg: number; tankKg: number; bankKg: number; cargoSlots: number; bankSlots: number; speed: number; turn: number; desc: string; }
 export const HULLDEFS: Record<string, HullDef> = {
-  arrow: { id: 'arrow', name: 'アロー', hp: 90, maxLoad: 32, cargoKg: 18, tankKg: 5, bankKg: 5, speed: 335, turn: 11, desc: '速くて身軽。積荷は少なめ' },
-  heavy: { id: 'heavy', name: 'ブルワーク', hp: 150, maxLoad: 60, cargoKg: 35, tankKg: 8, bankKg: 5, speed: 255, turn: 6, desc: '頑丈で大量に積める。重い' },
-  twin: { id: 'twin', name: 'ツイン', hp: 115, maxLoad: 48, cargoKg: 25, tankKg: 6, bankKg: 5, speed: 295, turn: 8, desc: '装備をたくさん積める万能型' },
-  seeker: { id: 'seeker', name: 'シーカー', hp: 100, maxLoad: 40, cargoKg: 22, tankKg: 5, bankKg: 5, speed: 315, turn: 13, desc: '旋回が速く撃ち合いに強い' },
+  arrow: { id: 'arrow', name: 'アロー', hp: 90, maxLoad: 32, cargoKg: 18, tankKg: 5, bankKg: 5, cargoSlots: 12, bankSlots: 4, speed: 335, turn: 11, desc: '速くて身軽。積荷は少なめ' },
+  heavy: { id: 'heavy', name: 'ブルワーク', hp: 150, maxLoad: 60, cargoKg: 35, tankKg: 8, bankKg: 5, cargoSlots: 24, bankSlots: 4, speed: 255, turn: 6, desc: '頑丈で大量に積める。重い' },
+  twin: { id: 'twin', name: 'ツイン', hp: 115, maxLoad: 48, cargoKg: 25, tankKg: 6, bankKg: 5, cargoSlots: 18, bankSlots: 4, speed: 295, turn: 8, desc: '装備をたくさん積める万能型' },
+  seeker: { id: 'seeker', name: 'シーカー', hp: 100, maxLoad: 40, cargoKg: 22, tankKg: 5, bankKg: 5, cargoSlots: 15, bankSlots: 4, speed: 315, turn: 13, desc: '旋回が速く撃ち合いに強い' },
 };
 
 export interface ItemDef {
@@ -23,7 +23,7 @@ export interface PartStats {
   dmg?: number; cd?: number; speed?: number; spread?: number; life?: number; ammo?: string;
   kind?: 'bullet' | 'missile' | 'mine' | 'emp' | 'flare' | 'barrier';
   addSpeed?: number; boost?: number; drain?: number; shield?: number; radius?: number;
-  addCargo?: number; addBank?: number; addTank?: number; radar?: number;
+  addCargo?: number; addBank?: number; addTank?: number; addSlots?: number; addBankSlots?: number; radar?: number;
 }
 
 export const ITEMS: Record<string, ItemDef> = {
@@ -63,8 +63,8 @@ export const ITEMS: Record<string, ItemDef> = {
   booster_std: { id: 'booster_std', name: '標準ブースター', weight: 1.0, price: 15, buy: 50, slot: 'booster', stats: { boost: 1.7, drain: 40 } },
   booster_hi: { id: 'booster_hi', name: '高出力ブースター', weight: 1.5, price: 160, slot: 'booster', desc: 'ブースト時の速度が大きい', stats: { boost: 2.05, drain: 50 } },
   // 拡張チップ
-  chip_safe: { id: 'chip_safe', name: '保存チップ', weight: 0.1, price: 120, slot: 'chip', desc: 'メモリーバンク +2.5kg', stats: { addBank: 2.5 } },
-  chip_cargo: { id: 'chip_cargo', name: '積載拡張チップ', weight: 0.1, price: 90, slot: 'chip', desc: '戦利品・物資保管庫 +8kg', stats: { addCargo: 8 } },
+  chip_safe: { id: 'chip_safe', name: '保存チップ', weight: 0.1, price: 120, slot: 'chip', desc: 'メモリーバンク +2マス・+2.5kg', stats: { addBank: 2.5, addBankSlots: 2 } },
+  chip_cargo: { id: 'chip_cargo', name: '積載拡張チップ', weight: 0.1, price: 90, slot: 'chip', desc: '戦利品・物資保管庫 +6マス・+8kg', stats: { addCargo: 8, addSlots: 6 } },
   chip_tank: { id: 'chip_tank', name: '増設タンクチップ', weight: 0.1, price: 80, slot: 'chip', desc: '貯蔵タンク +2kg', stats: { addTank: 2 } },
   chip_radar: { id: 'chip_radar', name: '索敵チップ', weight: 0.1, price: 70, slot: 'chip', desc: 'レーダーの範囲が2倍', stats: { radar: 2 } },
 };
@@ -103,9 +103,23 @@ export const cargoWeight = kg;
 export const fuelKg = (fuelPct: number) => Math.round(fuelPct * FUEL_KG) / 100;
 export const isAmmo = (def: string) => def.startsWith('ammo_');
 
+/** 1マスに重ねられる数。部品とチップは1個ずつ */
+export const stackOf = (def: string) => (ITEMS[def]?.slot ? 1 : 20);
+/** 使っているマスの数 */
+export const slotsUsed = (c: Cargo) => Object.entries(c).reduce((n, [d, q]) => n + (q > 0 ? Math.ceil(q / stackOf(d)) : 0), 0);
+/** マスの数とkgの両方の上限を見て、あと何個入るか */
+export function canFit(c: Cargo, def: string, want: number, slotCap: number, kgCap: number) {
+  const w = ITEMS[def]?.weight ?? 1, st = stackOf(def), have = c[def] ?? 0;
+  const byKg = Math.floor((kgCap - kg(c)) / w + 1e-9);
+  const freeSlots = slotCap - slotsUsed(c), room = (Math.ceil(have / st) * st - have) + Math.max(0, freeSlots) * st;
+  return Math.max(0, Math.min(want, byKg, room));
+}
+export const TANK_SLOTS = 2;      // 貯蔵タンクの弾薬のマス（追跡ミサイル弾・地雷）
+export const CHEST_SLOTS = 54;    // 拠点の倉庫（チェスト）の基本のマス
+
 export interface ShipStats {
   hp: number; speed: number; boostSpeed: number; drain: number; turn: number;
-  cargoCap: number; tankCap: number; bankCap: number; maxLoad: number; equipWeight: number; load: number; radar: number; shield: number;
+  cargoCap: number; tankCap: number; bankCap: number; cargoSlots: number; bankSlots: number; maxLoad: number; equipWeight: number; load: number; radar: number; shield: number;
 }
 /** 機体と装備と積んでいる物の重さ(kg)から性能を計算する。サーバーと画面の両方で使う。
  *  合計の重さ（装備＋タンク＋メモリーバンク＋戦利品）が重量限界に近いほど遅く、旋回も鈍くなる（最大-27%）。 */
@@ -123,6 +137,7 @@ export function shipStats(hull: string, eq: Equip, loadKg: number): ShipStats {
   return {
     hp: h.hp, speed, boostSpeed: speed * (b.boost ?? 1.4), drain: b.drain ?? 45, turn: h.turn * (1 - 0.3 * ratio),
     cargoCap: h.cargoKg + sum('addCargo'), tankCap: h.tankKg + sum('addTank'), bankCap: h.bankKg + sum('addBank'), maxLoad: h.maxLoad,
+    cargoSlots: h.cargoSlots + sum('addSlots'), bankSlots: h.bankSlots + sum('addBankSlots'),
     equipWeight, load, radar: 20000 * Math.max(1, ...chips.map(c => c.radar ?? 1)), shield: part('utility')?.stats?.shield ?? 0,
   };
 }

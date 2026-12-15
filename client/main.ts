@@ -6,7 +6,8 @@ import { ITEMS, fuelKg, itemName, kg, shipStats } from '../shared/defs';
 import type { Ent, GameEvent, SSnap, ServerMsg } from '../shared/protocol';
 import { S, el } from './state';
 import { KIND_COLOR, closeMap, coord, drawMap, mapOpen, openMap, setupMap } from './map';
-import { closeMenu, closeSheet, feed, hasUnread, menuOpen, openChat, openMenu, renderCargo, renderMenu, renderNews, setupChat } from './ui';
+import { closeMenu, closeSheet, feed, hasUnread, menuOpen, openChat, openMenu, renderMenu, renderNews, setupChat } from './ui';
+import { chestOpen, closeChest, closeInv, invOpen, openChest, openInv, renderChest, renderInv } from './inv';
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T;
 const store = {
@@ -100,7 +101,7 @@ function onMsg(m: ServerMsg) {
       pending.length = 0; snaps.length = 0; havePred = false; clearBullets();
       scene?.buildRoom(); closeMenu();
       break;
-    case 'prof': S.prof = m; renderMenu(); break;
+    case 'prof': S.prof = m; renderMenu(); renderInv(); renderChest(); break;
     case 'snap': onSnap(m); break;
     case 'market': S.market = m.list; renderMenu(); break;
     case 'toast': feed(m.m, m.ok ? 'ok' : 'bad'); break;
@@ -132,7 +133,7 @@ function moveEnv(): MoveEnv {
 let wasDocked = false;
 function onSnap(s: SSnap) {
   const before = { x: me.x, y: me.y }, prevAlive = S.you?.alive;
-  if (s.you.docked && !wasDocked) setTimeout(() => openMenu('hangar'), 50);   // 拠点に戻ったら格納庫を開く
+  if (!s.you.docked && wasDocked) { closeChest(); closeMenu(); }       // 拠点を出たら倉庫と整備は閉じる
   wasDocked = !!s.you.docked;
   S.you = s.you;
   Object.assign(me, { x: s.you.x, y: s.you.y, vx: s.you.vx, vy: s.you.vy, en: s.you.en, fuel: s.you.fuel, a: s.you.a });
@@ -172,11 +173,12 @@ addEventListener('keydown', e => {
   keys[e.code] = true;
   if (e.code === 'Space' || e.code === 'Tab') e.preventDefault();
   if (e.code === 'KeyF') interact();
-  if (e.code === 'KeyB' || e.code === 'Tab') toggleMenu();
-  if (e.code === 'KeyC') toggleCargo();
+  if (e.code === 'KeyB') toggleMenu();
+  if (e.code === 'KeyE' || e.code === 'Tab') toggleInv();
+  if (e.code === 'KeyC') toggleChest();
   if (e.code === 'KeyM') { if (mapOpen()) closeMap(); else openMap({ x: me.x, y: me.y }); }
   if (e.code === 'Enter') { e.preventDefault(); openChat(); }
-  if (e.code === 'Escape') { closeSheet(); closeMap(); closeMenu(); $('#cargoPanel').classList.add('hide'); }
+  if (e.code === 'Escape') { if (!$('#sheet').classList.contains('hide')) closeSheet(); else { closeMap(); closeMenu(); closeInv(); closeChest(); } }
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.l = mouse.r = false; });
@@ -190,10 +192,11 @@ function interact() {
   const [k, id] = n.split(':');
   S.send({ t: 'act', k, id: id ? Number(id) : undefined });
 }
-function toggleMenu() { if (menuOpen()) closeMenu(); else if (S.you?.docked) openMenu('hangar'); else feed('格納庫は、拠点の中心付近（入庫できる場所）で開けます', 'bad'); }
-function toggleCargo() { $('#cargoPanel').classList.toggle('hide'); renderCargo(); }
-$('#menuClose').onclick = closeMenu; $('#cargoClose').onclick = () => $('#cargoPanel').classList.add('hide');
-$('#cargoBtn').onclick = toggleCargo; $('#mapBtn').onclick = () => openMap({ x: me.x, y: me.y });
+function toggleMenu() { if (menuOpen()) closeMenu(); else if (S.you?.docked) { closeInv(); closeChest(); openMenu(); } else feed('整備は、拠点の中心付近でだけ使えます', 'bad'); }
+function toggleChest() { if (chestOpen()) closeChest(); else if (S.you?.docked) { closeMenu(); openChest(); } else feed('倉庫は、拠点の中心付近でだけ使えます', 'bad'); }
+function toggleInv() { if (invOpen()) closeInv(); else { closeMenu(); openInv(); } }
+$('#menuClose').onclick = closeMenu; $('#invClose').onclick = closeInv; $('#chestClose').onclick = closeChest;
+$('#invBtn').onclick = toggleInv; $('#chestBtn').onclick = toggleChest; $('#mapBtn').onclick = () => openMap({ x: me.x, y: me.y });
 setupMap(); $('#menuBtn').onclick = toggleMenu; $('#actBtn').onclick = interact;
 setupChat();
 
@@ -202,7 +205,7 @@ let localCd = 0;
 const localBullets: { x: number; y: number; vx: number; vy: number; life: number; spr?: Phaser.GameObjects.Image }[] = [];
 setInterval(() => {                         // 1秒に30回、入力を作って送る
   if (!scene || !S.you) return;
-  const busy = menuOpen() || mapOpen();
+  const busy = menuOpen() || mapOpen() || invOpen() || chestOpen();
   let mx = 0, my = 0, a = me.a, f: 0 | 1 = 0, f2: 0 | 1 = 0, u: 0 | 1 = 0, b: 0 | 1 = 0;
   if (TOUCH) { mx = touch.mx; my = touch.my; a = touch.aimActive ? touch.aim : Math.hypot(mx, my) > 0.2 ? Math.atan2(my, mx) : me.a; f = touch.fire ? 1 : 0; b = touch.boost ? 1 : 0; f2 = touch.sec ? 1 : 0; u = touch.util ? 1 : 0; }
   else if (!busy) {
@@ -435,11 +438,11 @@ function startGame() {
 }
 
 /* ================= HUD ================= */
-let lastMenuKey = '';
-function renderMenuThrottled() {               // 格納庫の中身が変わったときだけ描き直す（スクロール位置を保つ）
-  const y = S.you; if (!y) return;
-  const key = JSON.stringify([y.cargo, y.safeHold, y.ammo]);
-  if (key !== lastMenuKey) { lastMenuKey = key; renderMenu(); }
+let lastKey = '';
+function renderOverlaysThrottled() {           // 持ち物・倉庫は中身が変わったときだけ描き直す（スクロール位置を保つ）
+  const y = S.you; if (!y || !(invOpen() || chestOpen())) return;
+  const key = JSON.stringify([y.cargo, y.safeHold, y.ammo, Math.round(y.fuel), Math.ceil(y.hp), y.docked]);
+  if (key !== lastKey) { lastKey = key; renderInv(); renderChest(); }
 }
 const radar = $<HTMLCanvasElement>('#radar'), rc = radar.getContext('2d')!;
 setInterval(() => {
@@ -466,9 +469,8 @@ setInterval(() => {
   if (n.startsWith('enter:')) { const d = DUNGEONS.find(x => x.id === Number(n.slice(6))); ab.textContent = `${d ? DUNGEON_LABEL[d.kind] : ''}に入る${TOUCH ? '' : '（F）'}`; }
   else if (n === 'exit') ab.textContent = `宇宙へ出る${TOUCH ? '' : '（F）'}`;
   else if (n.startsWith('open:')) ab.textContent = `宝箱を開ける${TOUCH ? '' : '（F）'}`;
-  $('#menuBtn').classList.toggle('hide', !y.docked);
-  if (!y.docked && menuOpen()) closeMenu();
-  if (menuOpen()) renderMenuThrottled();
+  $('#menuBtn').classList.toggle('hide', !y.docked); $('#chestBtn').classList.toggle('hide', !y.docked);
+  renderOverlaysThrottled();
   // コロシアム
   const ar = $('#arena');
   ar.classList.toggle('hide', !y.ar);
@@ -476,7 +478,6 @@ setInterval(() => {
   const c = $('#center');
   c.classList.toggle('hide', !!y.alive);
   if (!y.alive) { $('#cBig').textContent = '撃墜されました'; $('#cSm').textContent = S.layout.kind === 'arena' ? `${Math.ceil(y.rs)}秒後に復活` : `戦利品はその場に残りました（メモリーバンクは無事）。${Math.ceil(y.rs)}秒後に拠点で復活します`; }
-  renderCargo();
   // 座標と目的地の矢印
   const inSpace = S.layout.kind === 'space';
   $('#pos').textContent = inSpace ? `座標 ${coord(me.x, me.y)}${S.waypoint ? `　目的地 ${S.waypoint.label}` : ''}` : '';

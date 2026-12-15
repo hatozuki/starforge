@@ -51,9 +51,12 @@ ok('メモリーバンクには5kgまで入る（超える分は残る）');
 place(A, st.x + 100, st.y); hold(A); run(1);
 assert.equal(A.docked, false); ok('戦闘中は入庫できない');
 run(COMBAT_FLAG_SEC);
-assert.ok(A.docked); assert.deepEqual(A.cargo, {}); assert.deepEqual(A.safe, {});
+assert.ok(A.docked); assert.equal(A.cargo.ore_iron, 7); ok('拠点に戻っても戦利品は自動では倉庫に入らない（チェストと同じく自分で移す）');
+w.station(A, { t: 'st', k: 'depositAll' });
+w.act(A, { t: 'act', k: 'move', def: 'core_chip', from: 'safe', to: 'storage', n: 1 });
+assert.deepEqual(A.cargo, {}); assert.deepEqual(A.safe, {});
 const stor = store.get(A.acc, 'storage');
-assert.equal(stor.ore_iron, 7); assert.equal(stor.core_chip, 1); ok('入庫: 積荷と安全保持欄が倉庫へ（DB）');
+assert.equal(stor.ore_iron, 7); assert.equal(stor.core_chip, 1); ok('「全部入れる」とメモリーバンクからの移動で倉庫へ（DB）');
 // --- 格納庫: 貯蔵タンク（弾薬＋燃料）の積み込み ---
 w.station(A, { t: 'st', k: 'fuel', n: 100 });          // 燃料満タン = 2.0kg
 const ammo0 = A.ammo.ammo_missile ?? 0;
@@ -73,19 +76,41 @@ w.station(A, { t: 'st', k: 'sell', def: 'alloy', n: 1 });
 assert.equal(store.account(A.acc).credits, c0 + ITEMS.alloy.price); ok('売却でクレジットが増える');
 const speed0 = A.st.speed;
 w.station(A, { t: 'st', k: 'buy', def: 'minigun', n: 1 });
-w.station(A, { t: 'st', k: 'equip', def: 'minigun' });
-assert.equal(A.equip.primary, 'minigun'); assert.equal(store.get(A.acc, 'storage').laser_mk1, 1); assert.equal(store.equip(A.acc).primary, 'minigun');
+w.act(A, { t: 'act', k: 'move', def: 'minigun', from: 'storage', to: 'cargo', n: 1 });
+w.act(A, { t: 'act', k: 'equip', def: 'minigun' });
+assert.equal(A.equip.primary, 'minigun'); assert.equal(A.cargo.laser_mk1, 1); assert.equal(store.equip(A.acc).primary, 'minigun');
+w.act(A, { t: 'act', k: 'move', def: 'laser_mk1', from: 'cargo', to: 'storage', n: 1 });
 assert.ok(A.st.speed < speed0, '重い武器で遅くならない'); ok('購入して装備 → 外した装備は倉庫へ、重くなって遅くなる');
 w.station(A, { t: 'st', k: 'buy', def: 'minigun', n: 50 });
 assert.equal(last('a', 'toast').ok, false); ok('お金が足りないと買えない');
 
 // --- 拡張チップ2枠 ---
 (store as any).tx(() => (store as any).add(A.acc, 'chip_cargo', 'storage', 2, 'test'));
-const cap0 = A.st.cargoCap;
-w.station(A, { t: 'st', k: 'equip', def: 'chip_cargo' }); w.station(A, { t: 'st', k: 'equip', def: 'chip_cargo' });
-assert.equal(A.equip.chip, 'chip_cargo'); assert.equal(A.equip.chip2, 'chip_cargo'); assert.equal(A.st.cargoCap, cap0 + 16);
-ok('拡張チップは2枠。積載拡張チップ2枚で保管庫+16kg');
-w.station(A, { t: 'st', k: 'unequip', slot: 'chip2' }); w.station(A, { t: 'st', k: 'unequip', slot: 'chip' });
+const cap0 = A.st.cargoCap, slots0 = A.st.cargoSlots;
+w.act(A, { t: 'act', k: 'move', def: 'chip_cargo', from: 'storage', to: 'cargo', n: 2 });
+w.act(A, { t: 'act', k: 'equip', def: 'chip_cargo' }); w.act(A, { t: 'act', k: 'equip', def: 'chip_cargo' });
+assert.equal(A.equip.chip, 'chip_cargo'); assert.equal(A.equip.chip2, 'chip_cargo'); assert.equal(A.st.cargoCap, cap0 + 16); assert.equal(A.st.cargoSlots, slots0 + 12);
+ok('拡張チップは2枠。積載拡張チップ2枚で保管庫 +12マス・+16kg');
+w.act(A, { t: 'act', k: 'unequip', slot: 'chip2' }); w.act(A, { t: 'act', k: 'unequip', slot: 'chip' });
+assert.equal(A.cargo.chip_cargo, 2); w.station(A, { t: 'st', k: 'depositAll' });
+
+// --- マス目の上限と、宇宙での装備・捨てる ---
+{ const slots = A.st.cargoSlots;
+  (store as any).tx(() => (store as any).add(A.acc, 'flare', 'storage', slots + 3, 'test'));
+  w.act(A, { t: 'act', k: 'move', def: 'flare', from: 'storage', to: 'cargo', n: slots + 3 });
+  assert.equal(A.cargo.flare, slots, 'マスの数より多く入った'); ok(`部品は1マスに1個。保管庫は${slots}マスまで`);
+  w.station(A, { t: 'st', k: 'depositAll' }); }
+(store as any).tx(() => (store as any).add(A.acc, 'ore_iron', 'storage', 45, 'test'));
+w.act(A, { t: 'act', k: 'move', def: 'ore_iron', from: 'storage', to: 'cargo', n: 45 });
+assert.equal(A.cargo.ore_iron, 36, '18kgの上限を超えた'); ok('素材は1マスに20個まで重なるが、kgの上限（鉄鉱石なら18kgで36個）でも止まる');
+w.station(A, { t: 'st', k: 'depositAll' });
+
+{ place(A, st.x + 7000, st.y); A.docked = false; (store as any).tx(() => (store as any).add(A.acc, 'emp', 'cargo', 1, 'test')); A.cargo = store.get(A.acc, 'cargo');
+  w.act(A, { t: 'act', k: 'equip', def: 'emp' }); assert.equal(A.equip.utility, 'emp'); ok('持ち物欄からなら宇宙でも装備を付け替えられる');
+  assert.throws(() => (w as any).shipMove(A, 'ore_iron', 'storage', 'cargo', 1)); ok('拠点の外では倉庫は使えない');
+  w.act(A, { t: 'act', k: 'unequip', slot: 'utility' }); w.act(A, { t: 'act', k: 'drop', def: 'emp', n: 1 });
+  const dropped = [...w.space.wrecks.values()].find(x => x.cargo.emp === 1); assert.ok(dropped && !A.cargo.emp); ok('いらない物は宇宙に捨てられる（残骸になり誰でも拾える）');
+  w.space.wrecks.delete(dropped!.id); dock(A); }
 
 // --- 取引所 ---
 w.station(A, { t: 'st', k: 'list', def: 'laser_mk1', n: 1, price: 70 });

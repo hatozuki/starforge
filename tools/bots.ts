@@ -6,7 +6,7 @@ const n = Number(process.argv[3] ?? 10);
 let snaps = 0, bytes = 0;
 for (let i = 0; i < n; i++) {
   const ws = new WebSocket(url); let s = 0, mx = 0, my = 0, a = 0;
-  ws.on('open', () => ws.send(JSON.stringify({ t: 'hello', v: 3, name: `BOT${i}`, color: 'red', hull: 'heavy' })));
+  ws.on('open', () => ws.send(JSON.stringify({ t: 'hello', v: 4, name: `BOT${i}`, color: 'red', hull: 'heavy' })));
   ws.on('message', d => { bytes += (d as Buffer).length; if (String(d).startsWith('{"t":"snap"')) snaps++; });
   setInterval(() => {
     if (ws.readyState !== 1) return;

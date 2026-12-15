@@ -1,5 +1,5 @@
 // サーバーとクライアントで共有する定数。値を変えたら両方に効く。
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 export const WORLD_SIZE = 200_000;      // 宇宙の一辺
 export const SECTOR = 5_000;            // セクター（ゾーン管理・敵の起動単位）
 export const GRID = 1_000;              // 近くの物の検索用の細かい格子

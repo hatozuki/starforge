@@ -133,6 +133,11 @@ export class Store {
     for (const r of this.db.prepare("SELECT def, loc FROM items WHERE account_id=? AND loc LIKE 'equip:%' AND qty>0").all(acc) as any[]) e[r.loc.slice(6) as Slot] = r.def;
     return e;
   }
+  /** 装備の枠を直接書き換える（持ち物欄からの付け替え用。アイテムの増減は呼ぶ側の積荷で行う） */
+  setEquip(acc: number, slot: string, def: string | null) {
+    this.db.prepare('DELETE FROM items WHERE account_id=? AND loc=?').run(acc, 'equip:' + slot);
+    if (def) this.db.prepare('INSERT INTO items(account_id,def,qty,loc) VALUES(?,?,1,?)').run(acc, def, 'equip:' + slot);
+  }
   setFuelLoad(acc: number, pct: number) { this.db.prepare('UPDATE accounts SET fuel_load=? WHERE id=?').run(pct, acc); }
   /** 置き場所の間でアイテムを動かす（倉庫・戦利品保管庫・メモリーバンク・弾薬）。容量の確認は呼ぶ側で行う */
   transfer(acc: number, def: string, from: string, to: string, n: number) {

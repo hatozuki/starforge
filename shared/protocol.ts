@@ -7,10 +7,11 @@ export interface CHello { t: 'hello'; v: number; token?: string; code?: string; 
 /** 1/30秒ぶんの操作。f=メイン武器 f2=サブ武器 u=補助装備 b=ブースト */
 export interface CInput { t: 'in'; s: number; mx: number; my: number; a: number; f: 0 | 1; f2: 0 | 1; u: 0 | 1; b: 0 | 1; }
 /** その場での行動: ダンジョンに入る/出る、宝箱を開ける、積荷を安全保持欄へ出し入れ */
-export interface CAct { t: 'act'; k: 'enter' | 'exit' | 'open' | 'protect' | 'unprotect'; id?: number; def?: string; }
+/** その場での行動。equip/unequip/move/drop は持ち物欄の操作（どこでも。倉庫が関わる move は拠点の中だけ） */
+export interface CAct { t: 'act'; k: 'enter' | 'exit' | 'open' | 'protect' | 'unprotect' | 'equip' | 'unequip' | 'move' | 'drop'; id?: number; def?: string; slot?: string; from?: string; to?: string; n?: number; }
 /** 拠点での操作（入庫できる場所にいるときだけ） */
 export interface CStation {
-  t: 'st'; k: 'equip' | 'unequip' | 'craft' | 'sell' | 'buy' | 'hull' | 'list' | 'buyl' | 'cancel' | 'market' | 'queue' | 'unqueue' | 'code' | 'move' | 'fuel';
+  t: 'st'; k: 'equip' | 'unequip' | 'craft' | 'sell' | 'buy' | 'hull' | 'list' | 'buyl' | 'cancel' | 'market' | 'queue' | 'unqueue' | 'code' | 'move' | 'fuel' | 'depositAll' | 'restock';
   def?: string; slot?: string; n?: number; price?: number; id?: number; mode?: '1v1' | '2v2'; from?: string; to?: string;
 }
 export interface CChat { t: 'chat'; m: string; }

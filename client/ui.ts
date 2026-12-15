@@ -1,10 +1,9 @@
 // 格納庫（出撃準備）・製作・ショップ・取引所・コロシアム・飛行中の積荷パネル・チャット・お知らせ
-import { FUEL_KG, HULLDEFS, ITEMS, RECIPES, SLOT_JA, fitsSlot, fuelKg, isAmmo, itemName, kg, shipStats, type Cargo, type Slot } from '../shared/defs';
+import { FUEL_KG, HULLDEFS, ITEMS, RECIPES, fuelKg, isAmmo, itemName, shipStats } from '../shared/defs';
 import { S, el } from './state';
 
 const $ = (s: string) => document.querySelector(s) as HTMLElement;
-let tab = 'hangar';
-let storeView: 'ship' | 'base' = 'base';
+let tab = 'ship';
 export const menuOpen = () => !$('#menu').classList.contains('hide');
 
 /* ---------- お知らせ（ベル） ---------- */
@@ -44,24 +43,6 @@ const btn = (label: string, on: () => void, cls = '', disabled = false) => el('b
 const st = (k: string, extra: object = {}) => S.send({ t: 'st', k, ...extra });
 const row = (...kids: (Node | string | null | false)[]) => el('div', { class: 'mrow' }, ...kids);
 const fmt = (x: number) => x.toFixed(1);
-/** 見出し＋右上の重さバー（ワイヤーフレームの「1.2/5.0kg」） */
-function panel(title: string, used: number | null, cap: number | null, cls = '') {
-  const head = el('div', { class: 'phd' }, el('span', {}, title));
-  if (used != null && cap != null) {
-    const over = used > cap + 1e-9;
-    head.append(el('span', { class: 'kgbar' + (over ? ' over' : '') }, `${fmt(used)}/${fmt(cap)}kg`, el('i', {}, el('b', { style: `width:${Math.min(100, (100 * used) / Math.max(cap, 0.01))}%` }))));
-  }
-  const body = el('div', { class: 'pbx' });
-  return { box: el('section', { class: 'hp ' + cls }, head, body), body };
-}
-function itemList(c: Cargo, onTap: (def: string, n: number) => void, empty: string) {
-  const list = el('div', { class: 'ilist' });
-  const ent = Object.entries(c).filter(([, n]) => n > 0).sort(([a], [b]) => a.localeCompare(b));
-  if (!ent.length) list.append(el('p', { class: 'empty' }, empty));
-  for (const [d, n] of ent) list.append(el('button', { class: 'item', onclick: () => onTap(d, n) }, el('span', {}, itemName(d)), el('small', {}, `×${n}　${fmt((ITEMS[d]?.weight ?? 1) * n)}kg`)));
-  return list;
-}
-
 /* ---------- 選択シート（アイテムをタップしたときの操作） ---------- */
 export function sheet(title: string, sub: string, actions: { label: string; run: (n: number) => void; max?: number; cls?: string }[], maxN = 1) {
   const s = $('#sheet'), body = $('#sheetBody'); body.textContent = '';
@@ -83,7 +64,7 @@ export function sheet(title: string, sub: string, actions: { label: string; run:
 export function closeSheet() { $('#sheet').classList.add('hide'); }
 
 /* ---------- 格納庫と拠点メニュー ---------- */
-const TABS: [string, string][] = [['hangar', '格納庫'], ['craft', '製作'], ['shop', 'ショップ'], ['market', '取引所'], ['arena', 'コロシアム']];
+const TABS: [string, string][] = [['ship', '機体'], ['craft', '製作'], ['shop', 'ショップ'], ['market', '取引所'], ['arena', 'コロシアム']];
 export function openMenu(t?: string) {
   if (t) tab = t;
   $('#menu').classList.remove('hide');
@@ -91,15 +72,14 @@ export function openMenu(t?: string) {
   renderMenu();
 }
 export function closeMenu() { $('#menu').classList.add('hide'); closeSheet(); }
-const moveTo = (def: string, from: string, to: string, n: number) => st('move', { def, from, to, n });
 
 export function renderMenu() {
   if (!menuOpen()) return;
   const tabs = $('#menuTabs'); tabs.textContent = '';
   for (const [k, label] of TABS) tabs.append(el('button', { class: k === tab ? 'on' : '', onclick: () => openMenu(k) }, label));
   $('#menuCredits').textContent = `${S.prof.credits.toLocaleString()} cr`;
-  const body = $('#menuBody'); body.textContent = ''; body.className = tab === 'hangar' ? 'hangar' : 'pbody';
-  if (tab === 'hangar') return renderHangar(body);
+  const body = $('#menuBody'); body.textContent = ''; body.className = 'pbody';
+  if (tab === 'ship') return renderShipTab(body);
   const P = S.prof, store = P.storage;
   const owned = Object.entries(store).filter(([, n]) => n > 0).sort(([a], [b]) => a.localeCompare(b));
   if (tab === 'craft') {
@@ -111,13 +91,13 @@ export function renderMenu() {
         btn('作る', () => st('craft', { def: r.id, n: 1 }), '', !can(1)), btn('×5', () => st('craft', { def: r.id, n: 5 }), '', !can(5))));
     }
   } else if (tab === 'shop') {
-    body.append(el('p', { class: 'note' }, 'トレーディングポスト：買った物は倉庫に入ります。素材は格納庫の「拠点の倉庫」から売れます。'));
+    body.append(el('p', { class: 'note' }, 'トレーディングポスト：買った物は拠点の倉庫に入ります。素材は「倉庫」で長押しすると売れます。'));
     for (const it of Object.values(ITEMS).filter(i => i.buy)) {
       body.append(row(el('b', {}, it.name), el('small', { class: 'desc' }, `${it.desc ?? (isAmmo(it.id) ? '弾薬' : '')}　${it.weight}kg`), el('span', { class: 'qtyv' }, `${it.buy} cr`),
         btn('買う', () => st('buy', { def: it.id, n: 1 }), '', P.credits < it.buy!), isAmmo(it.id) ? btn('×10', () => st('buy', { def: it.id, n: 10 }), '', P.credits < it.buy! * 10) : null));
     }
   } else if (tab === 'market') {
-    body.append(row(el('span', { class: 'note' }, 'プレイヤー同士の取引所。出品は格納庫の「拠点の倉庫」でアイテムをタップ。'), btn('更新', () => st('market'))));
+    body.append(row(el('span', { class: 'note' }, 'プレイヤー同士の取引所。出品は「倉庫」でアイテムを長押し。'), btn('更新', () => st('market'))));
     if (!S.market.length) body.append(el('p', { class: 'note' }, 'いまは出品がありません。'));
     for (const l of S.market) body.append(row(el('b', {}, `${itemName(l.def)} ×${l.qty}`), el('small', { class: 'desc' }, `出品: ${l.name}`), el('span', { class: 'qtyv' }, `${l.price} cr`),
       l.mine ? btn('取り下げ', () => st('cancel', { id: l.id })) : btn('買う', () => st('buyl', { id: l.id }), '', P.credits < l.price)));
@@ -129,110 +109,30 @@ export function renderMenu() {
   void owned;
 }
 
-function renderHangar(root: HTMLElement) {
-  const P = S.prof, y = S.you; if (!y) return;
-  const cargo = y.cargo, bank = y.safeHold, ammo = y.ammo, store = P.storage;
-  const loadKg = kg(cargo) + kg(bank) + kg(ammo) + fuelKg(P.fuelLoad);
-  const s = shipStats(P.hull, P.equip, loadKg), h = HULLDEFS[P.hull];
-  const hulls = Object.keys(HULLDEFS), hi = hulls.indexOf(P.hull);
-
-  // ---- 左: 機体プレビュー ＋ 拡張チップ ----
-  const left = el('div', { class: 'hcol' });
-  const pv = panel('機体プレビュー', s.load, s.maxLoad, 'grow');
-  const slotBtn = (slot: Slot, short: string) => {
-    const cur = P.equip[slot];
-    return el('button', { class: 'slot' + (cur ? ' on' : ''), onclick: () => pickPart(slot) }, el('small', {}, short), el('b', {}, cur ? itemName(cur) : '空き'));
-  };
-  pv.body.append(
-    el('div', { class: 'ship' },
-      el('button', { class: 'arrow', 'aria-label': '前の機体', onclick: () => st('hull', { def: hulls[(hi + hulls.length - 1) % hulls.length] }) }, '‹'),
-      el('div', { class: 'shipimg' }, el('img', { alt: h.name, src: `assets/ships/${P.hull}_${S.color}_128.png` }), el('b', {}, h.name), el('small', {}, h.desc)),
-      el('button', { class: 'arrow', 'aria-label': '次の機体', onclick: () => st('hull', { def: hulls[(hi + 1) % hulls.length] }) }, '›')),
-    el('div', { class: 'stats' }, el('span', {}, `HP ${s.hp}`), el('span', {}, `速度 ${Math.round(s.speed)}`), el('span', {}, `旋回 ${s.turn.toFixed(1)}`), el('span', {}, `ブースト ${Math.round(s.boostSpeed)}`)),
-    el('div', { class: 'slots' }, slotBtn('primary', 'メイン'), slotBtn('secondary', 'サブ'), slotBtn('utility', '補助'), slotBtn('engine', 'エンジン'), slotBtn('booster', 'ブースター')));
-  const chips = panel('拡張チップ', null, null);
-  chips.body.append(el('div', { class: 'chips' }, ...(['chip', 'chip2'] as Slot[]).map(slot => {
-    const cur = P.equip[slot];
-    return el('button', { class: 'chip' + (cur ? ' on' : ''), onclick: () => pickPart(slot) }, el('b', {}, cur ? itemName(cur) : '＋ 付ける'), el('small', {}, cur ? ITEMS[cur].desc ?? '' : '空き'));
-  })));
-  left.append(pv.box, chips.box);
-
-  // ---- 中央: 貯蔵タンク（上=弾薬、下=燃料） ＋ メモリーバンク ----
-  const mid = el('div', { class: 'hcol' });
-  const tankUsed = kg(ammo) + fuelKg(P.fuelLoad);
-  const tank = panel('貯蔵タンク', tankUsed, s.tankCap, 'grow');
-  const ammoBox = el('div', { class: 'tank-a' }, el('div', { class: 'sub' }, `弾薬 ${fmt(kg(ammo))}kg`));
-  for (const a of ['ammo_missile', 'ammo_mine']) {
-    const n = ammo[a] ?? 0, inStore = store[a] ?? 0;
-    ammoBox.append(el('div', { class: 'arow' }, el('span', {}, itemName(a), el('small', {}, `　倉庫${inStore}`)), el('b', {}, `${n}`),
-      el('div', { class: 'abtn' }, btn('−', () => moveTo(a, 'ammo', 'storage', 1), 'sm', n <= 0), btn('＋', () => moveTo(a, 'storage', 'ammo', 1), 'sm', inStore <= 0),
-        btn('+5', () => moveTo(a, 'storage', 'ammo', 5), 'sm', inStore <= 0))));
-  }
-  const fuel = el('input', { type: 'range', min: '0', max: '100', step: '10', value: String(P.fuelLoad), 'aria-label': '燃料の積み込み量' }) as HTMLInputElement;
-  const fuelLbl = el('b', {}, `${P.fuelLoad}%（${fmt(fuelKg(P.fuelLoad))}kg）`);
-  fuel.oninput = () => { fuelLbl.textContent = `${fuel.value}%（${fmt(fuelKg(Number(fuel.value)))}kg）`; };
+/** 整備 > 機体: 乗り換えと、拠点で補給する燃料の量 */
+function renderShipTab(body: HTMLElement) {
+  const P = S.prof;
+  body.append(el('p', { class: 'note' }, '機体を乗り換えます（装備はそのまま引き継ぎ）。積んでいる物が新しい機体に入らないときは、先に倉庫へ移してください。'));
+  const hulls = el('div', { class: 'hullgrid' });
+  for (const h of Object.values(HULLDEFS)) hulls.append(el('button', { class: h.id === P.hull ? 'on' : '', onclick: () => st('hull', { def: h.id }) },
+    el('img', { src: `assets/ships/${h.id}_${S.color}_128.png`, alt: '' }), el('b', {}, h.name),
+    el('small', {}, `HP${h.hp}　重量限界${h.maxLoad}kg`), el('small', {}, `保管庫${h.cargoSlots}マス・${h.cargoKg}kg　タンク${h.tankKg}kg`), el('small', {}, h.desc)));
+  body.append(hulls);
+  const s = shipStats(P.hull, P.equip, 0);
+  const fuel = el('input', { type: 'range', min: '0', max: '100', step: '10', value: String(P.fuelLoad), 'aria-label': '補給する燃料の量' }) as HTMLInputElement;
+  const lbl = el('b', {}, `${P.fuelLoad}%（${fuelKg(P.fuelLoad).toFixed(1)}kg）`);
+  fuel.oninput = () => { lbl.textContent = `${fuel.value}%（${fuelKg(Number(fuel.value)).toFixed(1)}kg）`; };
   fuel.onchange = () => st('fuel', { n: Number(fuel.value) });
-  const fuelBox = el('div', { class: 'tank-f' }, el('div', { class: 'sub' }, `燃料（満タン${FUEL_KG}kg）`), fuelLbl, fuel,
-    el('small', { class: 'note' }, '燃料はハザードとダンジョンで減り、切れると速度が半分。拠点に戻るとこの量まで補給。'));
-  tank.body.append(ammoBox, fuelBox);
-  const mem = panel('メモリーバンク', kg(bank), s.bankCap);
-  mem.body.append(itemList(bank, (d, n) => sheet(itemName(d), '撃墜されても失わない区画です。', [
-    { label: '倉庫へ戻す', run: k => moveTo(d, 'safe', 'storage', k) },
-    { label: '保管庫へ移す', run: k => moveTo(d, 'safe', 'cargo', k) }], n), 'ここに入れた物は撃墜されても失いません。'));
-  mid.append(tank.box, mem.box);
-
-  // ---- 右: 戦利品・物資保管庫（船）／拠点の倉庫 ----
-  const right = el('div', { class: 'hcol' });
-  const hold = panel('戦利品・物資保管庫', kg(cargo), s.cargoCap, 'grow');
-  const seg = el('div', { class: 'seg' },
-    el('button', { class: storeView === 'ship' ? 'on' : '', onclick: () => { storeView = 'ship'; renderMenu(); } }, `船内 ${Object.keys(cargo).length}`),
-    el('button', { class: storeView === 'base' ? 'on' : '', onclick: () => { storeView = 'base'; renderMenu(); } }, `拠点の倉庫 ${Object.keys(store).length}`));
-  hold.body.append(seg);
-  if (storeView === 'ship') {
-    hold.body.append(itemList(cargo, (d, n) => sheet(itemName(d), '撃墜されると全部その場に落とします。', [
-      { label: '倉庫へ降ろす', run: k => moveTo(d, 'cargo', 'storage', k) },
-      { label: 'メモリーバンクへ', run: k => moveTo(d, 'cargo', 'safe', k) }], n), '戦利品はここに入ります。拠点の内側の円に戻ると自動で倉庫へ。'));
-  } else {
-    hold.body.append(itemList(store, (d, n) => {
-      const it = ITEMS[d], acts: { label: string; run: (k: number) => void; cls?: string }[] = [];
-      if (it.slot) acts.push({ label: '装備する', run: () => st('equip', { def: d }), cls: 'pri' });
-      if (isAmmo(d)) acts.push({ label: '貯蔵タンクへ', run: k => moveTo(d, 'storage', 'ammo', k), cls: 'pri' });
-      acts.push({ label: '船に積む', run: k => moveTo(d, 'storage', 'cargo', k) }, { label: 'メモリーバンクへ', run: k => moveTo(d, 'storage', 'safe', k) });
-      if (it.price) acts.push({ label: `売る（1個${it.price}cr）`, run: k => st('sell', { def: d, n: k }) });
-      acts.push({ label: '取引所に出品…', run: k => listPrompt(d, k) });
-      sheet(itemName(d), `${it.desc ?? ''}　1個 ${it.weight}kg`, acts, n);
-    }, '倉庫は空です。ダンジョンで集めて持ち帰りましょう。'));
-  }
-  right.append(hold.box);
-  root.append(left, mid, right);
+  body.append(el('h3', {}, '燃料の補給量'), el('p', { class: 'note' }, `貯蔵タンク（${s.tankCap}kg）は弾薬と燃料で分け合います。満タン（100%）は${FUEL_KG}kg。燃料を減らすと弾薬を多く積めます。`),
+    el('div', { class: 'fuelset' }, lbl, fuel));
 }
-
-function pickPart(slot: Slot) {
-  const P = S.prof, cur = P.equip[slot];
-  const cands = Object.keys(P.storage).filter(d => P.storage[d] > 0 && fitsSlot(ITEMS[d]?.slot, slot));
-  const acts = cands.map(d => ({ label: `${itemName(d)}（${ITEMS[d].weight}kg）`, run: () => st('equip', { def: d, slot }) }));
-  if (cur && slot !== 'primary') acts.push({ label: '外して倉庫へ', run: () => st('unequip', { slot }) });
-  sheet(SLOT_JA[slot], cur ? `いま: ${itemName(cur)}　${ITEMS[cur].desc ?? ''}` : (cands.length ? '付ける部品を選んでください' : '倉庫に付けられる部品がありません。製作やショップで手に入ります。'), acts);
-}
-function listPrompt(def: string, n: number) {
+export function listPrompt(def: string, n: number) {
   const s = $('#sheet'), body = $('#sheetBody'); body.textContent = '';
   const price = el('input', { type: 'number', min: '1', value: String(Math.max(1, (ITEMS[def]?.price ?? 10) * 2 * n)), class: 'num', 'aria-label': '価格' }) as HTMLInputElement;
   body.append(el('h3', {}, `${itemName(def)} ×${n} を出品`), el('p', { class: 'note' }, '売れると代金が自動で入ります（出品は10件まで）。'),
     el('div', { class: 'qty' }, el('span', {}, '価格（合計）'), price, el('span', {}, 'cr')),
     el('div', { class: 'acts' }, btn('出品する', () => { st('list', { def, n, price: Number(price.value) }); closeSheet(); }, 'pri'), btn('やめる', closeSheet, 'ghost')));
   s.classList.remove('hide');
-}
-
-/* ---------- 飛行中の積荷パネル ---------- */
-export function renderCargo() {
-  const box = $('#cargoBody'), y = S.you; if (!y || $('#cargoPanel').classList.contains('hide')) return;
-  box.textContent = '';
-  const s = shipStats(S.prof.hull, S.prof.equip, 0);
-  const hold = panel('戦利品・物資保管庫', kg(y.cargo), s.cargoCap), mem = panel('メモリーバンク', kg(y.safeHold), s.bankCap);
-  hold.body.append(itemList(y.cargo, (d, n) => sheet(itemName(d), '撃墜されると全部その場に落とします。', [{ label: 'メモリーバンクへ（守る）', run: k => S.send({ t: 'act', k: 'protect', def: d }), cls: 'pri' }], n), '空です'));
-  mem.body.append(itemList(y.safeHold, (d, n) => sheet(itemName(d), '撃墜されても失いません。', [{ label: '保管庫へ戻す', run: () => S.send({ t: 'act', k: 'unprotect', def: d }) }], n), '空です'));
-  const ammo = Object.entries(y.ammo).map(([d, n]) => `${itemName(d)}×${n}`).join('、');
-  box.append(hold.box, mem.box, el('p', { class: 'note' }, `貯蔵タンク: ${ammo || '弾薬なし'}　燃料 ${Math.round(y.fuel)}%`));
 }
 
 /* ---------- チャット ---------- */
