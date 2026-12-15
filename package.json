@@ -13,6 +13,7 @@
     "start": "node dist/server.mjs",
     "test": "tsx tests/rules.test.ts",
     "bots": "tsx tools/bots.ts",
+    "sim": "tsx tools/sim.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

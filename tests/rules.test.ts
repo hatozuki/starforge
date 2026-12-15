@@ -5,6 +5,8 @@ import { Store } from '../server/db';
 import { World, type Player } from '../server/game';
 import { STATIONS, DUNGEONS, FACILITIES, propsInCell, propsNear, type FacKind } from '../shared/world';
 import { COMBAT_FLAG_SEC, DOCK_RADIUS } from '../shared/constants';
+import { ENEMY_TYPES, ROSTER } from '../shared/enemies';
+import { dungeonLayout } from '../shared/rooms';
 import { ITEMS, dailyShop, shopPrice, weaponGroups, CHEST_SLOTS, item, rollKey, IV_BAND, baseOf } from '../shared/defs';
 
 const file = '/tmp/sf-test.db'; for (const s of ['', '-wal', '-shm']) rmSync(file + s, { force: true });
@@ -229,7 +231,7 @@ place(A, d.x, d.y); A.combat = 0; hold(A); w.step();
 w.act(A, { t: 'act', k: 'enter', id: d.id });
 assert.equal(A.room.kind, 'dungeon'); const room = A.room;
 assert.equal(store.discoveries(A.acc).find(r => r[0] === d.id)?.[1], 1); ok('入ったダンジョンは「入った」と記録される');
-const boss = [...room.enemies.values()].find(e => e.sub === 3)!;
+const boss = [...room.enemies.values()].find(e => ENEMY_TYPES[e.t].boss)!;
 assert.ok(boss && room.enemies.size > 5 && room.chests.size >= 3); ok(`ダンジョンに入った（敵${room.enemies.size}体・宝箱${room.chests.size}個・ボス1体）`);
 const chest = [...room.chests.values()][0];
 place(A, chest.x, chest.y + 60); A.cargo = {}; hold(A); w.step();
@@ -248,19 +250,19 @@ A.room.layout.exit && place(A, A.room.layout.exit.x, A.room.layout.exit.y); hold
 
 // --- 追跡ミサイル ---
 place(A, st.x + 9000, st.y); A.a = 0; A.combat = 0;
-w.space.enemies.clear(); w.sectorSeen.clear(); (w as any).spawnEnemy(w.space, st.x + 9400, st.y, 1, 2);
-const tank = [...w.space.enemies.values()].find(e => e.sub === 2 && Math.abs(e.x - (st.x + 9400)) < 50)!;
+w.space.enemies.clear(); w.sectorSeen.clear(); (w as any).spawnEnemy(w.space, st.x + 9400, st.y, 1, 'bulwark');
+const tank = [...w.space.enemies.values()].find(e => ENEMY_TYPES[e.t].id === 'bulwark' && Math.abs(e.x - (st.x + 9400)) < 50)!;
 A.equip.atkL = 'missile_launcher'; (w as any).recalc(A); A.ammo = { ammo_missile: 3 }; const hp0 = tank.hp;
 A.inputs = []; w.input(A, { s: seq++, mx: 0, my: 0, a: 0, w: 2, b: 0 }); w.step(); hold(A, { a: 0 }); run(1.5);
 assert.ok(tank.hp < hp0 || !w.space.enemies.has(tank.id)); assert.equal(A.ammo.ammo_missile, 2); ok('追跡ミサイルが弾を1発使って敵に当たる');
 
 // --- 地雷・EMP・バリア ---
-w.space.enemies.clear(); (w as any).spawnEnemy(w.space, st.x + 9000, st.y + 2000, 1, 0);
+w.space.enemies.clear(); (w as any).spawnEnemy(w.space, st.x + 9000, st.y + 2000, 1, 'rustbot');
 const dr = [...w.space.enemies.values()][0]; dr.stun = 99;
 (w.space.mines as Map<number, any>).set(9e6, { kind: 5, id: 9e6, x: dr.x + 20, y: dr.y, owner: A.id, arm: 0, life: 60, dmg: 36, r: 90, team: 0 });
 const dhp = dr.hp; w.step(); w.step();
 assert.ok(!w.space.mines.has(9e6) && (dr.hp < dhp || !w.space.enemies.has(dr.id))); ok('地雷は敵が近づくと爆発してダメージ');
-(w as any).spawnEnemy(w.space, st.x + 9100, st.y, 1, 0); const dr2 = [...w.space.enemies.values()].at(-1)!;
+(w as any).spawnEnemy(w.space, st.x + 9100, st.y, 1, 'rustbot'); const dr2 = [...w.space.enemies.values()].at(-1)!;
 A.equip.atkL = 'emp'; (w as any).recalc(A); A.wcd = {}; A.inputs = []; place(A, st.x + 9000, st.y);
 w.input(A, { s: seq++, mx: 0, my: 0, a: 0, w: 2, b: 0 }); w.step();
 assert.ok(dr2.stun > 2); ok('EMPで周りの敵が止まる');
@@ -346,6 +348,41 @@ assert.ok(B.x > bx + 50, '再接続後、番号1からの操作が受け付け�
   (w as any).dropWreck(w.space, A.x + 20, A.y, { barrier: 2, scrap: 3 }, 300, 3); hold(A); w.step();
   const got = Object.keys(A.cargo).filter(d => baseOf(d) === 'barrier'); assert.equal(got.length >= 1, true); assert.ok(got.every(d => d.includes('~'))); assert.equal(A.cargo.scrap, 3);
   ok('敵が落とした部品は、拾ったときにレアリティと個体値が決まる'); wipe(A); }
+
+// --- 敵とダンジョンの種類 ---
+{ const kinds = new Set<string>(), styles = new Set<string>(); let bad = 0;
+  for (const d of DUNGEONS) {
+    const L = dungeonLayout(d); styles.add(d.kind + ':' + L.style);
+    const C = 40, cols = Math.ceil(L.w / C), rows = Math.ceil(L.h / C);
+    const blocked = (cx: number, cy: number) => { const x = cx * C + C / 2, y = cy * C + C / 2; return x < 22 || y < 22 || x > L.w - 22 || y > L.h - 22 || L.walls.some(o => x > o.x - 24 && x < o.x + o.w + 24 && y > o.y - 24 && y < o.y + o.h + 24); };
+    const seen = new Uint8Array(cols * rows), q = [[Math.floor(L.entry.x / C), Math.floor(L.entry.y / C)]]; seen[q[0][1] * cols + q[0][0]] = 1;
+    while (q.length) { const [x, y] = q.pop()!; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= cols || ny >= rows || seen[ny * cols + nx] || blocked(nx, ny)) continue; seen[ny * cols + nx] = 1; q.push([nx, ny]); } }
+    const ok = (p: { x: number; y: number }) => seen[Math.floor(p.y / C) * cols + Math.floor(p.x / C)];
+    if ([L.boss, ...L.spots, ...L.chests].some(p => !ok(p))) bad++;
+    kinds.add(d.kind);
+  }
+  assert.equal(bad, 0, `入口から行けない場所があるダンジョン ${bad}`); assert.ok(styles.size >= 12, `地形の種類が少ない ${styles.size}`);
+  ok(`全${DUNGEONS.length}ダンジョンで、入口からボス・敵・宝箱まで行ける。地形は${styles.size}通り（洞窟・区画・回廊・環状・柱）`);
+  const ids = new Set(Object.values(ROSTER).flatMap(r => [r.boss, ...r.squads.flat()]));
+  assert.equal(ids.size, ENEMY_TYPES.length); assert.ok(ENEMY_TYPES.length >= 24); ok(`敵は${ENEMY_TYPES.length}種類。ダンジョンの種類ごとに違う顔ぶれとボス`);
+  for (const kind of Object.keys(ROSTER)) {
+    const d = DUNGEONS.find(x => x.kind === kind && x.level >= 3)!; (w as any).rooms.delete(`d${d.id}`); store.setDungeonCleared(d.id, 0);
+    const room = (w as any).dungeonRoom(d); const types = new Set([...room.enemies.values()].map((e: any) => ENEMY_TYPES[e.t].id));
+    const allowed = new Set([ROSTER[kind as keyof typeof ROSTER].boss, ...ROSTER[kind as keyof typeof ROSTER].squads.flat()]);
+    assert.ok([...types].every(t => allowed.has(t)) && types.size >= 2, kind);
+    (w as any).rooms.delete(`d${d.id}`);
+  }
+  ok('ダンジョンには、その種類の顔ぶれから小隊を組んで置かれる');
+  const grs: number[] = []; for (let i = 0; i < 400; i++) { (w as any).spawnEnemy(w.space, 0, 0, 8, 'sentry', undefined, 1.5); grs.push([...w.space.enemies.values()].at(-1)!.gr); }
+  w.space.enemies.clear(); assert.ok(new Set(grs).size >= 4); ok('敵の装備にもレアリティがあり、強さが変わる（高レベル・奥ほど良い装備）');
+  // 敵のミサイル・地雷・体当たり
+  if (!A.alive) run(16); place(A, st.x + 9000, st.y - 7000); A.inv = 0; A.combat = 0; A.equip = { atkC: 'laser_mk1', engine: 'engine_std', booster: 'booster_std' }; (w as any).recalc(A); A.hp = A.st.hp;
+  (w as any).spawnEnemy(w.space, A.x + 500, A.y, 3, 'gunboat'); const gb = [...w.space.enemies.values()].at(-1)!; gb.cds = gb.cds.map(() => 0);
+  const hpA = A.hp; for (let i = 0; i < 90; i++) { hold(A, { a: 0 }); w.step(); }
+  assert.ok(A.hp < hpA); ok('ミサイル艇の追尾ミサイルがプレイヤーに当たる');
+  w.space.enemies.clear(); w.space.missiles.clear(); A.hp = A.st.hp;
+  (w as any).spawnEnemy(w.space, A.x + 300, A.y, 3, 'drill'); const hp2 = A.hp; for (let i = 0; i < 90; i++) { hold(A, { a: 0 }); w.step(); }
+  assert.ok(A.hp < hp2); ok('掘削ドリルは突っ込んで体当たりしてくる'); w.space.enemies.clear(); A.hp = A.st.hp; }
 
 // --- 残骸・遮蔽物、復活時間 ---
 { let rock: any = null; for (let cx = 20; cx < 160 && !rock; cx++) rock = propsInCell(cx, 40).find(o => o.kind === 0);

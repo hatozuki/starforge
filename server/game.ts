@@ -1,10 +1,11 @@
 import { AOI, BULLET_RADIUS, COLORS, COMBAT_FLAG_SEC, DOCK_RADIUS, DT, INTERACT_RADIUS, SECTOR, SHIP, SNAP_EVERY } from '../shared/constants';
 import { angDiff, collide, inWall, stepShip, type Input, type MoveEnv, type ShipState } from '../shared/physics';
 import { DUNGEONS, DUNGEON_LABEL, FAC_LABEL, STATIONS, WRECK_VARIANTS, facilityAt, propHit, propsNear, safeAt, sectorOf, type Dungeon, type FacKind } from '../shared/world';
-import { RARITY, item, rollKey, baseOf, RECIPES, BOX_REVEAL_MIN, BOX_SLOTS, CHEST_SLOTS, MAX_BOXES, dailyShop, shopDay, shopPrice, DIR_SLOT, ITEMS, KIND_JA, LOADOUT_SLOTS, PART_KG, SLOT_JA, canFit, fitsSlot, fuelKg, isAmmo, itemName, kg, shipStats, slotsUsed, weaponGroups, type Cargo, type Equip, type ShipStats, type Slot, SLOTS } from '../shared/defs';
-import { ARENA, ARENA_SPAWNS, SPACE, dungeonLayout, findDungeon, type RoomLayout } from '../shared/rooms';
+import { RARITY, rollRarity, item, rollKey, baseOf, RECIPES, BOX_REVEAL_MIN, BOX_SLOTS, CHEST_SLOTS, MAX_BOXES, dailyShop, shopDay, shopPrice, DIR_SLOT, ITEMS, KIND_JA, LOADOUT_SLOTS, PART_KG, SLOT_JA, canFit, fitsSlot, fuelKg, isAmmo, itemName, kg, shipStats, slotsUsed, weaponGroups, type Cargo, type Equip, type ShipStats, type Slot, SLOTS } from '../shared/defs';
+import { ARENA, ARENA_SPAWNS, SPACE, STYLE_JA, dungeonLayout, findDungeon, freeNear, type RoomLayout } from '../shared/rooms';
 import type { CAct, CStation, Ent, GameEvent, ServerMsg, YouState } from '../shared/protocol';
 import { Grid } from './grid';
+import { ENEMY_TYPES, ENEMY_INDEX, ROSTER, SPACE_ROSTER, GEAR, LEVEL, type EnemyType } from '../shared/enemies';
 import { Refuse, type Store } from './db';
 import rules from './rules.json' with { type: 'json' };
 
@@ -20,7 +21,8 @@ export interface Player extends ShipState {
 interface Bullet { kind: 2; id: number; x: number; y: number; vx: number; vy: number; life: number; owner: number; fromPlayer: boolean; dmg: number; team: number; }
 interface Mine { kind: 5; id: number; x: number; y: number; owner: number; arm: number; life: number; dmg: number; r: number; team: number; }
 interface Missile { kind: 6; id: number; x: number; y: number; vx: number; vy: number; a: number; life: number; owner: number; dmg: number; team: number; }
-interface Enemy { kind: 3; id: number; x: number; y: number; vx: number; vy: number; a: number; hp: number; max: number; cd: number; cd2: number; sub: number; lvl: number; hx: number; hy: number; phase: number; stun: number; dungeon?: Dungeon; }
+/** t = 敵の種類（shared/enemies.ts の番号）、gr = 使っている装備のレアリティ(0〜4)、cds = 攻撃ごとの待ち時間 */
+interface Enemy { kind: 3; id: number; x: number; y: number; vx: number; vy: number; a: number; hp: number; max: number; cds: number[]; t: number; gr: number; sp: number; blink: number; shielded: boolean; spin: number; lvl: number; hx: number; hy: number; phase: number; stun: number; dungeon?: Dungeon; }
 /** roll = 敵の落とし物。部品は拾った瞬間にレアリティと個体値が決まる（値が大きいほど良い物が出やすい） */
 interface Wreck { kind: 4; id: number; x: number; y: number; cargo: Cargo; expire: number; noPick?: number; noPickUntil?: number; roll?: number; }
 interface Chest { kind: 7; id: number; x: number; y: number; opened: boolean; loot: Cargo; }
@@ -41,14 +43,6 @@ const d2 = (a: { x: number; y: number }, b: { x: number; y: number }) => (a.x - 
 const R = Math.random;
 const DUNGEONS_BY_SECTOR = new Map<string, Dungeon[]>();
 for (const d of DUNGEONS) { const k = sectorOf(d.x, d.y); (DUNGEONS_BY_SECTOR.get(k) ?? DUNGEONS_BY_SECTOR.set(k, []).get(k)!).push(d); }
-// 敵の種類: 0ドローン 1狙撃 2重装 3ボス
-const ENEMY = [
-  { name: 'ドローン', hp: (l: number) => 30 + 10 * l, speed: 220, range: 750, keep: 320, cd: (l: number) => Math.max(0.6, 1.1 - 0.05 * l), dmg: (l: number) => 3 + l, bs: 500 },
-  { name: '狙撃機', hp: (l: number) => 25 + 8 * l, speed: 150, range: 1200, keep: 900, cd: () => 2.6, dmg: (l: number) => 9 + 2 * l, bs: 900 },
-  { name: '重装機', hp: (l: number) => 90 + 25 * l, speed: 120, range: 650, keep: 260, cd: () => 1.6, dmg: (l: number) => 3 + l, bs: 430 },
-  { name: 'ガーディアン', hp: (l: number) => 500 + 100 * l, speed: 90, range: 1300, keep: 500, cd: () => 0.8, dmg: (l: number) => 6 + l, bs: 480 },
-];
-
 export class Room {
   players = new Set<Player>();
   bullets: Bullet[] = [];
@@ -133,6 +127,8 @@ export class World {
     const [cmd, a, b] = m.slice(1).split(/\s+/);
     if (cmd === 'tp' && p.room === this.space) { const d = [...DUNGEONS].sort((x, y) => d2(p, x) - d2(p, y))[0]; Object.assign(p, { x: d.x - 200, y: d.y, vx: 0, vy: 0 }); this.toast(p, `${DUNGEON_LABEL[d.kind]} Lv${d.level} の前へ移動`); }
     else if (cmd === 'goto' && p.room === this.space) Object.assign(p, { x: Number(a) * 100, y: Number(b) * 100, vx: 0, vy: 0 });
+    else if (cmd === 'dg') { const d = DUNGEONS.filter(x => x.kind === a).sort((x, y) => Math.abs(x.level - (Number(b) || 3)) - Math.abs(y.level - (Number(b) || 3)))[0]; if (d) { this.store.setDungeonCleared(d.id, 0); this.rooms.delete(`d${d.id}`); const r = this.dungeonRoom(d); this.moveTo(p, r, r.layout.entry.x, r.layout.entry.y); } }
+    else if (cmd === 'warp' && p.room !== this.space) { Object.assign(p, { x: Number(a), y: Number(b), vx: 0, vy: 0 }); }
     else if (cmd === 'expose') { const b = [...this.boxes.values()].sort((x, y) => d2(p, x) - d2(p, y))[0]; if (b) { b.exposedAt = Date.now() - (a === 'open' ? 6 * 60_000 : 0); this.store.setBoxExposed(b.id, b.exposedAt); } }
     else if (cmd === 'give' && ITEMS[a]) { const rr = m.split(/\s+/)[3]; this.store.tx(() => { if (ITEMS[a].part) for (let i = 0; i < (Number(b) || 1); i++) (this.store as any).add(p.acc, rollKey(a, R, 0, rr ? Number(rr) : undefined), 'storage', 1, 'dev'); else (this.store as any).add(p.acc, a, 'storage', Number(b) || 1, 'dev'); }); this.sendProf(p); this.toast(p, `${itemName(a)}×${Number(b) || 1}を倉庫へ`); }
     else this.toast(p, '開発用コマンド: /tp（近くのダンジョンへ） /give アイテムID 個数', false);
@@ -479,13 +475,18 @@ export class World {
   private dungeonRoom(d: Dungeon) {
     const key = `d${d.id}`; let r = this.rooms.get(key);
     if (r) return r;
-    const L = dungeonLayout(d); r = new Room(key, { ...L, title: `${DUNGEON_LABEL[d.kind]} Lv${d.level}` }, d);
+    const L = dungeonLayout(d); r = new Room(key, { ...L, title: `${DUNGEON_LABEL[d.kind]} Lv${d.level}（${STYLE_JA[L.style as keyof typeof STYLE_JA] ?? ''}）` }, d);
     this.rooms.set(key, r);
     const cleared = this.store.dungeonRespawnAt(d.id) > Date.now();
     for (const c of L.chests) { const id = this.id(); r.chests.set(id, { kind: 7, id, x: c.x, y: c.y, opened: cleared, loot: this.chestLoot(d) }); }
     if (!cleared) {
-      L.spots.forEach((s, i) => this.spawnEnemy(r!, s.x, s.y, d.level, i % 5 === 4 ? 2 : i % 3 === 2 ? 1 : 0, d));
-      this.spawnEnemy(r, L.boss.x, L.boss.y, d.level, 3, d);
+      // ダンジョンの種類ごとの顔ぶれから、小隊（組み合わせ）を選んで置く。奥ほど強い装備を持っている
+      const ros = ROSTER[d.kind];
+      L.spots.forEach(s => {
+        const squad = ros.squads[Math.floor(R() * ros.squads.length)], depth = s.x / L.w;
+        for (const id of squad) { const q = freeNear(r!.layout, s.x, s.y, R, 170); this.spawnEnemy(r!, q.x, q.y, d.level, id, d, depth * 1.5); }
+      });
+      this.spawnEnemy(r, L.boss.x, L.boss.y, d.level, ros.boss, d, 2.5);
     }
     return r;
   }
@@ -501,9 +502,12 @@ export class World {
     };
     tbl[d.kind](); return out;
   }
-  private spawnEnemy(room: Room, x: number, y: number, lvl: number, sub: number, d?: Dungeon) {
-    const id = this.id(), hp = ENEMY[sub].hp(lvl);
-    room.enemies.set(id, { kind: 3, id, x, y, vx: 0, vy: 0, a: R() * 6, hp, max: hp, cd: 1 + R(), cd2: 2, sub, lvl, hx: x, hy: y, phase: R() * 6, stun: 0, dungeon: d });
+  /** 敵を1体置く。装備のレアリティはレベルと luck（奥ほど・ボスほど大きい）で決まる */
+  private spawnEnemy(room: Room, x: number, y: number, lvl: number, type: string, d?: Dungeon, luck = 0) {
+    const t = ENEMY_INDEX.get(type) ?? 0, T = ENEMY_TYPES[t], gr = rollRarity(R, lvl * 0.15 + luck * 0.8);
+    const id = this.id(), hp = Math.round(T.hp * LEVEL.hp(lvl) * GEAR.hp(gr));
+    room.enemies.set(id, { kind: 3, id, x, y, vx: 0, vy: 0, a: R() * 6, hp, max: hp, cds: T.attacks.map(() => 0.8 + R() * 1.6), t, gr, sp: T.speed * (0.9 + R() * 0.2),
+      blink: 3 + R() * 3, shielded: false, spin: R() * 6, lvl, hx: x, hy: y, phase: R() * 6, stun: 0, dungeon: d });
   }
 
   // ======================= 1 tick =======================
@@ -519,6 +523,7 @@ export class World {
     for (const p of [...this.players.values()]) { try { this.stepPlayer(p, now); } catch (e) { console.error('stepPlayer', p.name, e); } }
     this.wakeSpace(now);
     for (const room of [...this.rooms.values()]) try {
+      if (this.tick % 15 === 0) for (const e of room.enemies.values()) e.shielded = false;
       for (const e of room.enemies.values()) this.stepEnemy(room, e);
       this.stepMissiles(room); this.stepMines(room); this.stepBullets(room);
       for (const w of room.wrecks.values()) if (w.expire < now) room.wrecks.delete(w.id);
@@ -654,36 +659,62 @@ export class World {
         if (n >= rules.dronesPerDungeon || (this.nextSpawn.get(dg.id) ?? 0) > now) continue;
         this.nextSpawn.set(dg.id, now + 8000);
         const a = R() * Math.PI * 2;
-        this.spawnEnemy(this.space, dg.x + Math.cos(a) * 600, dg.y + Math.sin(a) * 600, dg.level, n === 3 && dg.level >= 3 ? 1 : 0, dg);
+        const pool = [...ROSTER[dg.kind].squads.flat(), ...SPACE_ROSTER].filter(id => !ENEMY_TYPES[ENEMY_INDEX.get(id)!].boss && ENEMY_TYPES[ENEMY_INDEX.get(id)!].move !== 'turret');
+        this.spawnEnemy(this.space, dg.x + Math.cos(a) * 600, dg.y + Math.sin(a) * 600, dg.level, pool[Math.floor(R() * pool.length)], dg);
       }
     }
   }
   private stepEnemy(room: Room, e: Enemy) {
-    const T = ENEMY[e.sub];
+    const T = ENEMY_TYPES[e.t];
     if (e.stun > 0) { e.stun -= DT; e.vx *= 0.9; e.vy *= 0.9; e.x += e.vx * DT; e.y += e.vy * DT; return; }
     let tg: Player | null = null, best = T.range ** 2;
     for (const o of room.grid.near(e.x, e.y, T.range)) {
       if (o.kind !== 1 || !o.alive || o.inv > 0 || (room === this.space && safeAt(o.x, o.y))) continue;
       const q = d2(e, o); if (q < best) { best = q; tg = o; }
     }
-    e.phase += DT * 0.6;
-    let tx: number, ty: number;
-    if (tg) { tx = tg.x + Math.cos(e.phase) * T.keep; ty = tg.y + Math.sin(e.phase) * T.keep; e.a = Math.atan2(tg.y - e.y, tg.x - e.x); }
-    else { tx = e.hx + Math.cos(e.phase) * 300; ty = e.hy + Math.sin(e.phase) * 300; e.a = Math.atan2(ty - e.y, tx - e.x); }
-    const dx = tx - e.x, dy = ty - e.y, l = Math.hypot(dx, dy) || 1, sp = tg ? T.speed : T.speed * 0.5, k = Math.min(1, 3 * DT);
-    e.vx += (dx / l * sp - e.vx) * k; e.vy += (dy / l * sp - e.vy) * k;
-    e.x += e.vx * DT; e.y += e.vy * DT;
-    collide(e, room.layout, e.sub === 3 ? 50 : 22);
-    e.cd -= DT; e.cd2 -= DT;
-    if (!tg || best > T.range ** 2) return;
-    const dmg = T.dmg(e.lvl), shot = (a: number, spd = T.bs) => room.bullets.push({ kind: 2, id: this.id(), x: e.x + Math.cos(a) * 26, y: e.y + Math.sin(a) * 26, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, life: 2, owner: e.id, fromPlayer: false, dmg, team: -1 });
-    if (e.cd <= 0) {
-      e.cd = T.cd(e.lvl) * (0.85 + R() * 0.3);
-      if (e.sub === 2) for (let n = -2; n <= 2; n++) shot(e.a + n * 0.14);
-      else if (e.sub === 3) for (let n = -1; n <= 1; n++) shot(e.a + n * 0.1);
-      else { const lead = Math.sqrt(best) / T.bs; shot(Math.atan2(tg.y + tg.vy * lead - e.y, tg.x + tg.vx * lead - e.x)); }
+    e.phase += DT * 0.6; e.spin += DT * 1.7;
+    // 動き方
+    let tx = e.hx + Math.cos(e.phase) * 300, ty = e.hy + Math.sin(e.phase) * 300, sp = e.sp * 0.5;
+    if (tg) {
+      const dist = Math.sqrt(best), ang = Math.atan2(tg.y - e.y, tg.x - e.x); e.a = ang; sp = e.sp;
+      if (T.move === 'charge' || T.move === 'swarm') { tx = tg.x + (T.move === 'swarm' ? Math.cos(e.phase * 3) * 60 : 0); ty = tg.y + (T.move === 'swarm' ? Math.sin(e.phase * 3) * 60 : 0); }
+      else if (T.move === 'kite') { const back = dist < T.keep ? -1 : dist > T.keep + 150 ? 1 : 0; tx = e.x + Math.cos(ang) * 200 * back + Math.cos(ang + Math.PI / 2) * 120 * Math.sin(e.phase * 2); ty = e.y + Math.sin(ang) * 200 * back + Math.sin(ang + Math.PI / 2) * 120 * Math.sin(e.phase * 2); }
+      else { tx = tg.x + Math.cos(e.phase) * T.keep; ty = tg.y + Math.sin(e.phase) * T.keep; }
+      if (T.move === 'blink' && (e.blink -= DT) <= 0) {            // 瞬間移動: 相手の周りの空いている場所へ
+        e.blink = 4 + R() * 3; const a2 = R() * Math.PI * 2, q = freeNear(room.layout, tg.x + Math.cos(a2) * T.keep, tg.y + Math.sin(a2) * T.keep, R, 80);
+        if (!room.layout.walls.length || !inWall(room.layout.walls, q.x, q.y, T.r)) { this.near(room, e, { k: 'emp', x: Math.round(e.x), y: Math.round(e.y), r: 60 }); e.x = q.x; e.y = q.y; e.vx = e.vy = 0; }
+      }
+    } else e.a = Math.atan2(ty - e.y, tx - e.x);
+    if (T.move !== 'turret') {
+      const dx = tx - e.x, dy = ty - e.y, l = Math.hypot(dx, dy) || 1, k = Math.min(1, 3 * DT);
+      e.vx += (dx / l * sp - e.vx) * k; e.vy += (dy / l * sp - e.vy) * k;
+      e.x += e.vx * DT; e.y += e.vy * DT;
+      collide(e, room.layout, T.r);
     }
-    if (e.sub === 3 && e.cd2 <= 0) { e.cd2 = 2.6; for (let n = 0; n < 18; n++) shot(e.phase + n * Math.PI / 9, 380); }
+    // 支援: 修理・シールド
+    if (T.support && this.tick % 15 === 0) for (const o of room.grid.near(e.x, e.y, 350)) {
+      if (o.kind !== 3 || o === e || d2(o, e) > 350 ** 2) continue;
+      if (T.support === 'heal') o.hp = Math.min(o.max, o.hp + o.max * 0.05);
+      else o.shielded = true;
+    }
+    for (let i = 0; i < e.cds.length; i++) e.cds[i] -= DT;
+    if (!tg || best > T.range ** 2) return;
+    const dmgK = LEVEL.dmg(e.lvl) * GEAR.dmg(e.gr), cdK = GEAR.cd(e.gr), dist = Math.sqrt(best);
+    const shot = (a: number, spd: number, dmg: number, life = 2.2) => room.bullets.push({ kind: 2, id: this.id(), x: e.x + Math.cos(a) * (T.r + 6), y: e.y + Math.sin(a) * (T.r + 6), vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, life, owner: e.id, fromPlayer: false, dmg, team: -1 });
+    T.attacks.forEach((at, i) => {
+      if (e.cds[i] > 0) return;
+      const dmg = Math.round(at.dmg * dmgK * 10) / 10, spd = at.speed ?? 480, n = at.n ?? 1;
+      e.cds[i] = at.cd * cdK * (0.85 + R() * 0.3);
+      if (at.kind === 'ram') { e.cds[i] = 0; if (dist < T.r + 24) { this.hurtPlayer(room, tg!, dmg, e, e); e.cds[i] = at.cd * cdK; } return; }
+      if (at.kind === 'aim') shot(e.a, spd, dmg);
+      else if (at.kind === 'lead') { const lead = dist / spd; shot(Math.atan2(tg!.y + tg!.vy * lead - e.y, tg!.x + tg!.vx * lead - e.x), spd, dmg); }
+      else if (at.kind === 'spread') for (let k = 0; k < n; k++) shot(e.a + (k - (n - 1) / 2) * (at.arc ?? 0.15), spd, dmg);
+      else if (at.kind === 'burst' || at.kind === 'beam') for (let k = 0; k < n; k++) { const b0 = room.bullets.length; shot(e.a + (R() - 0.5) * (at.kind === 'beam' ? 0.02 : 0.08), spd, dmg); const bl = room.bullets[b0]; bl.x -= bl.vx * k * (at.kind === 'beam' ? 0.035 : 0.07); bl.y -= bl.vy * k * (at.kind === 'beam' ? 0.035 : 0.07); bl.life += k * 0.07; }
+      else if (at.kind === 'ring') for (let k = 0; k < n; k++) shot(e.phase + k * Math.PI * 2 / n, spd, dmg);
+      else if (at.kind === 'spiral') for (let k = 0; k < n; k++) shot(e.spin + k * Math.PI * 2 / n, spd, dmg, 2.6);
+      else if (at.kind === 'missile') for (let k = 0; k < n; k++) { const id = this.id(), a = e.a + (k - (n - 1) / 2) * 0.5; room.missiles.set(id, { kind: 6, id, x: e.x + Math.cos(a) * (T.r + 8), y: e.y + Math.sin(a) * (T.r + 8), vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, a, life: 3.2, owner: e.id, dmg, team: -1 }); }
+      else if (at.kind === 'mine') { const id = this.id(); room.mines.set(id, { kind: 5, id, x: e.x - Math.cos(e.a) * (T.r + 20), y: e.y - Math.sin(e.a) * (T.r + 20), owner: e.id, arm: 1, life: 40, dmg, r: 100, team: -1 }); }
+    });
   }
 
   // ======================= 当たり判定 =======================
@@ -709,25 +740,28 @@ export class World {
     if (v.hp <= 0) this.killPlayer(room, v, by);
   }
   private hurtEnemy(room: Room, e: Enemy, dmg: number) {
+    if (e.shielded) dmg *= 0.5;                       // シールド発生機の近くにいる間は半減
     e.hp -= dmg; if (e.hp > 0) return;
     room.enemies.delete(e.id);
+    const T = ENEMY_TYPES[e.t];
     const L = e.lvl, loot: Cargo = {}, add = (k: string, n: number) => { if (n > 0) loot[k] = (loot[k] ?? 0) + n; };
-    const kind = e.dungeon?.kind ?? 'derelict';
-    if (e.sub === 3) {
+    if (T.boss && e.dungeon && room.dungeon) {
       add('boss_core', 1); add('core_chip', 1 + (L >> 2)); add('circuit', 2); add('alloy', 3 + L);
       this.store.setDungeonCleared(e.dungeon!.id, Date.now() + rules.dungeonRespawnMin * 60_000);
-      for (const p of room.players) { p.ev.push({ k: 'msg', m: `${ENEMY[3].name}を撃破！ ダンジョン攻略（${rules.dungeonRespawnMin}分後に復活）` }); this.store.markCleared(p.acc, e.dungeon!.id); this.sendMap(p); }
-    } else if (kind === 'mining' || kind === 'planet') { add('ore_iron', 2 + Math.floor(R() * 3) + L); add('ore_crystal', Math.floor(R() * (1 + L / 3))); }
-    else if (kind === 'research') { add('scrap', 1 + Math.floor(R() * 2)); add('core_chip', R() < 0.12 + L * 0.03 ? 1 : 0); }
-    else { add('scrap', 1 + Math.floor(R() * (2 + L / 2))); add('ore_iron', Math.floor(R() * 3)); if (e.sub === 2) add('alloy', 1); }
-    // まれに部品を落とす（ボスは必ず）。レアリティは拾ったときに決まり、レベルが高い敵ほど良い物が出やすい
-    if (e.sub === 3 || R() < 0.06 + L * 0.012) add(DROP_PARTS[Math.floor(R() * DROP_PARTS.length)], 1);
-    this.dropWreck(room, e.x, e.y, loot, rules.wreckLifetimeSec, e.sub === 3 ? L * 0.6 + 2 : L * 0.35);
-    this.near(room, e, { k: 'boom', x: Math.round(e.x), y: Math.round(e.y), big: e.sub === 3 ? 1 : undefined });
+      for (const p of room.players) { p.ev.push({ k: 'msg', m: `${T.name}を撃破！ ダンジョン攻略（${rules.dungeonRespawnMin}分後に復活）` }); this.store.markCleared(p.acc, e.dungeon!.id); this.sendMap(p); }
+    } else if (T.loot === 'ore') { add('ore_iron', 2 + Math.floor(R() * 3) + L); add('ore_crystal', Math.floor(R() * (1 + L / 3))); }
+    else if (T.loot === 'tech') { add('scrap', 1 + Math.floor(R() * 2)); add('circuit', R() < 0.3 ? 1 : 0); add('core_chip', R() < 0.12 + L * 0.03 ? 1 : 0); }
+    else if (T.loot === 'ammo') { add('scrap', 1 + Math.floor(R() * 2)); add(R() < 0.5 ? 'ammo_missile' : 'ammo_mine', 1 + Math.floor(R() * 3)); }
+    else if (T.loot === 'bio') { add('ore_crystal', R() < 0.5 ? 1 : 0); add('scrap', Math.floor(R() * 2)); add('ore_iron', Math.floor(R() * 2)); }
+    else { add('scrap', 1 + Math.floor(R() * (2 + L / 2))); add('ore_iron', Math.floor(R() * 3)); if (T.hp >= 150) add('alloy', 1); }
+    // 部品を落とすことがある（ボスは必ず）。敵の装備が良いほど落としやすく、拾ったときのレアリティも上がりやすい
+    if (T.boss || R() < 0.05 + L * 0.01 + e.gr * 0.06) add(DROP_PARTS[Math.floor(R() * DROP_PARTS.length)], 1);
+    this.dropWreck(room, e.x, e.y, loot, rules.wreckLifetimeSec, (T.boss ? 2 : 0) + L * 0.3 + e.gr * 0.9);
+    this.near(room, e, { k: 'boom', x: Math.round(e.x), y: Math.round(e.y), big: T.boss || T.r >= 30 ? 1 : undefined });
   }
   private killPlayer(room: Room, v: Player, by: Player | Enemy | null) {
     v.alive = false; v.hp = 0; v.vx = v.vy = 0; v.stun = 0;
-    const byName = !by ? '事故' : by.kind === 1 ? by.name : ENEMY[by.sub].name;
+    const byName = !by ? '事故' : by.kind === 1 ? by.name : ENEMY_TYPES[by.t].name;
     this.near(room, v, { k: 'boom', x: Math.round(v.x), y: Math.round(v.y), big: 1 });
     this.broadcastRoom(room, { k: 'kill', a: byName, v: v.name, x: Math.round(v.x), y: Math.round(v.y) });
     if (room.match) {                                   // コロシアム: 何も失わず3秒後に復活
@@ -765,7 +799,7 @@ export class World {
           this.near(room, b, { k: 'hit', x: Math.round(b.x), y: Math.round(b.y) }); dead = true; break;
         }
         if (e.kind === 3 && b.fromPlayer) {
-          if (d2(b, e) > ((e.sub === 3 ? 50 : 22) + BULLET_RADIUS) ** 2) continue;
+          if (d2(b, e) > (ENEMY_TYPES[e.t].r + BULLET_RADIUS) ** 2) continue;
           this.hurtEnemy(room, e, b.dmg); this.near(room, b, { k: 'hit', x: Math.round(b.x), y: Math.round(b.y) }); dead = true; break;
         }
       }
@@ -777,7 +811,7 @@ export class World {
       const owner = this.players.get(m.owner);
       let tg: Entity | null = null, best = 700 ** 2; const h = Math.atan2(m.vy, m.vx);
       for (const o of room.grid.near(m.x, m.y, 700)) {
-        const ok = (o.kind === 3) || (o.kind === 1 && o.alive && owner && this.canHurt(room, owner, o));
+        const ok = m.team === -1 ? (o.kind === 1 && o.alive && !(room === this.space && safeAt(o.x, o.y))) : (o.kind === 3) || (o.kind === 1 && o.alive && owner && this.canHurt(room, owner, o));
         if (!ok) continue;
         const q = d2(m, o); if (q < best && Math.abs(angDiff(Math.atan2(o.y - m.y, o.x - m.x), h)) < 1.3) { best = q; tg = o; }
       }
@@ -789,7 +823,7 @@ export class World {
         room.missiles.delete(m.id);
         this.near(room, m, { k: 'boom', x: Math.round(m.x), y: Math.round(m.y) });
         if (hit && tg!.kind === 3) this.hurtEnemy(room, tg as Enemy, m.dmg);
-        if (hit && tg!.kind === 1) this.hurtPlayer(room, tg as Player, m.dmg, owner ?? null, { x: m.x - m.vx, y: m.y - m.vy });
+        if (hit && tg!.kind === 1) this.hurtPlayer(room, tg as Player, m.dmg, m.team === -1 ? room.enemies.get(m.owner) ?? null : owner ?? null, { x: m.x - m.vx, y: m.y - m.vy });
       }
     }
   }
@@ -802,7 +836,7 @@ export class World {
       let trig = false;
       for (const o of room.grid.near(m.x, m.y, 60)) {
         if (d2(m, o) > 50 ** 2) continue;
-        if (o.kind === 3 || (o.kind === 1 && o.alive && owner && this.canHurt(room, owner, o))) { trig = true; break; }
+        if (m.team === -1 ? (o.kind === 1 && o.alive) : (o.kind === 3 || (o.kind === 1 && o.alive && owner && this.canHurt(room, owner, o)))) { trig = true; break; }
       }
       if (!trig) continue;
       room.mines.delete(m.id);
@@ -810,7 +844,8 @@ export class World {
       for (const o of room.grid.near(m.x, m.y, m.r)) {
         const d = Math.sqrt(d2(m, o)); if (d > m.r) continue;
         const dmg = Math.round(m.dmg * (1 - d / (m.r * 1.6)));
-        if (o.kind === 3) this.hurtEnemy(room, o, dmg);
+        if (m.team === -1) { if (o.kind === 1) this.hurtPlayer(room, o, dmg, room.enemies.get(m.owner) ?? null, m); }
+        else if (o.kind === 3) this.hurtEnemy(room, o, dmg);
         else if (o.kind === 1 && owner && this.canHurt(room, owner, o)) this.hurtPlayer(room, o, dmg, owner, m);
       }
     }
@@ -848,7 +883,7 @@ export class World {
             const ent: Ent = [o.id, 1, X, Y, +o.a.toFixed(2), Math.ceil(100 * o.hp / o.st.hp), o.bst, barrierBits(o.equip), o.team];
             if (!p.knownP.has(o.id)) ent.push('frame', o.color, o.name);
             seenP.add(o.id); e.push(ent);
-          } else if (o.kind === 3) e.push([o.id, 3, X, Y, +o.a.toFixed(2), Math.ceil(100 * o.hp / o.max), o.sub]);
+          } else if (o.kind === 3) e.push([o.id, 3, X, Y, +o.a.toFixed(2), Math.ceil(100 * o.hp / o.max), o.t, o.gr, o.shielded ? 1 : 0]);
           else if (o.kind === 4) e.push([o.id, 4, X, Y, Object.values(o.cargo).reduce((a, b) => a + b, 0)]);
           else if (o.kind === 5) e.push([o.id, 5, X, Y, o.owner]);
           else if (o.kind === 6) e.push([o.id, 6, X, Y, +o.a.toFixed(2), o.owner]);
