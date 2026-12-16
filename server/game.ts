@@ -10,6 +10,7 @@ import { Refuse, type Store } from './db';
 import rules from './rules.json' with { type: 'json' };
 import { participated, ratingGain, rewardFor, weekEnd, weekKey } from '../shared/rank';
 import type { RankRow, STop } from '../shared/protocol';
+import { ACHIEVEMENTS, RARITY_LV, SKIN_DROP, XP, isSkinItem, levelOf, lvCredits, levelSkinAt, rollDropSkin, safeFor, skinDef, skinItem, skinOfItem, type StatKey } from '../shared/progress';
 
 /** busy: 回線が詰まっている（まだ送れていないデータが多い）。そのときは古くなる画面更新を送らずに待つ */
 export interface Conn { send(m: ServerMsg): void; close(): void; busy?(): boolean; }
@@ -25,7 +26,7 @@ export interface Player extends ShipState {
   hp: number; inv: number; alive: boolean; rs: number; wcd: Record<string, number>; flareCd: number; stun: number;
   cargo: Cargo; ammo: Cargo; safe: Cargo; equip: Equip; st: ShipStats; home: number; docked: boolean; fac: FacKind | ''; openBox: number; fuelLoad: number;
   inputs: Input[]; last: Input; ack: number; combat: number; conn: Conn | null; dcAt: number; ev: GameEvent[];
-  knownB: Set<number>; knownP: Set<number>; team: number; saveT: number; chatT: number; warnT: number; lastHitBy: number; credit: number; starve: number; owed?: number; idle?: number; openDrop?: number; /** シールドの残り（undefined=満タン）・割れているか・最後に攻撃を受けた時刻 */ sh?: number; shBroke?: boolean; hitAt?: number; token?: string; lagMs?: number;
+  knownB: Set<number>; knownP: Set<number>; team: number; saveT: number; chatT: number; warnT: number; lastHitBy: number; credit: number; starve: number; owed?: number; idle?: number; openDrop?: number; /** レベル・選んだスキン */ lvl?: number; skin?: number; /** シールドの残り（undefined=満タン）・割れているか・最後に攻撃を受けた時刻 */ sh?: number; shBroke?: boolean; hitAt?: number; token?: string; lagMs?: number;
   /** 前回その人に送った中身（変わっていない物は送らない） */ sentE?: Map<number, string>; sentY?: Record<string, string>; snapN?: number;
 }
 /** lag = 撃った人の画面の遅れ（tick）。敵には、その人の画面に見えていた位置でも当たる（ラグの補正） */
@@ -102,6 +103,7 @@ export class World {
       // 同じ口座で別の端末から入ったら、前の端末は切る（自動でつなぎ直して取り合いにならないよう、理由を伝える）
       if (p.conn && p.conn !== conn) { p.conn.send({ t: 'err', m: 'ほかの端末で同じ口座にログインしたため、この端末は切断しました。こちらで続けるには「出撃」を押してください。' }); p.conn.close(); }
       // ack=0: 画面を開き直すと入力の通し番号が1から始まるので、受け取り済みの番号も戻す（戻さないと操作が全部捨てられる）
+      Object.assign(p, { lvl: levelOf(this.store.xpOf(acc.id)).lv, skin: this.store.skinSel(acc.id) });
       Object.assign(p, { conn, dcAt: 0, name, color, inputs: [], last: { ...IDLE, a: p.a }, ack: 0, knownB: new Set(), knownP: new Set(), credit: 1, starve: 0, idle: 0, openDrop: 0, sentE: new Map(), sentY: {} });
     } else {
       const row = this.store.account(acc.id);
@@ -111,6 +113,7 @@ export class World {
         cargo: this.store.get(acc.id, 'cargo'), ammo: this.store.get(acc.id, 'ammo'), safe: this.store.get(acc.id, 'safe'), equip: this.store.equip(acc.id),
         st: shipStats({}), home: row.home, docked: false, fac: '', openBox: 0, fuelLoad: row.fuel_load ?? 100, inputs: [], last: { ...IDLE }, ack: 0, combat: 0, conn, dcAt: 0, ev: [],
         knownB: new Set(), knownP: new Set(), team: 0, saveT: 0, chatT: 0, warnT: 0, lastHitBy: 0, credit: 1, starve: 0,
+        lvl: levelOf(this.store.xpOf(acc.id)).lv, skin: this.store.skinSel(acc.id),
       };
       this.recalc(p);
       p.hp = Math.min(p.st.hp, row.hp ?? p.st.hp);
@@ -153,13 +156,15 @@ export class World {
     else if (cmd === 'give' && ITEMS[a]) { const rr = m.split(/\s+/)[3]; this.store.tx(() => { if (ITEMS[a].part) for (let i = 0; i < (Number(b) || 1); i++) (this.store as any).add(p.acc, rollKey(a, R, 0, rr ? Number(rr) : undefined), 'storage', 1, 'dev'); else (this.store as any).add(p.acc, a, 'storage', Number(b) || 1, 'dev'); }); this.sendProf(p); this.toast(p, `${itemName(a)}×${Number(b) || 1}を倉庫へ`); }
     else if (cmd === 'drop') this.dropWreck(p.room, p.x + 60, p.y, { barrier: 1, laser_mk2: 1, scrap: 4, ore_iron: 6 }, 300, 3);
     else if (cmd === 'afk') p.idle = AFK_SEC;
+    else if (cmd === 'xp') this.gainXp(p, Number(a) || 1000);
+    else if (cmd === 'skins') { for (let i = 0; i < 200; i += 3) this.store.addSkin(p.acc, i); this.sendProf(p); }
     else if (cmd === 'hurt') { p.inv = 0; this.hurtPlayer(p.room, p, Number(a) || 10, null, { x: p.x + Math.cos(p.a) * 100, y: p.y + Math.sin(p.a) * 100 }); }
     else if (cmd === 'bar') { p.equip = { ...p.equip, defC: 'barrier' }; this.recalc(p); this.sendProf(p); }
     else if (cmd === 'ping') (this as any).everyMinute(Date.now());
     else this.toast(p, '開発用コマンド: /tp（近くのダンジョンへ） /give アイテムID 個数', false);
   }
   private recalc(p: Player) {
-    p.st = shipStats(p.equip);
+    p.st = shipStats(p.equip, p.lvl ?? 1);
     p.hp = Math.min(p.hp, p.st.hp);
   }
   private sendProf(p: Player) {
@@ -168,7 +173,12 @@ export class World {
     const queued = this.queues['1v1'].includes(p) ? '1v1' : this.queues['2v2'].includes(p) ? '2v2' : '';
     const now = Date.now(), boxes = [...this.boxes.values()].filter(b => b.acc === p.acc)
       .map(b => [b.id, Math.round(b.x), Math.round(b.y), b.n, b.exposedAt ? Math.max(0, Math.round((b.exposedAt + BOX_REVEAL_MIN * 60_000 - now) / 1000)) : -1] as [number, number, number, number, number]);
-    p.conn.send({ t: 'prof', credits: a.credits, storage: this.store.get(p.acc, 'storage'), equip: p.equip, wins: a.wins, losses: a.losses, queued, fuelLoad: p.fuelLoad, boxes, shopDay: shopDay(), sets: this.store.sets(p.acc), activeSet: this.store.activeSet(p.acc) });
+    p.conn.send({ t: 'prof', credits: a.credits, storage: this.store.get(p.acc, 'storage'), equip: p.equip, wins: a.wins, losses: a.losses, queued, fuelLoad: p.fuelLoad, boxes, shopDay: shopDay(), sets: this.store.sets(p.acc), activeSet: this.store.activeSet(p.acc) , ...this.growth(p) });
+  }
+  /** レベル・スキン・実績（プロフィールに付けて送る） */
+  private growth(p: Player) {
+    const L = levelOf(this.store.xpOf(p.acc));
+    return { lv: L.lv, xp: L.xp, next: L.next, skins: this.store.skinsOf(p.acc), skin: p.skin ?? -1, stats: this.store.statsOf(p.acc), ach: this.store.achievedOf(p.acc) };
   }
   private sendMap(p: Player) { p.conn?.send({ t: 'map', found: this.store.discoveries(p.acc), cl: this.store.clearedDungeons() }); }
   /** 近づいたダンジョンを「発見」として記録する（1800以内） */
@@ -217,17 +227,21 @@ export class World {
       const d = room.dungeon!; this.moveTo(p, this.space, d.x - 260, d.y);
     } else if (m.k === 'open') {
       const c = room.chests.get(Number(m.id)); if (!c || c.opened || d2(p, c) > INTERACT_RADIUS ** 2) return;
-      c.opened = true;
+      c.opened = true; this.progress(p, 'chests');
+      if (R() < SKIN_DROP.chest) c.loot[skinItem(rollDropSkin(R))] = 1;   // まれにスキンデータ
       const left = this.loot(p, c.loot);
       if (Object.keys(left).length) this.dropWreck(room, c.x + 40, c.y, left);
       this.near(room, c, { k: 'boom', x: Math.round(c.x), y: Math.round(c.y) });
+    } else if (m.k === 'skin') {
+      try { this.setSkin(p, Number(m.id)); } catch (e) { if (e instanceof Refuse) this.toast(p, e.message, false); else throw e; }
+      this.sendProf(p);
     } else if (m.k === 'openDrop' || m.k === 'takeAll') {
       // ドロップ品（残骸）を開いて、中身を選んで回収する
       try {
         const w = room.wrecks.get(Number(m.id ?? p.openDrop));
         if (!w || d2(p, w) > (INTERACT_RADIUS + 80) ** 2) throw new Refuse('ドロップ品から離れています');
         this.rollDrop(w);
-        if (m.k === 'openDrop') { p.openDrop = w.id; this.sendDrop(p); return; }
+        if (m.k === 'openDrop') { if (p.openDrop !== w.id) this.progress(p, 'drops'); p.openDrop = w.id; this.sendDrop(p); return; }
         p.openDrop = w.id; w.cargo = this.loot(p, w.cargo); this.dropChanged(room, w);
       } catch (e) { if (e instanceof Refuse) this.toast(p, e.message, false); else { console.error(e); this.toast(p, 'うまくいきませんでした', false); } }
       this.sendProf(p);
@@ -390,6 +404,8 @@ export class World {
     p.cargo = cargo; p.safe = safe; this.recalc(p);
     const from = (['cargo', 'safe'] as const).filter(l => Object.keys(used[l]).length).map(l => l === 'cargo' ? '戦利品・物資保管庫' : 'メモリーバンク');
     p.conn?.send({ t: 'made', items: outs.length ? outs.map(k => [k, 1] as [string, number]) : [[r.out, r.n * times]], dest: dest as 'storage' | 'cargo' });
+    for (const k of outs) this.foundPart(p, k);
+    this.progress(p, 'crafts', times); this.gainXp(p, XP.craft * times);
     this.toast(p, `製作: ${itemName(r.out)}×${r.n * times}` + (outs.length ? `（${outs.map(k => RARITY[item(k)?.rarity ?? 0]).join('・')}）` : '')
       + `${dest === 'cargo' ? '　→ 倉庫がいっぱいなので戦利品・物資保管庫へ' : '　→ 物資保管倉庫へ'}${from.length ? `（${from.join('・')}の材料も使った）` : ''}`);
   }
@@ -402,6 +418,56 @@ export class World {
     throw new Refuse(`入れる場所がありません（物資保管倉庫${CHEST_SLOTS}マスと戦利品・物資保管庫がいっぱい）`);
   }
 
+
+  // ======================= レベル・スキン・実績 =======================
+  /** 経験値を足す。レベルが上がったら、小さな報酬（クレジット・時々スキン）を渡す */
+  gainXp(p: Player, n: number) {
+    if (n <= 0) return;
+    const before = p.lvl ?? 1, now = levelOf(this.store.addXp(p.acc, n)).lv;
+    if (now > before) {
+      p.lvl = now;
+      for (let lv = before + 1; lv <= now; lv++) {
+        this.store.addCredits(p.acc, lvCredits(lv));
+        const sk = levelSkinAt(lv); if (sk !== undefined) this.giveSkin(p, sk, `レベル${lv}の報酬`);
+      }
+      this.recalc(p);
+      p.ev.push({ k: 'lvup', lv: now, id: p.id, x: Math.round(p.x), y: Math.round(p.y) });
+      p.ev.push({ k: 'msg', m: `レベル${now}になった！ 報酬 ${lvCredits(now)}クレジット・体力と燃料のもちが少しだけ上がった` });
+      for (const q of this.players.values()) q.knownP.delete(p.id);   // 名前の横のレベル表示を配り直す
+      this.progress(p, 'lv', now, true);
+    }
+    this.sendProf(p);
+  }
+  /** 実績の数を進める（max=true は「最高記録」）。届いた実績はスキンを渡す */
+  progress(p: Player, k: StatKey, n = 1, max = false) { this.progressAcc(p.acc, p, k, n, max); }
+  progressAcc(acc: number, p: Player | undefined, k: StatKey, n = 1, max = false) {
+    const v = this.store.bump(acc, k, n, max);
+    for (const a of ACHIEVEMENTS) if (a.stat === k && v >= a.need && this.store.markAch(acc, a.id)) {
+      if (p) { p.ev.push({ k: 'msg', m: `実績「${a.name}」を達成！` }); p.ev.push({ k: 'ach', name: a.name, desc: a.desc, skin: a.skin }); }
+      if (p) this.giveSkin(p, a.skin, `実績「${a.name}」`); else if (this.store.addSkin(acc, a.skin)) this.progressAcc(acc, undefined, 'skins');
+    }
+  }
+  /** スキンを渡す（持っていなければ） */
+  giveSkin(p: Player, id: number, why: string) {
+    const s = skinDef(id); if (!s || !this.store.addSkin(p.acc, id)) return;
+    p.ev.push({ k: 'msg', m: `スキン「${s.name}」を手に入れた（${why}）` });
+    p.ev.push({ k: 'skin', id });
+    this.progress(p, 'skins');
+  }
+  /** レア度の高い部品を手に入れた */
+  foundPart(p: Player, key: string) {
+    const r = item(key)?.rarity; if (r === undefined) return;
+    if (r >= 3) this.progress(p, 'epic', 1, true);
+    if (r >= 4) this.progress(p, 'legend', 1, true);
+    if (!safeFor(r, p.lvl ?? 1)) p.ev.push({ k: 'msg', m: `注意: ${RARITY[r]}はレベル${RARITY_LV[r]}未満だと、撃墜された時に落としてしまいます（メモリーバンクの中でも）` });
+  }
+  /** スキンを選ぶ（-1 で機体カラーの標準） */
+  private setSkin(p: Player, id: number) {
+    id = Math.floor(id);
+    if (id !== -1 && !this.store.skinsOf(p.acc).includes(id)) throw new Refuse('まだ持っていないスキンです');
+    this.store.setSkin(p.acc, id); p.skin = id;
+    for (const q of this.players.values()) q.knownP.delete(p.id);   // ほかの人の画面にも配り直す
+  }
 
   // ======================= ドロップ品（残骸） =======================
   /** 敵の落とした部品は、開けた時にレアリティと個体値が決まる（中身を見てから選べる） */
@@ -427,6 +493,7 @@ export class World {
   private takeDrop(p: Player, def: string, to: string, want: number) {
     const w = p.openDrop ? p.room.wrecks.get(p.openDrop) : undefined;
     if (!w || d2(p, w) > (INTERACT_RADIUS + 80) ** 2) throw new Refuse('ドロップ品から離れています');
+    if (isSkinItem(def) && w.cargo[def]) { delete w.cargo[def]; this.giveSkin(p, skinOfItem(def), 'ドロップ'); this.dropChanged(p.room, w); return 1; }
     if (!item(def) || !['cargo', 'safe', 'ammo'].includes(to)) throw new Refuse('そこには移せません');
     if (to === 'ammo' && !isAmmo(def)) throw new Refuse('貯蔵タンクには弾薬だけ入ります');
     const mem: Record<string, Cargo> = { cargo: p.cargo, safe: p.safe, ammo: p.ammo };
@@ -440,6 +507,7 @@ export class World {
     this.store.setLoc(p.acc, to as 'cargo' | 'safe' | 'ammo', mem[to]); this.store.log(p.acc, def, n, 'space', to, 'loot');
     this.recalc(p);
     if (item(def)?.rarity) p.ev.push({ k: 'msg', m: `部品を手に入れた: ${itemName(def)}［${RARITY[item(def)?.rarity ?? 0]}］` });
+    this.foundPart(p, def);
     this.dropChanged(p.room, w);
     return n;
   }
@@ -523,7 +591,7 @@ export class World {
           // 物資保管倉庫だけでなく、手持ち（戦利品・物資保管庫・メモリーバンク）からも売れる
           const from = ['cargo', 'safe'].includes(String(m.from)) ? String(m.from) : 'storage';
           if (from !== 'storage') { this.store.setLoc(p.acc, 'cargo', p.cargo); this.store.setLoc(p.acc, 'safe', p.safe); }
-          if (m.k === 'sell') { const c = this.store.sell(p.acc, String(m.def), Number(m.n) || 1, from); this.toast(p, `${c}クレジットで売った`); }
+          if (m.k === 'sell') { const c = this.store.sell(p.acc, String(m.def), Number(m.n) || 1, from); this.progress(p, 'sold', c); this.toast(p, `${c}クレジットで売った`); }
           else { this.store.list(p.acc, String(m.def), Number(m.n) || 1, Number(m.price) || 0, from); this.toast(p, '取引所に出品した'); this.sendMarket(p); }
           if (from !== 'storage') { p.cargo = this.store.get(p.acc, 'cargo'); p.safe = this.store.get(p.acc, 'safe'); this.recalc(p); }
           break;
@@ -538,6 +606,7 @@ export class World {
           this.store.buy(p.acc, def, n, dest, keys);
           if (dest === 'cargo') { p.cargo = this.store.get(p.acc, 'cargo'); this.recalc(p); }
           p.conn?.send({ t: 'made', items: keys ? keys.map(k => [k, 1] as [string, number]) : [[def, n]], dest, why: 'buy' });
+          for (const k of keys ?? []) this.foundPart(p, k);
           this.toast(p, `${itemName(def)}×${n}を買った（${dest === 'cargo' ? '倉庫がいっぱいなので戦利品・物資保管庫へ' : '物資保管倉庫へ'}）`); break; }
         case 'buyl': {
           const want = this.store.market().find((x: any) => x.id === Number(m.id)) as any;
@@ -624,12 +693,12 @@ export class World {
   private chestLoot(d: Dungeon): Cargo {
     const L = d.level, out: Cargo = {}, add = (k: string, n: number) => { if (n > 0) out[k] = (out[k] ?? 0) + n; };
     const tbl: Record<string, () => void> = {
-      planet: () => { add('ore_iron', 4 + L * 2); add('ore_crystal', 1 + (L >> 1)); },
-      mining: () => { add('ore_iron', 6 + L * 2); add('ore_crystal', 2 + (L >> 1)); },
-      station: () => { add('scrap', 3 + L); add('alloy', 1 + (L >> 2)); },
-      military: () => { add('scrap', 2 + L); add('ammo_missile', 3); add('ammo_mine', 2); },
-      research: () => { add('circuit', 1 + (L >> 2)); add('core_chip', R() < 0.4 + L * 0.05 ? 1 : 0); },
-      derelict: () => { add('scrap', 4 + L); add('ore_iron', 2 + L); },
+      planet: () => { add('ore_iron', 3 + L); add('ore_copper', 1 + (L >> 1)); add('bio_tissue', 2 + (L >> 1)); add('ore_crystal', R() < 0.5 ? 1 : 0); },
+      mining: () => { add('ore_iron', 3 + L); add('ore_copper', 2 + (L >> 1)); add('ore_titan', R() < 0.3 + L * 0.05 ? 1 + (L >> 2) : 0); add('ore_crystal', 1 + (L >> 2)); },
+      station: () => { add('scrap', 2 + (L >> 1)); add('copper_wire', 1 + (L >> 2)); add('alloy', R() < 0.4 ? 1 : 0); },
+      military: () => { add('scrap', 2 + (L >> 1)); add('ammo_missile', 2); add('ammo_mine', 1); add('ore_titan', R() < 0.25 ? 1 : 0); },
+      research: () => { add('ore_crystal', 1 + (L >> 1)); add('plasma_gel', 1 + (L >> 2)); add('core_chip', R() < 0.15 + L * 0.03 ? 1 : 0); },
+      derelict: () => { add('scrap', 3 + (L >> 1)); add('ore_iron', 1 + (L >> 1)); add('ore_copper', 1 + (L >> 1)); },
     };
     tbl[d.kind](); return out;
   }
@@ -780,12 +849,14 @@ export class World {
       c = c2;
     }
     for (const [def, qty] of Object.entries(c)) {
+      if (isSkinItem(def)) { this.giveSkin(p, skinOfItem(def), 'ドロップ'); continue; }   // スキンデータは拾うとすぐ使える
       const n = canFit(p.cargo, def, qty, p.st.cargoSlots, p.st.cargoCap);
       if (n > 0) { p.cargo[def] = (p.cargo[def] ?? 0) + n; took += n; this.store.log(p.acc, def, n, 'space', 'cargo', 'loot'); }
       if (qty - n > 0) left[def] = qty - n;
     }
     if (took) { this.store.setLoc(p.acc, 'cargo', p.cargo); this.recalc(p); p.ev.push({ k: 'msg', m: `回収 ${took}個` + (Object.keys(left).length ? '（戦利品・物資保管庫がいっぱい）' : '') }); }
-    for (const k of got) if (!left[k]) p.ev.push({ k: 'msg', m: `部品を手に入れた: ${itemName(k)}［${RARITY[item(k)?.rarity ?? 0]}］` });
+    for (const k of got) if (!left[k]) { p.ev.push({ k: 'msg', m: `部品を手に入れた: ${itemName(k)}［${RARITY[item(k)?.rarity ?? 0]}］` }); this.foundPart(p, k); }
+    for (const [k, n] of Object.entries(c)) if (!got.includes(k) && item(k)?.rarity !== undefined && (left[k] ?? 0) < n) this.foundPart(p, k);
     else if (Object.keys(left).length) p.ev.push({ k: 'msg', m: '戦利品・物資保管庫がいっぱいです' });
     return left;
   }
@@ -901,24 +972,35 @@ export class World {
     v.hp -= dmg;
     if (v.hp <= 0) this.killPlayer(room, v, by);
   }
-  private hurtEnemy(room: Room, e: Enemy, dmg: number) {
+  private hurtEnemy(room: Room, e: Enemy, dmg: number, by?: Player) {
     if (e.shielded) dmg *= 0.5;                       // シールド発生機の近くにいる間は半減
     e.hp -= dmg; if (e.hp > 0) return;
     room.enemies.delete(e.id);
     const T = ENEMY_TYPES[e.t];
+    // 経験値: とどめを刺した人（ボスは部屋にいる全員）
+    const xp = XP.enemy(T.hp, e.lvl, !!T.boss);
+    if (T.boss) for (const q of room.players) { this.gainXp(q, xp); this.progress(q, 'bosses'); }
+    else if (by) { this.gainXp(by, xp); this.progress(by, 'kills'); }
+    if (by && T.boss) this.progress(by, 'kills');
     const L = e.lvl, loot: Cargo = {}, add = (k: string, n: number) => { if (n > 0) loot[k] = (loot[k] ?? 0) + n; };
     if (T.boss && e.dungeon && room.dungeon) {
-      add('boss_core', 1); add('core_chip', 1 + (L >> 2)); add('circuit', 2); add('alloy', 3 + L);
+      add('boss_core', 1); add('core_chip', 1 + (L >> 3)); add('ore_crystal', 2 + (L >> 1));
       this.store.setDungeonCleared(e.dungeon!.id, Date.now() + rules.dungeonRespawnMin * 60_000);
-      for (const p of room.players) { p.ev.push({ k: 'msg', m: `${T.name}を撃破！ ダンジョン攻略（${rules.dungeonRespawnMin}分後にリセット）` }); this.store.markCleared(p.acc, e.dungeon!.id); }
+      for (const p of room.players) { p.ev.push({ k: 'msg', m: `${T.name}を撃破！ ダンジョン攻略（${rules.dungeonRespawnMin}分後にリセット）` }); this.store.markCleared(p.acc, e.dungeon!.id); this.gainXp(p, XP.clear(L)); this.progress(p, 'clears'); this.progress(p, `clear_${e.dungeon!.kind}` as StatKey); }
       for (const p of this.players.values()) this.sendMap(p);   // 攻略済みとリセットまでの時間を全員の地図へ
-    } else if (T.loot === 'ore') { add('ore_iron', 2 + Math.floor(R() * 3) + L); add('ore_crystal', Math.floor(R() * (1 + L / 3))); }
-    else if (T.loot === 'tech') { add('scrap', 1 + Math.floor(R() * 2)); add('circuit', R() < 0.3 ? 1 : 0); add('core_chip', R() < 0.12 + L * 0.03 ? 1 : 0); }
-    else if (T.loot === 'ammo') { add('scrap', 1 + Math.floor(R() * 2)); add(R() < 0.5 ? 'ammo_missile' : 'ammo_mine', 1 + Math.floor(R() * 3)); }
-    else if (T.loot === 'bio') { add('ore_crystal', R() < 0.5 ? 1 : 0); add('scrap', Math.floor(R() * 2)); add('ore_iron', Math.floor(R() * 2)); }
-    else { add('scrap', 1 + Math.floor(R() * (2 + L / 2))); add('ore_iron', Math.floor(R() * 3)); if (T.hp >= 150) add('alloy', 1); }
+      add('ore_titan', 2 + (L >> 1)); add('plasma_gel', 1 + (L >> 2));
+    } else if (R() < (T.hp >= 120 ? 0.85 : 0.5)) {   // ふつうの敵は半分くらいしか物を落とさない。落としても少しだけ
+      const big = T.hp >= 120 ? 1 : 0, rn = (n: number) => Math.floor(R() * (n + 1));
+      if (T.loot === 'ore') { add('ore_iron', 1 + rn(1 + big)); add('ore_copper', rn(1 + big)); if (R() < 0.08 + L * 0.02) add('ore_titan', 1); if (R() < 0.25) add('ore_crystal', 1); }
+      else if (T.loot === 'tech') { add('scrap', 1 + rn(big)); if (R() < 0.15) add('plasma_gel', 1); if (R() < 0.03 + L * 0.008) add('core_chip', 1); }
+      else if (T.loot === 'ammo') { add('scrap', rn(1)); add(R() < 0.5 ? 'ammo_missile' : 'ammo_mine', 1 + rn(1)); }
+      else if (T.loot === 'bio') { add('bio_tissue', 1 + rn(1 + big)); if (R() < 0.12) add('plasma_gel', 1); if (R() < 0.2) add('ore_crystal', 1); }
+      else { add('scrap', 1 + rn(big)); if (R() < 0.35) add('ore_copper', 1); if (R() < 0.25) add('ore_iron', 1); }
+    }
     // 部品を落とすことがある（ボスは必ず）。敵の装備が良いほど落としやすく、拾ったときのレアリティも上がりやすい
-    if (T.boss || R() < 0.05 + L * 0.01 + e.gr * 0.06) add(DROP_PARTS[Math.floor(R() * DROP_PARTS.length)], 1);
+    if (T.boss || R() < 0.012 + L * 0.004 + e.gr * 0.025) add(DROP_PARTS[Math.floor(R() * DROP_PARTS.length)], 1);
+    if (R() < (T.boss ? SKIN_DROP.boss : SKIN_DROP.enemy)) add(skinItem(rollDropSkin(R)), 1);   // まれにスキンデータ
+    if (!Object.keys(loot).length) { this.near(room, e, { k: 'boom', x: Math.round(e.x), y: Math.round(e.y), big: T.boss || T.r >= 30 ? 1 : undefined }); return; }
     this.dropWreck(room, e.x, e.y, loot, rules.wreckLifetimeSec, (T.boss ? 2 : 0) + L * 0.3 + e.gr * 0.9);
     this.near(room, e, { k: 'boom', x: Math.round(e.x), y: Math.round(e.y), big: T.boss || T.r >= 30 ? 1 : undefined });
   }
@@ -957,6 +1039,7 @@ export class World {
         if (rw.part !== undefined) { const k = rollKey(DROP_PARTS[Math.floor(R() * DROP_PARTS.length)], R, 0, rw.part); items[k] = (items[k] ?? 0) + 1; }
         this.store.addReward(r.acc, prev, i + 1, rw.credits, items);
       }));
+      list.forEach((r, i) => { const q = this.byAccount.get(r.acc); if (i === 0) this.progressAcc(r.acc, q, 'top1'); if (i < Math.max(1, Math.ceil(list.length * 0.1))) this.progressAcc(r.acc, q, 'top10'); });
       for (const p of this.players.values()) { const i = list.findIndex(r => r.acc === p.acc); if (i >= 0) this.toast(p, `週間ランキングが終わりました（${i + 1}位）。ランキング画面で報酬を受け取れます`); }
     }
     this.store.setMeta('week', cur); this.week = cur; this.refreshTop();
@@ -1032,12 +1115,22 @@ export class World {
       return;
     }
     this.rankKill(room, v, by);
+    if (by && by.kind === 1 && by !== v) { this.gainXp(by, XP.player); this.progress(by, 'pvp'); }
     v.rs = rules.respawnSec;
     const drop: Cargo = {};
     for (const [def, q] of Object.entries(v.cargo)) { const n = Math.floor(q * rules.cargoDropRate); if (n > 0) { drop[def] = n; this.store.log(v.acc, def, n, 'cargo', 'wreck', 'killed'); } }
     for (const [def, q] of Object.entries(v.ammo)) { const n = Math.floor(q * rules.ammoDropRate); if (n > 0) { drop[def] = (drop[def] ?? 0) + n; v.ammo[def] = q - n; if (!v.ammo[def]) delete v.ammo[def]; this.store.log(v.acc, def, n, 'ammo', 'wreck', 'killed'); } }
     v.cargo = {};
-    this.store.tx(() => { this.store.setLoc(v.acc, 'cargo', v.cargo); this.store.setLoc(v.acc, 'ammo', v.ammo); this.store.savePos(v.acc, null, null, 0, v.fuel); });
+    // レベルが足りないレア度の部品は、装備中でもメモリーバンクの中でも落としてしまう
+    const lost: string[] = [], lv = v.lvl ?? 1;
+    for (const [slot, def] of Object.entries(v.equip) as [Slot, string][]) {
+      if (def && !safeFor(item(def)?.rarity, lv)) { delete v.equip[slot]; this.store.setEquip(v.acc, slot, null); drop[def] = (drop[def] ?? 0) + 1; lost.push(def); this.store.log(v.acc, def, 1, `equip:${slot}`, 'wreck', 'killed-unsafe'); }
+    }
+    for (const [def, q] of Object.entries(v.safe)) {
+      if (q > 0 && !safeFor(item(def)?.rarity, lv)) { delete v.safe[def]; drop[def] = (drop[def] ?? 0) + q; lost.push(def); this.store.log(v.acc, def, q, 'safe', 'wreck', 'killed-unsafe'); }
+    }
+    this.store.tx(() => { this.store.setLoc(v.acc, 'cargo', v.cargo); this.store.setLoc(v.acc, 'ammo', v.ammo); this.store.setLoc(v.acc, 'safe', v.safe); this.store.savePos(v.acc, null, null, 0, v.fuel); });
+    if (lost.length) v.ev.push({ k: 'msg', m: `レベルが足りない部品を落とした: ${lost.map(d => `${itemName(d)}［${RARITY[item(d)?.rarity ?? 0]}］`).join('、')}` });
     this.recalc(v);
     this.dropWreck(room, v.x, v.y, drop, rules.playerDropSec);
     v.ev.push({ k: 'msg', m: '撃墜された。戦利品はその場に残った（メモリーバンクは無事）' });
@@ -1070,7 +1163,7 @@ export class World {
             if (hx || hy) hit = (b.x - hx) ** 2 + (b.y - hy) ** 2 <= R2;
           }
           if (!hit) continue;
-          this.hurtEnemy(room, e, b.dmg); this.near(room, b, { k: 'hit', x: Math.round(b.x), y: Math.round(b.y) }); dead = true; break;
+          this.hurtEnemy(room, e, b.dmg, b.fromPlayer ? this.players.get(b.owner) : undefined); this.near(room, b, { k: 'hit', x: Math.round(b.x), y: Math.round(b.y) }); dead = true; break;
         }
       }
       if (dead) room.bullets.splice(n, 1);
@@ -1092,7 +1185,7 @@ export class World {
       if (m.life <= 0 || hitWall || hit) {
         room.missiles.delete(m.id);
         this.near(room, m, { k: 'boom', x: Math.round(m.x), y: Math.round(m.y) });
-        if (hit && tg!.kind === 3) this.hurtEnemy(room, tg as Enemy, m.dmg);
+        if (hit && tg!.kind === 3) this.hurtEnemy(room, tg as Enemy, m.dmg, owner ?? undefined);
         if (hit && tg!.kind === 1) this.hurtPlayer(room, tg as Player, m.dmg, m.team === -1 ? room.enemies.get(m.owner) ?? null : owner ?? null, { x: m.x - m.vx, y: m.y - m.vy });
       }
     }
@@ -1115,7 +1208,7 @@ export class World {
         const d = Math.sqrt(d2(m, o)); if (d > m.r) continue;
         const dmg = Math.round(m.dmg * (1 - d / (m.r * 1.6)));
         if (m.team === -1) { if (o.kind === 1) this.hurtPlayer(room, o, dmg, room.enemies.get(m.owner) ?? null, m); }
-        else if (o.kind === 3) this.hurtEnemy(room, o, dmg);
+        else if (o.kind === 3) this.hurtEnemy(room, o, dmg, owner ?? undefined);
         else if (o.kind === 1 && owner && this.canHurt(room, owner, o)) this.hurtPlayer(room, o, dmg, owner, m);
       }
     }
@@ -1154,7 +1247,7 @@ export class World {
           if (o.kind === 1) {
             if (o === p || !o.alive) continue;
             const ent: Ent = [o.id, 1, X, Y, +o.a.toFixed(2), Math.ceil(100 * o.hp / o.st.hp), afk(o) ? 2 : o.bst, o.shBroke ? 0 : barrierBits(o.equip), o.team];
-            if (!p.knownP.has(o.id)) ent.push('frame', o.color, o.name);
+            if (!p.knownP.has(o.id)) ent.push('frame', o.color, o.name, o.skin ?? -1, o.lvl ?? 1);
             seenP.add(o.id); e.push(ent);
           } else if (o.kind === 3) e.push([o.id, 3, X, Y, +o.a.toFixed(2), Math.ceil(100 * o.hp / o.max), o.t, o.gr, o.shielded ? 1 : 0]);
           else if (o.kind === 4) e.push([o.id, 4, X, Y, Object.values(o.cargo).reduce((a, b) => a + b, 0)]);

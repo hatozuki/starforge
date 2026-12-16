@@ -1,4 +1,6 @@
 // 持ち物欄（マイクラのインベントリ）と、拠点の倉庫（チェスト）
+import { RARITY_LV, safeFor } from '../shared/progress';
+import { skinUrl } from './skins';
 import { BOX_SLOTS, MAX_BOXES, RARITY, RARITY_COLOR, item, KIND_JA, KIND_OF, CHIP_SLOTS, PART_KG, SLOT_JA, CHEST_SLOTS, fitsSlot, fuelKg, itemName, kg, shipStats, slotsUsed, stackOf, weaponGroups, type Cargo, type Slot } from '../shared/defs';
 import { icon } from './icons';
 import { S, el } from './state';
@@ -57,12 +59,13 @@ function slotCell(slot: Slot) {
   const b = el('button', { class: 'cell eq k-' + kind + (cur ? ' full' : ''), title: `${SLOT_JA[slot]}${cur ? '：' + itemName(cur) + (rr !== undefined ? `［${RARITY[rr]}］` : '') : '（空き）'}`, 'aria-label': `${SLOT_JA[slot]} ${cur ? itemName(cur) : '空き'}`,
     style: rr !== undefined ? `border-color:${RARITY_COLOR[rr]};box-shadow:inset 0 -3px 0 ${RARITY_COLOR[rr]}` : undefined },
     cur ? el('img', { src: icon(cur, itemName(cur)), alt: '' }) : el('i', { class: 'ki' }, KIND_JA[kind].slice(0, 1)));
+  if (cur && !safeFor(rr, S.prof.lv ?? 1)) { b.classList.add('unsafe'); b.append(el('span', { class: 'unsafe-m', title: `安全レベル${RARITY_LV[rr!]}未満: 撃墜されると落とします` }, '!')); }
   if (cur) pickCell(b, cur, 'equip', slot);
   dropZone(b, 'equip', slot, () => pickPart(slot));   // 何も選んでいないときに空の枠を押す → 付けられる部品の一覧
   return el('div', { class: 'slotw' }, b, kind === 'chip' ? null : el('small', {}, `${cur ? PART_KG.toFixed(1) : '0.0'}kg`));
 }
 function shipDiagram() {
-  const P = S.prof, s = shipStats(P.equip), left = Math.max(0, s.equipCap - s.equipKg);
+  const P = S.prof, s = shipStats(P.equip, P.lv), left = Math.max(0, s.equipCap - s.equipKg);
   const box = el('div', { class: 'diag' });
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', '0 0 160 100'); svg.setAttribute('preserveAspectRatio', 'none'); svg.setAttribute('class', 'dlines');
@@ -73,7 +76,9 @@ function shipDiagram() {
     const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
     dot.setAttribute('cx', String(g.to[0])); dot.setAttribute('cy', String(g.to[1])); dot.setAttribute('r', '0.9'); svg.append(dot);
   }
-  box.append(el('img', { class: 'dship', alt: '機体', src: `assets/ships/frame_${S.color}_256.png` }), svg);
+  const shipImg = el('img', { class: 'dship', alt: '機体', src: `assets/ships/frame_${S.color}_256.png` }) as HTMLImageElement;
+  if ((S.prof.skin ?? -1) >= 0) void skinUrl(S.prof.skin, 256).then(u => { shipImg.src = u; });   // 選んでいるスキン
+  box.append(shipImg, svg);
   for (const g of GROUPS) box.append(el('div', { class: 'dgrp', style: `left:${g.x / 1.6}cqw;top:${g.y / 1.6}cqw` }, ...g.slots.map(slotCell)));
   const over = s.equipKg > s.equipCap + 1e-9;
   box.append(el('div', { class: 'dkg' + (over ? ' over' : '') }, el('b', {}, `${fmt(s.equipKg)}/${fmt(s.equipCap)}kg`),
@@ -92,7 +97,7 @@ export function shipPanel() {
       })))];
 }
 function buildSummary() {
-  const s = shipStats(S.prof.equip), g = weaponGroups(S.prof.equip);
+  const s = shipStats(S.prof.equip, S.prof.lv), g = weaponGroups(S.prof.equip);
   const guard = s.guard.map((v, i) => (v ? ['前', '右', '後ろ', '左'][i] : '')).filter(Boolean).join('・');
   return el('div', { class: 'stats' },
     el('span', {}, `速度 ${Math.round(s.speed)}`), el('span', {}, `ブースト ${Math.round(s.boostSpeed)}`), el('span', {}, `旋回 ${s.turn.toFixed(1)}`),
@@ -106,7 +111,7 @@ export function closeInv() { $('#inv').classList.add('hide'); closeSheet(); clea
 export function renderInv() {
   if (!invOpen()) return;
   const y = S.you, P = S.prof; if (!y) return;
-  const s = shipStats(P.equip);
+  const s = shipStats(P.equip, P.lv);
   const body = $('#invBody'); body.textContent = '';
 
   // 左: 機体プレビュー（全員同じ機体。部品はどれも同じ重さで、何を付けるかで個性が出る）＋ 拡張チップ
@@ -162,7 +167,7 @@ export function renderChest() {
   const isBox = chestMode === 'box';
   if (isBox && !S.box) return closeChest();
   const others = isBox && !S.box!.mine;          // ほかの人のチェスト（偽装が解けた保管箱）は持っていくだけ
-  const s = shipStats(P.equip), store = isBox ? S.box!.items : P.storage, loc = isBox ? 'box' : 'storage', cap = isBox ? BOX_SLOTS : CHEST_SLOTS;
+  const s = shipStats(P.equip, P.lv), store = isBox ? S.box!.items : P.storage, loc = isBox ? 'box' : 'storage', cap = isBox ? BOX_SLOTS : CHEST_SLOTS;
   $('#chestTitle').textContent = others ? 'チェスト（ほかのプレイヤーの保管箱）' : isBox ? `ハザードの保管箱 #${S.box!.id}` : '物資保管倉庫';
   const body = $('#chestBody'); body.textContent = '';
   const over = slotsUsed(store) > cap;
@@ -184,7 +189,7 @@ export function renderChest() {
 function renderDrop() {
   const y = S.you, P = S.prof, d = S.drop; if (!y) return;
   if (!d) return closeChest();
-  const s = shipStats(P.equip);
+  const s = shipStats(P.equip, P.lv);
   $('#chestTitle').textContent = 'ドロップ品';
   const body = $('#chestBody'); body.textContent = '';
   const n = slotsUsed(d.items);

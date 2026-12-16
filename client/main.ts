@@ -8,6 +8,7 @@ import { DUNGEONS, DUNGEON_LABEL, FACILITIES, FAC_COLOR, FAC_DESC, FAC_LABEL, PC
 import { DIR_SLOT, baseOf, item, itemName, kg, shipStats, weaponGroups } from '../shared/defs';
 import type { Ent, GameEvent, SSnap, ServerMsg } from '../shared/protocol';
 import { S, clearedLeftMin, clearedText, el } from './state';
+import { skinKey } from './skins';
 import { COLOR_HEX, KIND_COLOR, closeMap, coord, drawMap, mapOpen, openMap, setupMap } from './map';
 import { closeMenu, closeSheet, feed, hasUnread, menuOpen, openChat, openMenu, renderMenu, renderNews, setupChat } from './ui';
 import { icon } from './icons';
@@ -15,7 +16,7 @@ import { makeEnemyTextures } from './enemyArt';
 import { Backdrop, FONT, FONT_HEAD, Fx, makeFxTextures } from './fx';
 import { keyName, settings, onSettings } from './settings';
 import { engine as engineSnd, setCombat, setListener, setScene, sfx, unlockAudio, vibrate, type Sfx } from './audio';
-import { closeSettings, go as goSettings, openSettings, settingsOpen, setupSettings } from './setui';
+import { refreshGrowth, closeSettings, go as goSettings, openSettings, settingsOpen, setupSettings } from './setui';
 import { showMade } from './reveal';
 import { checkUpdate, setupUpdate, show as showUpdate } from './update';
 import { onAcct, renderAccount, setOpenAcct, setupAccount, takeLogin, takeReg } from './account';
@@ -95,7 +96,7 @@ $('#tReg').onclick = () => { openSettings('reg'); setTimeout(() => ($<HTMLInputE
 setupAccount({ inGame: () => !!game, start: () => { lockLandscape(); closeSettings(); $('#lstatus').textContent = '接続中…'; wantOnline = true; connect(); }, go: p => goSettings(p) });
 if (location.hostname === 'localhost') (window as any).__S = S;   // 開発中の確認用
 if (TOUCH) setupTouchScroll(toApp);   // スマホのスクロールは自前で（画面を回していても指どおりに動く）
-setupSettings({ inGame: () => !!game, news: () => { renderNews(); $('#news').classList.remove('hide'); } });
+setupSettings({ inGame: () => !!game, news: () => { renderNews(); $('#news').classList.remove('hide'); }, skin: id => S.send({ t: 'act', k: 'skin', id }) });
 setScene('safe');
 let transferCode = '';
 $('#playBtn').onclick = () => {
@@ -183,7 +184,7 @@ function onMsg(m: ServerMsg) {
       break;
     case 'prof': {
       const eq = JSON.stringify(m.equip); if (lastEquip && eq !== lastEquip) sfx('equip'); lastEquip = eq;
-      S.prof = m; renderMenu(); renderInv(); renderChest(); drawMap(); break;
+      S.prof = m; renderMenu(); renderInv(); renderChest(); drawMap(); refreshGrowth(); break;
     }
     case 'drop':   // ドロップ品の中身
       if (m.id) { S.drop = { id: m.id, items: m.items }; if (!chestIsDrop()) openChest('drop'); else renderChest(); }
@@ -221,15 +222,22 @@ const snaps: { time: number; ents: Map<number, Ent> }[] = [];
 /** サーバーの時計の推定。早く届いた更新に合わせ、遅れて届いた分のばらつき（ジッター）を測る */
 let clockOff = NaN, jitter = 0.03, interpDelay = 0.13, rtS = NaN;
 const events: GameEvent[] = [];
-const pmeta = new Map<number, { color: string; name: string }>();
+const pmeta = new Map<number, { color: string; name: string; skin: number; lv: number }>();
 const bullets = new Map<number, { x: number; y: number; vx: number; vy: number; t0: number; own: boolean; color: string; spr?: Phaser.GameObjects.Image }>();
 const clearBullets = () => { for (const b of bullets.values()) b.spr?.destroy(); bullets.clear(); };
 
 function moveEnv(): MoveEnv {
   const y = S.you, L = S.layout;
-  return { w: L.w, h: L.h, walls: L.walls, st: shipStats(S.prof.equip), stunned: (y?.stun ?? 0) > 0,
+  return { w: L.w, h: L.h, walls: L.walls, st: shipStats(S.prof.equip, S.prof.lv), stunned: (y?.stun ?? 0) > 0,
     burnFuel: L.kind === 'dungeon' || (L.kind === 'space' && !safeAt(me.x, me.y)),
     rocks: L.kind === 'space' ? propsNear(me.x, me.y, 260).filter(o => o.kind === 0) : undefined };
+}
+/** 画面の上に大きく出す知らせ（レベルアップ・実績） */
+let bannerT = 0 as unknown as ReturnType<typeof setTimeout>;
+function banner(title: string, sub: string) {
+  const b = $('#bigBanner'); b.replaceChildren(el('b', {}, title), el('span', {}, sub));
+  b.classList.remove('hide', 'go'); void b.offsetWidth; b.classList.add('go');
+  clearTimeout(bannerT); bannerT = setTimeout(() => b.classList.add('hide'), 3200);
 }
 let lastFac = '', prevHp: number | undefined, hitWarnT = 0 as unknown as ReturnType<typeof setTimeout>;
 function onSnap(s: SSnap) {
@@ -269,7 +277,7 @@ function onSnap(s: SSnap) {
         if (o !== S.myId) sfx(o ? 'shot_laser' : 'shot_enemy', { x: e[2] as number, y: e[3] as number, vol: o ? 0.6 : 0.7, rate: 0.9 + Math.random() * 0.15 });
       }
     } else {
-      if (e[1] === 1 && e.length > 9) pmeta.set(id, { color: String(e[10]), name: String(e[11]) });
+      if (e[1] === 1 && e.length > 9) pmeta.set(id, { color: String(e[10]), name: String(e[11]), skin: Number(e[12] ?? -1), lv: Number(e[13] ?? 1) });
       entState.set(id, e);
     }
   }
@@ -675,7 +683,7 @@ class Space extends Phaser.Scene {
     corr.x *= Math.pow(0.004, dt); corr.y *= Math.pow(0.004, dt);   // ずれは一瞬で戻さず、約0.2秒かけてなめらかに吸収（ロールバック感をなくす）
     const mx = me.x + corr.x, my = me.y + corr.y, y = S.you;
     const alive = !!y?.alive;
-    this.meSpr.setVisible(alive).setPosition(mx, my).setRotation(me.a).setTexture(`frame_${S.color}`).setAlpha((y?.inv ?? 0) > 0 && (performance.now() / 120 | 0) % 2 ? 0.4 : 1);
+    this.meSpr.setVisible(alive).setPosition(mx, my).setRotation(me.a).setTexture(skinKey(this, S.prof.skin, S.color)).setAlpha((y?.inv ?? 0) > 0 && (performance.now() / 120 | 0) % 2 ? 0.4 : 1);
     drawBarrier(this.meRing, mx, my, me.a, alive && !y?.sh?.[2] ? myBarrier() : 0);   // 割れている間は出さない
     this.meFlame.setVisible(alive && Math.hypot(me.vx, me.vy) > 40).setTexture(me.bst ? 'flameB' : 'flame').setPosition(mx - Math.cos(me.a) * 22, my - Math.sin(me.a) * 22).setRotation(me.a);
     cam.centerOn(mx, my);
@@ -684,7 +692,7 @@ class Space extends Phaser.Scene {
     this.meShadow.setVisible(alive).setTexture(`frame_${S.color}`).setPosition(mx + 10, my + 14).setRotation(me.a);
     const mvMe = alive && Math.hypot(me.vx, me.vy) > 40;
     setListener(mx, my);
-    engineSnd(Math.hypot(me.vx, me.vy) / Math.max(100, shipStats(S.prof.equip).speed), !!me.bst, alive && !settingsOpen());
+    engineSnd(Math.hypot(me.vx, me.vy) / Math.max(100, shipStats(S.prof.equip, S.prof.lv).speed), !!me.bst, alive && !settingsOpen());
     if (me.bst && !this.wasBoost && alive) sfx('boost'); this.wasBoost = !!me.bst;
     if (mvMe) this.fx.trail(mx - Math.cos(me.a) * 26, my - Math.sin(me.a) * 26, HEX[S.color] ?? 0x7fd4ff, 1, !!me.bst);
     if (S.layout.kind === 'space' && (this.propT -= dt) <= 0) { this.propT = 0.25; this.updateProps(mx, my); }
@@ -734,7 +742,7 @@ class Space extends Phaser.Scene {
         const boost = eb[6] === 1, idle = eb[6] === 2;   // 2 = 放置中（無敵）
         if (mv) this.fx.trail(x - Math.cos(v.spr.rotation) * 26, yy - Math.sin(v.spr.rotation) * 26, HEX[pmeta.get(id)?.color ?? 'blue'] ?? 0x7fd4ff, 1, boost);
         v.spr.setAlpha(idle ? 0.55 : 1);
-        v.label!.setText((pmeta.get(id)?.name ?? '') + (idle ? '  [放置中・無敵]' : ''));
+        { const pm = pmeta.get(id); v.label!.setText(`Lv${pm?.lv ?? 1} ${pm?.name ?? ''}` + (idle ? '  [放置中・無敵]' : '')); if (pm) { const tk = skinKey(this, pm.skin, pm.color); if (v.spr.texture.key !== tk) v.spr.setTexture(tk); } }
         v.flame!.setVisible(mv).setTexture(boost ? 'flameB' : 'flame').setPosition(x - Math.cos(v.spr.rotation) * 22, yy - Math.sin(v.spr.rotation) * 22).setRotation(v.spr.rotation);
         const team = eb[8] as number;
         v.label!.setPosition(x, yy - 46).setScale(1 / cam.zoom).setColor(team ? (team === S.team ? '#7fd4ff' : '#ff8a8a') : '#ffffff');
@@ -792,6 +800,12 @@ class Space extends Phaser.Scene {
       else if (e.k === 'flare') { for (let i = 0; i < 8; i++) { const s = this.add.circle(e.x, e.y, 6, 0xffe08a).setDepth(8); const an = i * Math.PI / 4; this.tweens.add({ targets: s, x: e.x + Math.cos(an) * 140, y: e.y + Math.sin(an) * 140, alpha: 0, duration: 700, onComplete: () => s.destroy() }); } }
       if (e.k === 'kill') feed(`${e.a} → ${e.v} 撃墜`);
       if (e.k === 'msg') feed(e.m);
+      if (e.k === 'lvup') {   // レベルアップ: 金色の輪と大きな文字
+        const g = this.add.graphics().setDepth(8).setBlendMode(Phaser.BlendModes.ADD), o = { r: 20, a: 1 };
+        this.tweens.add({ targets: o, r: 130, a: 0, duration: 900, ease: 'Cubic.easeOut', onUpdate: () => { g.clear(); g.lineStyle(5, 0xffd36a, o.a).strokeCircle(e.x, e.y, o.r); g.lineStyle(2, 0xffffff, o.a * 0.8).strokeCircle(e.x, e.y, o.r * 0.75); }, onComplete: () => g.destroy() });
+        if (e.id === S.myId) { sfx('ui_ok', { rate: 0.8 }); banner(`LEVEL UP!`, `レベル ${e.lv}`); vibrate([40, 40, 80]); }
+      }
+      if (e.k === 'ach') { sfx('ui_ok', { rate: 1.3 }); banner('実績達成', `${e.name}（${e.desc}）`); }
       if (e.k === 'chat') feed(`${e.n}: ${e.m}`, 'chat');
     }
   }
@@ -840,6 +854,7 @@ setInterval(() => {
   $('#cr').textContent = `${S.prof.credits.toLocaleString()} cr`;
   $('#combat').textContent = y.stun > 0 ? `EMPで停止中 ${y.stun.toFixed(1)}秒` : y.cb > 0 ? `戦闘中 ${Math.ceil(y.cb)}秒（施設を使えません）` : y.fac ? `${FAC_LABEL[y.fac as FacKind]}` : '';
   $('#hp').style.width = `${(100 * y.hp) / st.hp}%`;
+  $('#lvNum').textContent = String(S.prof.lv ?? 1); $('#xpBar').style.width = `${(100 * (S.prof.xp ?? 0)) / Math.max(1, S.prof.next ?? 1)}%`;
   { // シールド（バリアを付けている時だけ）。割れたら回復までの秒数
     const sh = y.sh ?? [0, 0, 0, 0], row = $('#shRow');
     row.classList.toggle('hide', !sh[1]);

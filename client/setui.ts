@@ -2,28 +2,31 @@
  * 設定画面。最初はカテゴリの一覧 → 選ぶとその画面へ移る（戻るボタン・Escで一覧へ）
  * PCとスマホで同じ画面・同じ項目
  */
+import { growthPage, skinsPage } from './growth';
 import { el } from './state';
 import { ACTION_JA, DEFAULT_KEYS, PRESETS, keyName, resetSettings, saveSettings, settings, type Action } from './settings';
 import { sfx, unlockAudio } from './audio';
 import { openLayoutEditor } from './layout';
 
-type Page = 'root' | 'gfx' | 'snd' | 'ctl' | 'hud' | 'acc' | 'help' | 'other' | 'login' | 'reg';
+type Page = 'root' | 'gfx' | 'snd' | 'ctl' | 'hud' | 'acc' | 'help' | 'other' | 'login' | 'reg' | 'skins' | 'grow';
 const CATS: { p: Exclude<Page, 'root'>; icon: string; t: string; d: string }[] = [
   { p: 'gfx', icon: 'M3 5h18v12H3zM8 21h8M12 17v4', t: 'グラフィック', d: '画質・エフェクト・フレームレート' },
   { p: 'snd', icon: 'M4 9v6h4l5 4V5L8 9zM16 8a5 5 0 0 1 0 8M18.5 5.5a9 9 0 0 1 0 13', t: 'サウンド', d: 'BGM・効果音・音量・振動' },
   { p: 'ctl', icon: 'M6 11h4M8 9v4M15 12h.01M18 10h.01M7 6h10a5 5 0 0 1 5 5v2a5 5 0 0 1-9 3h-2a5 5 0 0 1-9-3v-2a5 5 0 0 1 5-5z', t: '操作', d: 'キー配置・ボタン配置の編集' },
   { p: 'hud', icon: 'M3 3h7v7H3zM14 3h7v4h-7zM14 10h7v11h-7zM3 13h7v8H3z', t: '画面表示', d: 'HUDの大きさ・レーダー・表示する情報' },
+  { p: 'grow', icon: 'M12 2l3 6 6 1-4.5 4.5L18 20l-6-3-6 3 1.5-6.5L3 9l6-1z', t: 'レベル・実績', d: 'レベル・安全レベル・実績の進み具合' },
+  { p: 'skins', icon: 'M4 12l8-8 8 8-8 8zM12 4v16M4 12h16', t: 'スキン', d: '戦闘機の見た目（200種類）' },
   { p: 'acc', icon: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0', t: 'パイロット', d: '名前・機体カラー・口座の引き継ぎ' },
   { p: 'help', icon: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01', t: '遊び方', d: 'ルールと操作の説明' },
   { p: 'other', icon: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 0 1-4 0v-.1a1.6 1.6 0 0 0-2.7-1.1l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.6 1.6 0 0 0 3 15H3a2 2 0 0 1 0-4h.1a1.6 1.6 0 0 0 1.1-2.7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.6 1.6 0 0 0 9 3.6V3a2 2 0 0 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0 1.1 2.7H21a2 2 0 0 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z', t: 'その他', d: '設定の初期化・お知らせ・バージョン' },
 ];
-const TITLE: Record<Page, string> = { root: '設定', gfx: 'グラフィック', snd: 'サウンド', ctl: '操作', hud: '画面表示', acc: 'パイロット', help: '遊び方', other: 'その他', login: 'ログイン', reg: '新規登録' };
+const TITLE: Record<Page, string> = { root: '設定', gfx: 'グラフィック', snd: 'サウンド', ctl: '操作', hud: '画面表示', acc: 'パイロット', help: '遊び方', other: 'その他', login: 'ログイン', reg: '新規登録', skins: 'スキン', grow: 'レベル・実績' };
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T;
 const svg = (d: string) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', d); s.append(p); return s; };
 
 let page: Page = 'root', ctlTab: 'kb' | 'touch' = matchMedia('(pointer: coarse)').matches ? 'touch' : 'kb', listening: Action | null = null;
-const hooks = { inGame: () => false, news: () => {} };
-export function setupSettings(h: { inGame: () => boolean; news: () => void }) {
+const hooks = { inGame: () => false, news: () => {}, skin: (_id: number) => {} };
+export function setupSettings(h: { inGame: () => boolean; news: () => void; skin: (id: number) => void }) {
   Object.assign(hooks, h);
   $('#setBack').onclick = back; $('#setClose').onclick = closeSettings;
   // キー配置の待ち受け（ゲームの操作より先に受け取る）
@@ -154,6 +157,8 @@ function render(dir = 0) {
       $('#setGoWrap').classList.toggle('hide', hooks.inGame());
     },
     // ログインと新規登録はそれぞれ専用の画面（必要な入力欄だけを出す）
+    skins: () => skinsPage(body, id => hooks.skin(id)),
+    grow: () => growthPage(body),
     login: () => { body.append($('#accBox')); $('#accBox').dataset.mode = 'login'; $('#acctMsg').textContent = ''; },
     reg: () => { body.append($('#accBox')); $('#accBox').dataset.mode = 'reg'; $('#acctMsg').textContent = ''; },
     help: () => {
@@ -167,6 +172,9 @@ function render(dir = 0) {
           k('interact'), ' 入る・開ける　', k('inventory'), ' 持ち物　', k('facility'), ' 施設　', k('map'), ' マップ　', k('chat'), ' チャット'),
         section('狙い方'),
         el('p', {}, '機体は進む方向を向き、ほとんどの武器は機首の向きに撃ちます。向いている方向（左右20°ほど）に敵がいると、少しだけ自動でそちらへ向きます。手動照準砲だけは機首と関係なく、マウス・右スティックで狙った方向へ撃てます。'),
+        section('レベル・スキン'),
+        el('p', {}, '敵やプレイヤーを倒す・ダンジョン攻略・製作で経験値が入り、レベルが上がります（上限なし。上がるほど次までが長い）。レベルごとに少しのクレジットと、ほんの少しだけ基礎体力・燃料のもちが上がり、5レベルごとにスキンがもらえます。スキンは全200種類で、ドロップや実績でも手に入ります（設定 →「スキン」）。'),
+        el('p', {}, 'レア度には安全レベルがあります（アンコモン5・レア15・エピック30・レジェンダリー50）。届いていない部品は、撃墜されると装備中でもメモリーバンクの中でも落としてしまいます。'),
         section('シールド'),
         el('p', {}, 'バリアを付けると、その方向からのダメージが減ります。ダメージを受けすぎるとシールドが割れ、30秒攻撃を受けなければ回復します（画面左上のシールドの表示）。'),
         section('タッチ'),
@@ -186,3 +194,6 @@ function render(dir = 0) {
   };
   P[page]();
 }
+
+/** プロフィールが届いた時: スキン・実績の画面を開いていれば描き直す */
+export function refreshGrowth() { if (!$('#settings').classList.contains('hide') && (page === 'skins' || page === 'grow')) render(0); }

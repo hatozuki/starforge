@@ -1,4 +1,5 @@
 // 格納庫（出撃準備）・製作・ショップ・取引所・コロシアム・飛行中の積荷パネル・チャット・お知らせ
+import { RARITY_LV, safeFor } from '../shared/progress';
 import { type Cargo, rarityOdds, CHEST_SLOTS, FUEL_KG, KIND_JA, LOADOUT_SLOTS, RARITY, RARITY_COLOR, SLOTS, SLOT_JA, STAT_JA, item, ITEMS, RECIPES, SHOP_ALWAYS, dailyShop, fuelKg, isAmmo, itemName, shipStats, shopPrice } from '../shared/defs';
 import { clearPick, paint, setupPick } from './pick';
 import { S, el } from './state';
@@ -131,6 +132,11 @@ export function itemInfo(key: string): HTMLElement {
     const r = it.rarity;
     box.append(el('div', { class: 'irow' }, r === undefined ? el('span', { class: 'rar', style: 'background:#55606c' }, '標準品') : el('span', { class: 'rar', style: `background:${RARITY_COLOR[r]}` }, RARITY[r]),
       el('span', { class: 'note' }, `${KIND_JA[it.part]}の部品　${it.weight}kg${it.stats?.kind ? `　${KIND_TXT[it.stats.kind] ?? ''}` : ''}`)));
+    if (r !== undefined && r > 0) {   // レア度の安全レベル（足りないと撃墜された時に落とす）
+      const ok = safeFor(r, S.prof.lv ?? 1);
+      box.append(el('p', { class: ok ? 'note safeok' : 'note safeng' }, ok ? `✓ 安全レベル ${RARITY_LV[r]}（撃墜されても落とさない）`
+        : `⚠ 安全レベル ${RARITY_LV[r]}（いまLv${S.prof.lv ?? 1}）: 撃墜されると、装備中でもメモリーバンクの中でも落としてしまう`));
+    }
   }
   box.append(el('p', { class: 'iplace' }, '📍 ' + placeOf(key)));
   if (it.desc) box.append(el('p', { class: 'note' }, it.desc));
@@ -216,7 +222,7 @@ export function renderMenu() {
 
 /** アウトフィッター: 機体プレビュー（付け替え）＋ 機体のセット10個 ＋ 燃料の補給量 */
 function renderShipTab(body: HTMLElement) {
-  const P = S.prof, s = shipStats(P.equip);
+  const P = S.prof, s = shipStats(P.equip, P.lv);
   body.className = 'pbody outfit';
   const left = el('div', { class: 'hcol' }, ...shipPanel());
   const right = el('div', { class: 'hcol' });

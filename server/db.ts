@@ -69,6 +69,12 @@ export class Store {
     // v1.12: ログインID・パスワードと、端末ごとのログイン（PCとスマホで同じ口座を同時に使える）
     try { this.db.exec('ALTER TABLE accounts ADD COLUMN login_id TEXT'); } catch { /* 追加済み */ }
     try { this.db.exec('ALTER TABLE accounts ADD COLUMN pw_hash TEXT'); } catch { /* 追加済み */ }
+    // レベル・スキン・実績
+    try { this.db.exec('ALTER TABLE accounts ADD COLUMN xp INTEGER NOT NULL DEFAULT 0'); } catch { /* 追加済み */ }
+    try { this.db.exec('ALTER TABLE accounts ADD COLUMN skin INTEGER NOT NULL DEFAULT -1'); } catch { /* 追加済み */ }
+    this.db.exec(`CREATE TABLE IF NOT EXISTS skins(account_id INTEGER NOT NULL, skin INTEGER NOT NULL, got_at INTEGER NOT NULL, PRIMARY KEY(account_id, skin));
+      CREATE TABLE IF NOT EXISTS stats(account_id INTEGER NOT NULL, k TEXT NOT NULL, v INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(account_id, k));
+      CREATE TABLE IF NOT EXISTS achieved(account_id INTEGER NOT NULL, ach TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(account_id, ach));`);
     this.db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS accounts_login ON accounts(login_id) WHERE login_id IS NOT NULL;
       CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY, account_id INTEGER NOT NULL, created_at INTEGER NOT NULL, last_seen INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS sessions_acc ON sessions(account_id);`);
@@ -236,6 +242,25 @@ export class Store {
       for (const [def, q] of Object.entries(c)) if (q > 0) ins.run(acc, def, q, loc);
     });
   }
+  // ---------- レベル・スキン・実績 ----------
+  xpOf(acc: number) { return (this.db.prepare('SELECT xp FROM accounts WHERE id=?').get(acc) as any)?.xp ?? 0; }
+  addXp(acc: number, n: number) { this.db.prepare('UPDATE accounts SET xp=xp+? WHERE id=?').run(Math.max(0, Math.round(n)), acc); return this.xpOf(acc); }
+  addCredits(acc: number, n: number) { this.db.prepare('UPDATE accounts SET credits=credits+? WHERE id=?').run(n, acc); }
+  skinsOf(acc: number): number[] { return (this.db.prepare('SELECT skin FROM skins WHERE account_id=? ORDER BY got_at').all(acc) as any[]).map(r => r.skin); }
+  /** 持っていなかったスキンなら true */
+  addSkin(acc: number, skin: number) { return this.db.prepare('INSERT OR IGNORE INTO skins(account_id, skin, got_at) VALUES(?,?,?)').run(acc, skin, Date.now()).changes > 0; }
+  skinSel(acc: number): number { return (this.db.prepare('SELECT skin FROM accounts WHERE id=?').get(acc) as any)?.skin ?? -1; }
+  setSkin(acc: number, skin: number) { this.db.prepare('UPDATE accounts SET skin=? WHERE id=?').run(skin, acc); }
+  stat(acc: number, k: string): number { return (this.db.prepare('SELECT v FROM stats WHERE account_id=? AND k=?').get(acc, k) as any)?.v ?? 0; }
+  statsOf(acc: number): Record<string, number> { return Object.fromEntries((this.db.prepare('SELECT k, v FROM stats WHERE account_id=?').all(acc) as any[]).map(r => [r.k, r.v])); }
+  /** 数を足す（max=true なら大きい方を残す） */
+  bump(acc: number, k: string, n = 1, max = false) {
+    this.db.prepare(max ? 'INSERT INTO stats(account_id,k,v) VALUES(?,?,?) ON CONFLICT(account_id,k) DO UPDATE SET v=MAX(v,excluded.v)'
+      : 'INSERT INTO stats(account_id,k,v) VALUES(?,?,?) ON CONFLICT(account_id,k) DO UPDATE SET v=v+excluded.v').run(acc, k, Math.round(n));
+    return this.stat(acc, k);
+  }
+  achievedOf(acc: number): string[] { return (this.db.prepare('SELECT ach FROM achieved WHERE account_id=?').all(acc) as any[]).map(r => r.ach); }
+  markAch(acc: number, id: string) { return this.db.prepare('INSERT OR IGNORE INTO achieved(account_id, ach, at) VALUES(?,?,?)').run(acc, id, Date.now()).changes > 0; }
   equip(acc: number): Equip {
     const e: Equip = {};
     for (const r of this.db.prepare("SELECT def, loc FROM items WHERE account_id=? AND loc LIKE 'equip:%' AND qty>0").all(acc) as any[]) e[r.loc.slice(6) as Slot] = r.def;

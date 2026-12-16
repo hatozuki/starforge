@@ -169,7 +169,7 @@ function paint(m: Me) {
     g.strokeStyle = 'rgba(255,181,71,.8)'; g.lineWidth = 2; g.setLineDash([6, 6]); g.lineDashOffset = -performance.now() / 60; g.beginPath(); g.moveTo(mx, my); g.lineTo(x, y); g.stroke(); g.setLineDash([]);
     const t = performance.now() / 400; g.strokeStyle = `rgba(255,181,71,${0.4 + 0.3 * Math.sin(t)})`; g.beginPath(); g.arc(x, y, 12 + 3 * Math.sin(t), 0, 7); g.stroke();
     g.fillStyle = '#ffb547'; g.beginPath(); g.moveTo(x, y); g.arc(x, y - 16, 8, Math.PI * 0.75, Math.PI * 2.25); g.closePath(); g.fill(); g.fillStyle = '#201300'; g.beginPath(); g.arc(x, y - 16, 3, 0, 7); g.fill();
-    const sp = shipStats(S.prof.equip).speed, sec = dist / sp;
+    const sp = shipStats(S.prof.equip, S.prof.lv).speed, sec = dist / sp;
     const label = `${S.waypoint.label}　${Math.round(dist / 100)}（約${sec < 90 ? Math.round(sec) + '秒' : Math.round(sec / 60) + '分'}）`;
     g.font = 'bold 12px sans-serif'; g.textAlign = 'center'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.75)'; g.strokeText(label, x, y - 30); g.fillStyle = '#ffd9a0'; g.fillText(label, x, y - 30);
   }
@@ -187,7 +187,7 @@ function paint(m: Me) {
 function showCard(s: Sel) {
   sel = s; const card = $('#mapCard'); card.textContent = '';
   if (!s) { card.classList.add('hide'); return; }
-  const m = getMe(), dist = Math.hypot(s.x - m.x, s.y - m.y), sp = shipStats(S.prof.equip).speed, sec = dist / sp;
+  const m = getMe(), dist = Math.hypot(s.x - m.x, s.y - m.y), sp = shipStats(S.prof.equip, S.prof.lv).speed, sec = dist / sp;
   card.append(...[el('div', { class: 'mc-h' }, el('i', { class: 'mc-dot', style: `background:${s.color}` }), el('b', {}, s.title), el('button', { class: 'mc-x', 'aria-label': '閉じる', onclick: () => showCard(null) }, '×')),
     el('p', { class: 'mc-sub' }, s.sub), s.extra ? el('p', { class: 'mc-sub' }, s.extra) : null,
     el('p', { class: 'mc-sub' }, `座標 ${coord(s.x, s.y)}　距離 ${Math.round(dist / 100)}　約${sec < 90 ? Math.round(sec) + '秒' : Math.round(sec / 60) + '分'}`),

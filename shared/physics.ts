@@ -38,7 +38,7 @@ export function stepShip(s: ShipState, i: Input, dt: number, env: MoveEnv): void
   const boosting = !!i.b && s.en > 0 && moving && !env.stunned && s.fuel > 0;
   s.en = clamp(s.en + (boosting ? -env.st.drain : SHIP.energyRegen) * dt, 0, SHIP.energy);
   s.bst = boosting ? 1 : 0;
-  if (env.burnFuel && moving) s.fuel = clamp(s.fuel - (boosting ? 0.64 : 0.16) * dt, 0, 100);   // 移動で約10分・ブーストで約2分半もつ
+  if (env.burnFuel && moving) s.fuel = clamp(s.fuel - (boosting ? 0.64 : 0.16) * dt / (env.st.fuelEff ?? 1), 0, 100);   // 移動で約10分・ブーストで約2分半もつ
   const max = (boosting ? env.st.boostSpeed : env.st.speed) * (s.fuel > 0 ? 1 : 0.5);
   const k = Math.min(1, (moving ? SHIP.accel : SHIP.drag) * dt);
   s.vx += (mx * max - s.vx) * k;

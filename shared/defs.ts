@@ -2,21 +2,22 @@
 
 /** 機体は全員共通。左の翼・中央・右の翼の3ブロックに枠がある（図のとおり）
  *  先端: 攻撃と防御が1つずつ ×3、左右の翼の胴: カスタム ×2、中央の下: エンジン・ブースター・後部防御 */
+import { SKINS, lvFuel, lvHp, skinItem } from './progress';
 /** バリア1つぶんのシールド耐久。受けたダメージがこれを超えると割れる */
 export const SHIELD_HP = 70;
 /** 攻撃を受けない時間がこの秒数続くと、割れたシールドが回復する */
 export const SHIELD_REGEN_SEC = 30;
-export type Slot = 'atkL' | 'atkC' | 'atkR' | 'defL' | 'defC' | 'defR' | 'defB' | 'cusL' | 'cusR' | 'engine' | 'booster' | 'chip1' | 'chip2' | 'chip3';
-export const SLOTS: Slot[] = ['atkL', 'atkC', 'atkR', 'defL', 'defC', 'defR', 'defB', 'cusL', 'cusR', 'engine', 'booster', 'chip1', 'chip2', 'chip3'];
+export type Slot = 'atkL' | 'atkC' | 'atkR' | 'defL' | 'defC' | 'defR' | 'defB' | 'cusL' | 'cusR' | 'engine' | 'booster' | 'chip1' | 'chip2' | 'chip3' | 'chip4' | 'chip5';
+export const SLOTS: Slot[] = ['atkL', 'atkC', 'atkR', 'defL', 'defC', 'defR', 'defB', 'cusL', 'cusR', 'engine', 'booster', 'chip1', 'chip2', 'chip3', 'chip4', 'chip5'];
 /** 機体に付ける部品の枠（重量限界に数える）。拡張チップ3枠は持ち物欄の拡張なので別 */
 export const FRAME_SLOTS: Slot[] = SLOTS.filter(s => !s.startsWith('chip'));
-export const CHIP_SLOTS: Slot[] = ['chip1', 'chip2', 'chip3'];
+export const CHIP_SLOTS: Slot[] = ['chip1', 'chip2', 'chip3', 'chip4', 'chip5'];
 export type PartKind = 'atk' | 'def' | 'cus' | 'engine' | 'booster' | 'chip';
-export const KIND_OF: Record<Slot, PartKind> = { atkL: 'atk', atkC: 'atk', atkR: 'atk', defL: 'def', defC: 'def', defR: 'def', defB: 'def', cusL: 'cus', cusR: 'cus', engine: 'engine', booster: 'booster', chip1: 'chip', chip2: 'chip', chip3: 'chip' };
+export const KIND_OF: Record<Slot, PartKind> = { atkL: 'atk', atkC: 'atk', atkR: 'atk', defL: 'def', defC: 'def', defR: 'def', defB: 'def', cusL: 'cus', cusR: 'cus', engine: 'engine', booster: 'booster', chip1: 'chip', chip2: 'chip', chip3: 'chip', chip4: 'chip', chip5: 'chip' };
 export const KIND_JA: Record<PartKind, string> = { atk: '攻撃', def: '防御', cus: 'カスタム', engine: 'エンジン', booster: 'ブースター', chip: '拡張チップ' };
 export const SLOT_JA: Record<Slot, string> = {
   atkL: '左翼の攻撃', atkC: '機首の攻撃', atkR: '右翼の攻撃', defL: '左翼の防御', defC: '機首の防御', defR: '右翼の防御', defB: '後部の防御',
-  cusL: '左翼のカスタム', cusR: '右翼のカスタム', engine: 'エンジン', booster: 'ブースター', chip1: '拡張チップ1', chip2: '拡張チップ2', chip3: '拡張チップ3',
+  cusL: '左翼のカスタム', cusR: '右翼のカスタム', engine: 'エンジン', booster: 'ブースター', chip1: '拡張チップ1', chip2: '拡張チップ2', chip3: '拡張チップ3', chip4: '拡張チップ4', chip5: '拡張チップ5',
 };
 /** アイテムがその枠に付けられるか。フレアは後部の防御枠だけ */
 export const fitsSlot = (def: string | undefined, slot: Slot) => {
@@ -61,26 +62,40 @@ export interface PartStats {
 
 export const ITEMS: Record<string, ItemDef> = {
   // 素材
+  // 原料（敵・宝箱から）
   ore_iron: { id: 'ore_iron', name: '鉄鉱石', weight: 0.5, price: 4 },
+  ore_copper: { id: 'ore_copper', name: '銅鉱石', weight: 0.5, price: 6 },
+  ore_titan: { id: 'ore_titan', name: 'チタン鉱石', weight: 0.6, price: 18 },
   ore_crystal: { id: 'ore_crystal', name: 'エネルギー結晶', weight: 0.3, price: 12 },
   scrap: { id: 'scrap', name: '機械部品の残骸', weight: 0.8, price: 8 },
+  bio_tissue: { id: 'bio_tissue', name: '生体組織', weight: 0.3, price: 7 },
+  plasma_gel: { id: 'plasma_gel', name: 'プラズマジェル', weight: 0.2, price: 22 },
   core_chip: { id: 'core_chip', name: '演算コア', weight: 0.1, price: 40 },
   boss_core: { id: 'boss_core', name: 'ガーディアンの動力核', weight: 1.2, price: 150 },
-  alloy: { id: 'alloy', name: '合金板', weight: 0.4, price: 16 },
-  circuit: { id: 'circuit', name: '回路基板', weight: 0.2, price: 30 },
+  // 中間素材（製作で作る）
+  alloy: { id: 'alloy', name: '合金板', weight: 0.4, price: 20 },
+  copper_wire: { id: 'copper_wire', name: '銅線', weight: 0.2, price: 22 },
+  titan_plate: { id: 'titan_plate', name: 'チタン装甲板', weight: 0.6, price: 90 },
+  circuit: { id: 'circuit', name: '回路基板', weight: 0.2, price: 70 },
+  power_cell: { id: 'power_cell', name: '蓄電セル', weight: 0.3, price: 75 },
+  bio_polymer: { id: 'bio_polymer', name: '生体ポリマー', weight: 0.3, price: 45 },
+  servo: { id: 'servo', name: 'サーボ機構', weight: 0.5, price: 160 },
+  focus_lens: { id: 'focus_lens', name: '収束レンズ', weight: 0.2, price: 120 },
+  quantum_proc: { id: 'quantum_proc', name: '量子プロセッサ', weight: 0.1, price: 420 },
+  shield_emitter: { id: 'shield_emitter', name: 'シールド発生器', weight: 0.4, price: 380 },
   // 弾薬
-  ammo_missile: { id: 'ammo_missile', name: '追跡ミサイル弾', weight: 0.25, price: 6, buy: 15 },
-  ammo_mine: { id: 'ammo_mine', name: '地雷', weight: 0.35, price: 5, buy: 12 },
+  ammo_missile: { id: 'ammo_missile', name: '追跡ミサイル弾', weight: 0.25, price: 6, buy: 39 },
+  ammo_mine: { id: 'ammo_mine', name: '地雷', weight: 0.35, price: 5, buy: 31 },
   // 攻撃（左翼・機首・右翼の先端に付ける）
-  laser_mk1: { id: 'laser_mk1', name: 'レーザー', weight: PART_KG, price: 20, buy: 60, part: 'atk', desc: '機首の向きへ撃つ標準の武器',
+  laser_mk1: { id: 'laser_mk1', name: 'レーザー', weight: PART_KG, price: 20, buy: 210, part: 'atk', desc: '機首の向きへ撃つ標準の武器',
     stats: { kind: 'bullet', dmg: 8, cd: 0.14, speed: 900, spread: 0.02, life: 0.9 } },
   laser_mk2: { id: 'laser_mk2', name: 'レーザー Mk2', weight: PART_KG, price: 140, part: 'atk', desc: '威力の高いレーザー（製作のみ）',
     stats: { kind: 'bullet', dmg: 12, cd: 0.14, speed: 1000, spread: 0.015, life: 0.9 } },
-  minigun: { id: 'minigun', name: 'ミニガン', weight: PART_KG, price: 80, buy: 260, part: 'atk', desc: '連射が速いが散らばる',
+  minigun: { id: 'minigun', name: 'ミニガン', weight: PART_KG, price: 80, buy: 910, part: 'atk', desc: '連射が速いが散らばる',
     stats: { kind: 'bullet', dmg: 4, cd: 0.06, speed: 950, spread: 0.14, life: 0.75 } },
-  cannon: { id: 'cannon', name: '固定砲台', weight: PART_KG, price: 100, buy: 320, part: 'atk', desc: '正面にしか撃てないが一発が重い',
+  cannon: { id: 'cannon', name: '固定砲台', weight: PART_KG, price: 100, buy: 1120, part: 'atk', desc: '正面にしか撃てないが一発が重い',
     stats: { kind: 'bullet', dmg: 24, cd: 0.55, speed: 1150, spread: 0, life: 1.0 } },
-  aim_gun: { id: 'aim_gun', name: '手動照準砲', weight: PART_KG, price: 90, buy: 280, part: 'atk', desc: '機首の向きに関係なく、狙った方向（マウス・右スティック）へ撃つ。威力は弱め',
+  aim_gun: { id: 'aim_gun', name: '手動照準砲', weight: PART_KG, price: 90, buy: 980, part: 'atk', desc: '機首の向きに関係なく、狙った方向（マウス・右スティック）へ撃つ。威力は弱め',
     stats: { kind: 'bullet', aim: true, dmg: 6, cd: 0.18, speed: 900, spread: 0.03, life: 0.85 } },
   missile_launcher: { id: 'missile_launcher', name: '追跡ミサイル', weight: PART_KG, price: 120, part: 'atk', desc: '近くの敵を追う。追跡ミサイル弾を使う',
     stats: { kind: 'missile', dmg: 28, cd: 1.0, speed: 430, life: 2.6, ammo: 'ammo_missile' } },
@@ -91,52 +106,74 @@ export const ITEMS: Record<string, ItemDef> = {
   // 防御（先端と後部）
   barrier: { id: 'barrier', name: 'バリア', weight: PART_KG, price: 160, part: 'def', desc: '付けた方向から受けるダメージを45%減らす。ダメージを受けすぎると割れ、30秒攻撃を受けなければ回復（機首=前、左翼=左、右翼=右、後部=後ろ）',
     stats: { kind: 'barrier', guard: 0.45 } },
-  flare: { id: 'flare', name: 'フレア', weight: PART_KG, price: 50, buy: 180, part: 'def', rearOnly: true, desc: '追ってくるミサイルを自動で撃ち落とす（8秒ごと）。後部の防御枠だけ',
+  flare: { id: 'flare', name: 'フレア', weight: PART_KG, price: 50, buy: 630, part: 'def', rearOnly: true, desc: '追ってくるミサイルを自動で撃ち落とす（8秒ごと）。後部の防御枠だけ',
     stats: { kind: 'flare', cd: 8, radius: 650 } },
   // エンジン・ブースター（中央の下）
-  engine_std: { id: 'engine_std', name: '標準エンジン', weight: PART_KG, price: 15, buy: 50, part: 'engine', desc: '巡航速度+60', stats: { addSpeed: 60 } },
+  engine_std: { id: 'engine_std', name: '標準エンジン', weight: PART_KG, price: 15, buy: 175, part: 'engine', desc: '巡航速度+60', stats: { addSpeed: 60 } },
   engine_tuned: { id: 'engine_tuned', name: '強化エンジン', weight: PART_KG, price: 120, part: 'engine', desc: '機動力UP：巡航速度+100', stats: { addSpeed: 100 } },
-  booster_std: { id: 'booster_std', name: '標準ブースター', weight: PART_KG, price: 15, buy: 50, part: 'booster', desc: 'ブースト時の速度×1.7', stats: { boost: 1.7, drain: 40 } },
+  booster_std: { id: 'booster_std', name: '標準ブースター', weight: PART_KG, price: 15, buy: 175, part: 'booster', desc: 'ブースト時の速度×1.7', stats: { boost: 1.7, drain: 40 } },
   booster_hi: { id: 'booster_hi', name: '高出力ブースター', weight: PART_KG, price: 160, part: 'booster', desc: 'スピードUP：ブースト時の速度×2.05', stats: { boost: 2.05, drain: 50 } },
   // カスタム（左右の翼の胴）
-  cus_turn: { id: 'cus_turn', name: '旋回モジュール', weight: PART_KG, price: 90, buy: 300, part: 'cus', desc: '旋回UP：機首の向きを変える速さ×1.6', stats: { turnMul: 1.6 } },
-  cus_load: { id: 'cus_load', name: '重量限界拡張', weight: PART_KG, price: 110, buy: 340, part: 'cus', desc: '重量限界UP：装備できる重さ+3kg', stats: { addEquipKg: 3 } },
+  cus_turn: { id: 'cus_turn', name: '旋回モジュール', weight: PART_KG, price: 90, buy: 1050, part: 'cus', desc: '旋回UP：機首の向きを変える速さ×1.6', stats: { turnMul: 1.6 } },
+  cus_load: { id: 'cus_load', name: '重量限界拡張', weight: PART_KG, price: 110, buy: 1190, part: 'cus', desc: '重量限界UP：装備できる重さ+3kg', stats: { addEquipKg: 3 } },
   chip_radar: { id: 'chip_radar', name: '索敵モジュール', weight: PART_KG, price: 70, part: 'cus', desc: 'レーダーの範囲が2倍', stats: { radar: 2 } },
   // 拡張チップ（持ち物欄を広げる。3枠。機体の重量限界には数えない）
-  chip_bank_slot: { id: 'chip_bank_slot', name: 'メモリーバンク スロット拡張', weight: 0.1, price: 100, buy: 330, part: 'chip', desc: 'メモリーバンク +2マス', stats: { addBankSlots: 2 } },
-  chip_bank_kg: { id: 'chip_bank_kg', name: 'メモリーバンク 重量UP', weight: 0.1, price: 100, buy: 330, part: 'chip', desc: 'メモリーバンク +2.5kg', stats: { addBank: 2.5 } },
-  chip_cargo_slot: { id: 'chip_cargo_slot', name: '戦利品保管庫 スロット拡張', weight: 0.1, price: 80, buy: 260, part: 'chip', desc: '戦利品・物資保管庫 +6マス', stats: { addSlots: 6 } },
-  chip_cargo_kg: { id: 'chip_cargo_kg', name: '戦利品保管庫 重量UP', weight: 0.1, price: 80, buy: 260, part: 'chip', desc: '戦利品・物資保管庫 +8kg', stats: { addCargo: 8 } },
-  chip_tank_slot: { id: 'chip_tank_slot', name: '貯蔵タンク スロット拡張', weight: 0.1, price: 80, buy: 260, part: 'chip', desc: '貯蔵タンクの弾薬 +1マス', stats: { addTankSlots: 1 } },
-  chip_tank_kg: { id: 'chip_tank_kg', name: '貯蔵タンク 重量UP', weight: 0.1, price: 80, buy: 260, part: 'chip', desc: '貯蔵タンク +2kg', stats: { addTank: 2 } },
+  chip_bank_slot: { id: 'chip_bank_slot', name: 'メモリーバンク スロット拡張', weight: 0.1, price: 100, buy: 1155, part: 'chip', desc: 'メモリーバンク +2マス', stats: { addBankSlots: 2 } },
+  chip_bank_kg: { id: 'chip_bank_kg', name: 'メモリーバンク 重量UP', weight: 0.1, price: 100, buy: 1155, part: 'chip', desc: 'メモリーバンク +2.5kg', stats: { addBank: 2.5 } },
+  chip_cargo_slot: { id: 'chip_cargo_slot', name: '戦利品保管庫 スロット拡張', weight: 0.1, price: 80, buy: 910, part: 'chip', desc: '戦利品・物資保管庫 +6マス', stats: { addSlots: 6 } },
+  chip_cargo_kg: { id: 'chip_cargo_kg', name: '戦利品保管庫 重量UP', weight: 0.1, price: 80, buy: 910, part: 'chip', desc: '戦利品・物資保管庫 +8kg', stats: { addCargo: 8 } },
+  chip_tank_slot: { id: 'chip_tank_slot', name: '貯蔵タンク スロット拡張', weight: 0.1, price: 80, buy: 910, part: 'chip', desc: '貯蔵タンクの弾薬 +1マス', stats: { addTankSlots: 1 } },
+  chip_tank_kg: { id: 'chip_tank_kg', name: '貯蔵タンク 重量UP', weight: 0.1, price: 80, buy: 910, part: 'chip', desc: '貯蔵タンク +2kg', stats: { addTank: 2 } },
 };
 
 export interface Recipe { id: string; out: string; n: number; need: Record<string, number>; }
+/**
+ * 製作の表。原料 → 中間素材 → 部品 と枝分かれする（銅線や蓄電セルなど、いろいろな部品に使う素材がある）
+ *   鉄鉱石 → 合金板 ─┐            銅鉱石 → 銅線 ─┬→ 回路基板（＋残骸・結晶）
+ *   チタン鉱石＋合金板 → チタン装甲板    結晶＋銅線 → 蓄電セル     生体組織＋結晶 → 生体ポリマー
+ *   合金板＋回路基板＋銅線 → サーボ機構   結晶＋プラズマジェル → 収束レンズ
+ *   演算コア＋回路基板＋蓄電セル → 量子プロセッサ   蓄電セル＋プラズマジェル＋回路基板 → シールド発生器
+ */
 export const RECIPES: Recipe[] = [
-  { id: 'alloy', out: 'alloy', n: 1, need: { ore_iron: 3 } },
-  { id: 'circuit', out: 'circuit', n: 1, need: { scrap: 2, ore_crystal: 1 } },
-  { id: 'ammo_missile', out: 'ammo_missile', n: 5, need: { alloy: 2, ore_crystal: 1 } },
-  { id: 'ammo_mine', out: 'ammo_mine', n: 5, need: { alloy: 2, scrap: 1 } },
-  { id: 'minigun', out: 'minigun', n: 1, need: { alloy: 4, circuit: 2 } },
-  { id: 'laser_mk2', out: 'laser_mk2', n: 1, need: { alloy: 3, circuit: 2, core_chip: 1 } },
-  { id: 'missile_launcher', out: 'missile_launcher', n: 1, need: { alloy: 3, circuit: 3 } },
-  { id: 'mine_layer', out: 'mine_layer', n: 1, need: { alloy: 4, circuit: 1 } },
-  { id: 'emp', out: 'emp', n: 1, need: { circuit: 2, core_chip: 2 } },
-  { id: 'flare', out: 'flare', n: 1, need: { alloy: 2, circuit: 1 } },
-  { id: 'barrier', out: 'barrier', n: 1, need: { circuit: 3, core_chip: 1 } },
-  { id: 'engine_tuned', out: 'engine_tuned', n: 1, need: { alloy: 5, circuit: 2 } },
-  { id: 'booster_hi', out: 'booster_hi', n: 1, need: { alloy: 3, circuit: 2, boss_core: 1 } },
-  { id: 'chip_bank_slot', out: 'chip_bank_slot', n: 1, need: { core_chip: 2, circuit: 2 } },
-  { id: 'chip_bank_kg', out: 'chip_bank_kg', n: 1, need: { core_chip: 1, alloy: 3 } },
-  { id: 'chip_cargo_slot', out: 'chip_cargo_slot', n: 1, need: { alloy: 3, core_chip: 1 } },
-  { id: 'chip_cargo_kg', out: 'chip_cargo_kg', n: 1, need: { alloy: 4, circuit: 1 } },
-  { id: 'chip_tank_slot', out: 'chip_tank_slot', n: 1, need: { circuit: 2, alloy: 2 } },
-  { id: 'chip_radar', out: 'chip_radar', n: 1, need: { circuit: 2, core_chip: 1 } },
-  { id: 'chip_tank_kg', out: 'chip_tank_kg', n: 1, need: { alloy: 3, circuit: 1 } },
-  { id: 'cannon', out: 'cannon', n: 1, need: { alloy: 5, circuit: 1 } },
-  { id: 'aim_gun', out: 'aim_gun', n: 1, need: { alloy: 3, circuit: 2 } },
-  { id: 'cus_turn', out: 'cus_turn', n: 1, need: { alloy: 2, circuit: 2 } },
-  { id: 'cus_load', out: 'cus_load', n: 1, need: { alloy: 4, core_chip: 1 } },
+  // 中間素材
+  { id: 'alloy', out: 'alloy', n: 1, need: { ore_iron: 4 } },
+  { id: 'copper_wire', out: 'copper_wire', n: 1, need: { ore_copper: 3 } },
+  { id: 'titan_plate', out: 'titan_plate', n: 1, need: { ore_titan: 3, alloy: 2 } },
+  { id: 'circuit', out: 'circuit', n: 1, need: { scrap: 3, copper_wire: 2, ore_crystal: 1 } },
+  { id: 'power_cell', out: 'power_cell', n: 1, need: { ore_crystal: 4, copper_wire: 2 } },
+  { id: 'bio_polymer', out: 'bio_polymer', n: 1, need: { bio_tissue: 5, ore_crystal: 1 } },
+  { id: 'servo', out: 'servo', n: 1, need: { alloy: 3, circuit: 1, copper_wire: 2 } },
+  { id: 'focus_lens', out: 'focus_lens', n: 1, need: { ore_crystal: 5, plasma_gel: 2 } },
+  { id: 'quantum_proc', out: 'quantum_proc', n: 1, need: { core_chip: 2, circuit: 3, power_cell: 2 } },
+  { id: 'shield_emitter', out: 'shield_emitter', n: 1, need: { power_cell: 3, plasma_gel: 3, circuit: 2 } },
+  // 弾薬
+  { id: 'ammo_missile', out: 'ammo_missile', n: 5, need: { alloy: 2, power_cell: 1, copper_wire: 1 } },
+  { id: 'ammo_mine', out: 'ammo_mine', n: 5, need: { alloy: 3, scrap: 2, bio_polymer: 1 } },
+  // 攻撃
+  { id: 'minigun', out: 'minigun', n: 1, need: { servo: 3, alloy: 8, circuit: 2 } },
+  { id: 'cannon', out: 'cannon', n: 1, need: { titan_plate: 4, servo: 2, alloy: 6 } },
+  { id: 'aim_gun', out: 'aim_gun', n: 1, need: { servo: 2, focus_lens: 2, circuit: 3 } },
+  { id: 'laser_mk2', out: 'laser_mk2', n: 1, need: { focus_lens: 3, power_cell: 3, circuit: 3, core_chip: 2 } },
+  { id: 'missile_launcher', out: 'missile_launcher', n: 1, need: { servo: 2, circuit: 4, titan_plate: 2, power_cell: 2 } },
+  { id: 'mine_layer', out: 'mine_layer', n: 1, need: { servo: 2, alloy: 8, bio_polymer: 3 } },
+  { id: 'emp', out: 'emp', n: 1, need: { quantum_proc: 1, power_cell: 4, copper_wire: 6 } },
+  // 防御
+  { id: 'flare', out: 'flare', n: 1, need: { alloy: 4, power_cell: 1, plasma_gel: 2 } },
+  { id: 'barrier', out: 'barrier', n: 1, need: { shield_emitter: 2, titan_plate: 3, quantum_proc: 1 } },
+  // 機動
+  { id: 'engine_tuned', out: 'engine_tuned', n: 1, need: { servo: 3, titan_plate: 3, power_cell: 3 } },
+  { id: 'booster_hi', out: 'booster_hi', n: 1, need: { boss_core: 1, servo: 2, power_cell: 4, titan_plate: 2 } },
+  // カスタム
+  { id: 'cus_turn', out: 'cus_turn', n: 1, need: { servo: 4, circuit: 2, bio_polymer: 2 } },
+  { id: 'cus_load', out: 'cus_load', n: 1, need: { titan_plate: 4, servo: 2, core_chip: 1 } },
+  { id: 'chip_radar', out: 'chip_radar', n: 1, need: { focus_lens: 2, quantum_proc: 1 } },
+  // 拡張チップ
+  { id: 'chip_bank_slot', out: 'chip_bank_slot', n: 1, need: { quantum_proc: 1, circuit: 3 } },
+  { id: 'chip_bank_kg', out: 'chip_bank_kg', n: 1, need: { titan_plate: 3, core_chip: 1 } },
+  { id: 'chip_cargo_slot', out: 'chip_cargo_slot', n: 1, need: { servo: 2, circuit: 2, core_chip: 1 } },
+  { id: 'chip_cargo_kg', out: 'chip_cargo_kg', n: 1, need: { titan_plate: 2, alloy: 6 } },
+  { id: 'chip_tank_slot', out: 'chip_tank_slot', n: 1, need: { circuit: 3, copper_wire: 4, power_cell: 1 } },
+  { id: 'chip_tank_kg', out: 'chip_tank_kg', n: 1, need: { titan_plate: 2, power_cell: 2 } },
 ];
 
 export type Cargo = Record<string, number>;
@@ -233,7 +270,7 @@ export const BOX_REVEAL_MIN = 5;  // 攻撃されて偽装が解けてから、�
 /** トレーディングポストの日替わりショップ。日本時間の0時に入れ替わる。基本の品は毎日ある */
 export const SHOP_ALWAYS = ['ammo_missile', 'ammo_mine', 'laser_mk1', 'engine_std', 'booster_std', 'flare'];
 export const shopDay = (now = Date.now()) => Math.floor((now + 9 * 3600_000) / 86400_000);
-export const shopPrice = (def: string) => ITEMS[def]?.buy ?? Math.round((ITEMS[def]?.price ?? 0) * 3);
+export const shopPrice = (def: string) => ITEMS[def]?.buy ?? Math.round((ITEMS[def]?.price ?? 0) * 10);   // 店は高め（売値の約10倍）
 export function dailyShop(day = shopDay()): string[] {
   const pool = Object.values(ITEMS).filter(i => i.part && !SHOP_ALWAYS.includes(i.id) && i.price > 0).map(i => i.id).sort();
   let s = day * 2654435761 >>> 0; const pick: string[] = [];
@@ -247,10 +284,11 @@ export interface ShipStats {
   equipKg: number; equipCap: number; radar: number;
   /** 方向ごとのダメージ軽減（0前 1右 2後ろ 3左） */ guard: number[]; flare: boolean;
   /** シールドの耐久（これだけダメージを受けると割れる。バリア1つにつき SHIELD_HP） */ shield: number;
+  /** 燃料のもち（レベルで少しだけ上がる）。消費量をこれで割る */ fuelEff: number;
 }
 /** 装備から性能を計算する。サーバーと画面の両方で使う。
  *  積荷の重さは区画ごとの上限だけで、速さには関係しない。装備の重さは「重量限界」（基本9kg）まで */
-export function shipStats(eq: Equip): ShipStats {
+export function shipStats(eq: Equip, lv = 1): ShipStats {
   const part = (s: Slot) => (eq[s] ? item(eq[s]!) : undefined);
   const cus = [part('cusL')?.stats ?? {}, part('cusR')?.stats ?? {}];
   const mods = [...cus, ...CHIP_SLOTS.map(s => part(s)?.stats ?? {})];     // 持ち物欄の拡張はカスタムとチップの両方から
@@ -259,7 +297,7 @@ export function shipStats(eq: Equip): ShipStats {
   const speed = FRAME.speed + (part('engine')?.stats?.addSpeed ?? 0);
   const b = part('booster')?.stats ?? { boost: FRAME.boost, drain: FRAME.drain };
   return {
-    hp: FRAME.hp, speed, boostSpeed: speed * (b.boost ?? FRAME.boost), drain: b.drain ?? FRAME.drain,
+    hp: FRAME.hp + lvHp(lv), fuelEff: lvFuel(lv), speed, boostSpeed: speed * (b.boost ?? FRAME.boost), drain: b.drain ?? FRAME.drain,
     turn: FRAME.turn * cus.reduce((m, c) => m * (c.turnMul ?? 1), 1),
     cargoCap: FRAME.cargoKg + sum('addCargo'), tankCap: FRAME.tankKg + sum('addTank'), bankCap: FRAME.bankKg + sum('addBank'),
     cargoSlots: FRAME.cargoSlots + sum('addSlots'), bankSlots: FRAME.bankSlots + sum('addBankSlots'), tankSlots: FRAME.tankSlots + sum('addTankSlots'),
@@ -268,3 +306,6 @@ export function shipStats(eq: Equip): ShipStats {
     shield: DIR_SLOT.filter(s => part(s)?.stats?.kind === 'barrier').length * SHIELD_HP,
   };
 }
+
+// スキンは敵・宝箱からドロップする「スキンデータ」として残骸に入る（拾うとすぐに使えるようになる）
+for (const k of SKINS) ITEMS[skinItem(k.id)] = { id: skinItem(k.id), name: `スキンデータ「${k.name}」`, weight: 0, price: 0, desc: '拾うとスキンが使えるようになる' };

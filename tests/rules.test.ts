@@ -8,7 +8,8 @@ import { ratingGain, rewardFor } from '../shared/rank';
 import { COMBAT_FLAG_SEC } from '../shared/constants';
 import { ENEMY_TYPES, ROSTER } from '../shared/enemies';
 import { dungeonLayout } from '../shared/rooms';
-import { SHIELD_HP, ITEMS, dailyShop, shopPrice, weaponGroups, CHEST_SLOTS, slotsUsed, item, rollKey, IV_BAND, baseOf } from '../shared/defs';
+import { ACHIEVEMENTS, LEVEL_SKINS, RARITY_LV, SKINS, levelOf, skinItem, xpToNext } from '../shared/progress';
+import { shipStats, SHIELD_HP, ITEMS, dailyShop, shopPrice, weaponGroups, CHEST_SLOTS, slotsUsed, item, rollKey, IV_BAND, baseOf } from '../shared/defs';
 
 const file = '/tmp/sf-test.db'; for (const s of ['', '-wal', '-shm']) rmSync(file + s, { force: true });
 const store = new Store(file), w = new World(store);
@@ -86,11 +87,12 @@ ok(`貯蔵タンクは弾薬と燃料で${A.st.tankCap}kgを分け合う（燃�
 stn(A, { t: 'st', k: 'fuel', n: 100 });
 
 // --- 製作・売買・装備と重量 ---
-stn(A, { t: 'st', k: 'craft', def: 'alloy', n: 2 });
-assert.equal(store.get(A.acc, 'storage').alloy, 2); assert.equal(store.get(A.acc, 'storage').ore_iron, 1); ok('製作: 鉄鉱石3 → 合金板1');
+stn(A, { t: 'st', k: 'craft', def: 'alloy', n: 1 });
+assert.equal(store.get(A.acc, 'storage').alloy, 1); assert.equal(store.get(A.acc, 'storage').ore_iron, 3); ok('製作: 鉄鉱石4 → 合金板1');
 const c0 = store.account(A.acc).credits;
 stn(A, { t: 'st', k: 'sell', def: 'alloy', n: 1 });
 assert.equal(store.account(A.acc).credits, c0 + ITEMS.alloy.price); ok('売却でクレジットが増える');
+store.addCredits(A.acc, 3000);   // 店は高いので、テスト用にお金を足す
 { const today = dailyShop(), notToday = Object.keys(ITEMS).find(d => ITEMS[d].part && !today.includes(d))!;
   stn(A, { t: 'st', k: 'buy', def: notToday, n: 1 }); assert.equal(last('a', 'toast').ok, false);
   const c1 = store.account(A.acc).credits; stn(A, { t: 'st', k: 'buy', def: 'flare', n: 1 }); assert.equal(store.account(A.acc).credits, c1 - shopPrice('flare'));
@@ -370,11 +372,11 @@ assert.ok(B.x > bx + 50, '再接続後、番号1からの操作が受け付け�
   assert.equal(weaponGroups(two).length, 1); ok('同じ武器なら個体値が違ってもボタンは1つ');
   assert.deepEqual(weaponGroups({ atkC: 'laser_mk1', atkL: 'laser_mk2', atkR: 'missile_launcher' } as any).map(g => g.slots.length), [2, 1]); ok('レーザーとレーザー Mk2 は同じボタン');
   // 製作で決まる
-  if (!A.alive) run(16); A.combat = 0; wipe(A); (store as any).tx(() => { (store as any).add(A.acc, 'alloy', 'storage', 5, 'test'); (store as any).add(A.acc, 'circuit', 'storage', 2, 'test'); });
+  if (!A.alive) run(16); A.combat = 0; wipe(A); (store as any).tx(() => { (store as any).add(A.acc, 'alloy', 'storage', 8, 'test'); (store as any).add(A.acc, 'circuit', 'storage', 2, 'test'); (store as any).add(A.acc, 'servo', 'storage', 3, 'test'); });
   stn(A, { t: 'st', k: 'craft', def: 'minigun', n: 1 }); const made = Object.keys(store.get(A.acc, 'storage')).find(d => baseOf(d) === 'minigun')!;
   assert.ok(made && made.includes('~') && item(made)!.rarity! >= 0); ok('製作した部品はその場でレアリティと個体値が決まる');
   // 材料は倉庫と手持ち（保管庫・メモリーバンク）の両方から使える
-  wipe(A); (store as any).tx(() => { (store as any).add(A.acc, 'ore_iron', 'storage', 2, 'test'); (store as any).add(A.acc, 'ore_iron', 'cargo', 3, 'test'); (store as any).add(A.acc, 'ore_iron', 'safe', 1, 'test'); });
+  wipe(A); (store as any).tx(() => { (store as any).add(A.acc, 'ore_iron', 'storage', 3, 'test'); (store as any).add(A.acc, 'ore_iron', 'cargo', 4, 'test'); (store as any).add(A.acc, 'ore_iron', 'safe', 1, 'test'); });
   A.cargo = store.get(A.acc, 'cargo'); A.safe = store.get(A.acc, 'safe');
   stn(A, { t: 'st', k: 'craft', def: 'alloy', n: 2 });
   assert.equal(store.get(A.acc, 'storage').alloy, 2); assert.equal(store.get(A.acc, 'storage').ore_iron, undefined); assert.equal(A.cargo.ore_iron, undefined); assert.equal(A.safe.ore_iron, undefined);
@@ -382,7 +384,7 @@ assert.ok(B.x > bx + 50, '再接続後、番号1からの操作が受け付け�
   stn(A, { t: 'st', k: 'craft', def: 'alloy', n: 1 }); assert.equal(last('a', 'toast').ok, false); assert.ok(/鉄鉱石が足りません/.test(last('a', 'toast').m)); ok('足りないときは何が何個足りないか出る');
   // 倉庫がいっぱいなら手持ちへ
   for (let i = 0; i < CHEST_SLOTS; i++) (store as any).tx(() => (store as any).add(A.acc, rollKey('flare', rnd, 0, 0), 'storage', 1, 'test'));
-  (store as any).tx(() => (store as any).add(A.acc, 'ore_iron', 'cargo', 3, 'test')); A.cargo = store.get(A.acc, 'cargo');
+  (store as any).tx(() => (store as any).add(A.acc, 'ore_iron', 'cargo', 4, 'test')); A.cargo = store.get(A.acc, 'cargo');
   stn(A, { t: 'st', k: 'craft', def: 'alloy', n: 1 }); assert.equal(A.cargo.alloy, 1); ok('倉庫がいっぱいのときは、できた物を戦利品・物資保管庫に入れる');
   // 売る・出品は手持ちからもできる
   wipe(A); (store as any).tx(() => { (store as any).add(A.acc, 'alloy', 'cargo', 4, 'test'); (store as any).add(A.acc, 'circuit', 'safe', 2, 'test'); }); A.cargo = store.get(A.acc, 'cargo'); A.safe = store.get(A.acc, 'safe');
@@ -457,6 +459,39 @@ assert.equal((await import('../server/rules.json', { with: { type: 'json' } })).
   const before = A.ack; for (let i = 0; i < 12; i++) w.input(A, { s: seq++, mx: 1, my: 0, a: 0, w: 0, b: 0 });
   const xb = A.x, yb = A.y; void before; w.step(); assert.ok(Math.hypot(A.x - xb, A.y - yb) <= Math.hypot(A.vx, A.vy) * (1 / 30) * 1.5 + 1, '入力を多く送ると速く動けてしまう'); ok('入力を一度にたくさん送っても、1tickに進むのは1つ分だけ（速くならない）');
   A.inputs = []; }
+// --- レベル・スキン・実績・レア度の安全レベル ---
+{ const g = w as any;
+  const lv0 = levelOf(store.xpOf(A.acc)).lv, hp0 = shipStats({}, lv0).hp;
+  assert.ok(xpToNext(10) > xpToNext(5) && xpToNext(50) > xpToNext(10)); ok('レベルは上がるほど次までが長くなる（上限なし）');
+  const cr0 = store.account(A.acc).credits as number;
+  g.gainXp(A, 100000); const L = levelOf(store.xpOf(A.acc));
+  assert.ok(L.lv > lv0 + 10); assert.equal(A.lvl, L.lv); ok(`経験値でレベルが上がる（Lv${lv0} → Lv${L.lv}）`);
+  assert.ok((store.account(A.acc).credits as number) > cr0); ok('レベルが上がるとクレジットがもらえる');
+  assert.ok(store.skinsOf(A.acc).includes(LEVEL_SKINS[0])); ok('レベル5ごとにスキンがもらえる');
+  assert.ok(shipStats({}, L.lv).hp > hp0 && shipStats({}, L.lv).hp - hp0 <= Math.ceil(L.lv * 0.3)); assert.ok(shipStats({}, L.lv).fuelEff > 1 && shipStats({}, L.lv).fuelEff < 1.2);
+  ok('レベルで基礎体力と燃料のもちがほんの少しだけ上がる');
+  assert.ok(store.achievedOf(A.acc).includes('lv_10')); assert.ok(store.skinsOf(A.acc).includes(ACHIEVEMENTS.find(x => x.id === 'lv_10')!.skin)); ok('実績（レベル10）を達成すると専用スキンがもらえる');
+  // スキンを選ぶ
+  const own = store.skinsOf(A.acc)[0]; w.act(A, { t: 'act', k: 'skin', id: own } as any); assert.equal(store.skinSel(A.acc), own); assert.equal(A.skin, own);
+  const notOwn = SKINS.find(k => !store.skinsOf(A.acc).includes(k.id))!.id; w.act(A, { t: 'act', k: 'skin', id: notOwn } as any); assert.equal(A.skin, own); ok('持っているスキンだけ選べる');
+  // スキンデータを拾うと使えるようになる
+  const sk = SKINS.find(k => k.src === 'drop' && !store.skinsOf(A.acc).includes(k.id))!.id;
+  const left = g.loot(A, { [skinItem(sk)]: 1 }); assert.deepEqual(left, {}); assert.ok(store.skinsOf(A.acc).includes(sk)); assert.equal(A.cargo[skinItem(sk)], undefined);
+  ok('ドロップしたスキンデータは拾うとすぐにスキンになる');
+  assert.equal(SKINS.length, 200); assert.equal(ACHIEVEMENTS.length, 50); assert.equal(new Set(ACHIEVEMENTS.map(x => x.skin)).size, 50); ok('スキンは200種類、実績は50個（それぞれ専用スキン）');
+  // 敵を倒すと経験値と実績
+  const k0 = store.stat(A.acc, 'kills'), x0 = store.xpOf(A.acc);
+  g.spawnEnemy(w.space, A.x + 300, A.y, 2, 'sentry'); const e = [...w.space.enemies.values()].find((x: any) => Math.hypot(x.x - A.x - 300, x.y - A.y) < 1)!;
+  { g.hurtEnemy(w.space, e, 1e9, A); assert.equal(store.stat(A.acc, 'kills'), k0 + 1); assert.ok(store.xpOf(A.acc) > x0); ok('敵を倒すと経験値が入り、撃墜数が増える'); }
+  // レベルが足りないレア度は撃墜で落とす
+  A.alive = true; A.inv = 0; A.idle = 0; A.lvl = 3; place(A, st.x + 9000, st.y + 9000);
+  const leg = rollKey('laser_mk1', Math.random, 0, 4), com = rollKey('laser_mk1', Math.random, 0, 0), unc = rollKey('flare', Math.random, 0, 1);
+  A.equip = { ...A.equip, atkL: leg, atkR: com } as any; A.safe = { [unc]: 1 }; (store as any).setEquip(A.acc, 'atkL', leg); (store as any).setEquip(A.acc, 'atkR', com);
+  g.killPlayer(w.space, A, null);
+  assert.equal(A.equip.atkL, undefined); assert.equal(A.equip.atkR, com); assert.equal(store.equip(A.acc).atkL, undefined); assert.equal(A.safe[unc], undefined);
+  assert.ok([...w.space.wrecks.values()].some(x => x.cargo[leg] === 1 && x.cargo[unc] === 1)); ok('レベルが足りないレア度の部品は、装備中でもメモリーバンクの中でも撃墜で落とす（コモンは落とさない）');
+  assert.deepEqual([...RARITY_LV], [1, 5, 15, 30, 50]); ok('安全レベル: コモン1・アンコモン5・レア15・エピック30・レジェンダリー50');
+  A.lvl = levelOf(store.xpOf(A.acc)).lv; run(16); (w as any).recalc(A); A.hp = A.st.hp; }
 // --- シールド: ダメージを受けすぎると割れ、30秒攻撃を受けなければ回復 ---
 { A.alive = true; A.hp = A.st.hp; A.stun = 0; A.inv = 0; A.idle = 0; A.inputs = []; place(A, st.x + 9000, st.y + 9000); A.a = 0;
   const eq0 = { ...A.equip }; A.equip = { ...A.equip, defC: 'barrier' }; (w as any).recalc(A); A.sh = undefined; A.shBroke = false;
