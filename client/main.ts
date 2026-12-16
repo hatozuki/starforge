@@ -195,7 +195,7 @@ function onMsg(m: ServerMsg) {
       break;
     case 'snap': onSnap(m); break;
     case 'market': S.market = m.list; renderMenu(); break;
-    case 'made': showMade(m.items, m.dest); break;
+    case 'made': showMade(m.items, m.dest, m.why); break;
     case 'pings': S.pings = m.list; S.pingsAt = Date.now(); drawMap(); break;
     case 'top': S.top = m.p; break;
     case 'online': S.online = m.list; renderOnline(); break;

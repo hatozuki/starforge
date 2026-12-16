@@ -178,7 +178,7 @@ export function renderMenu() {
     renderFab(body);
   } else if (tab === 'shop') {
     const today = dailyShop(P.shopDay || undefined), daily = new Set(today.slice(SHOP_ALWAYS.length));
-    body.append(el('p', { class: 'note' }, `トレーディングポスト：品ぞろえは毎日（日本時間の0時）入れ替わります。★は今日だけの品。買った物は物資保管倉庫に入ります（${CHEST_SLOTS}マス）。`));
+    body.append(el('p', { class: 'note' }, `トレーディングポスト：品ぞろえは毎日（日本時間の0時）入れ替わります。★は今日だけの品。買った物は物資保管倉庫に入ります（${CHEST_SLOTS}マス。いっぱいなら戦利品・物資保管庫へ）。部品は買った時にレアリティと個体値が決まります。`));
     for (const id of today) {
       const it = ITEMS[id], price = shopPrice(id);
       body.append(row(el('b', { class: 'link', onclick: () => sheet(it.name, it.part ? 'ショップで買う部品はコモン（個体値はランダム）。下は標準の性能です。' : '', [], 1, id) }, `${daily.has(id) ? '★ ' : ''}${it.name}`), el('small', { class: 'desc' }, `${it.desc ?? (isAmmo(it.id) ? '弾薬' : '')}　${it.weight}kg`), el('span', { class: 'qtyv' }, `${price} cr`),

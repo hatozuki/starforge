@@ -8,7 +8,7 @@ import { ratingGain, rewardFor } from '../shared/rank';
 import { COMBAT_FLAG_SEC } from '../shared/constants';
 import { ENEMY_TYPES, ROSTER } from '../shared/enemies';
 import { dungeonLayout } from '../shared/rooms';
-import { SHIELD_HP, ITEMS, dailyShop, shopPrice, weaponGroups, CHEST_SLOTS, item, rollKey, IV_BAND, baseOf } from '../shared/defs';
+import { SHIELD_HP, ITEMS, dailyShop, shopPrice, weaponGroups, CHEST_SLOTS, slotsUsed, item, rollKey, IV_BAND, baseOf } from '../shared/defs';
 
 const file = '/tmp/sf-test.db'; for (const s of ['', '-wal', '-shm']) rmSync(file + s, { force: true });
 const store = new Store(file), w = new World(store);
@@ -95,6 +95,16 @@ assert.equal(store.account(A.acc).credits, c0 + ITEMS.alloy.price); ok('売却�
   stn(A, { t: 'st', k: 'buy', def: notToday, n: 1 }); assert.equal(last('a', 'toast').ok, false);
   const c1 = store.account(A.acc).credits; stn(A, { t: 'st', k: 'buy', def: 'flare', n: 1 }); assert.equal(store.account(A.acc).credits, c1 - shopPrice('flare'));
   assert.equal(today.length, 10); ok('ショップは日替わり（基本6品＋日替わり4品）。今日ない物は買えない');
+  { const mm = last('a', 'made'); assert.equal(mm.why, 'buy'); assert.equal(mm.dest, 'storage'); assert.ok(mm.items[0][0].startsWith('flare~')); assert.ok(store.get(A.acc, 'storage')[mm.items[0][0]]);
+    ok('買った部品のレアリティ・個体値を画面に送り、そのキーのまま倉庫に入る'); }
+  { const st0 = store.get(A.acc, 'storage'); const filler: Record<string, number> = { ...st0 };
+    for (let k = 0; slotsUsed(filler) < CHEST_SLOTS && k < 500; k++) { const key = rollKey('barrier', Math.random, 0, 0); filler[key] = 1; }
+    store.setStorage(A.acc, filler); const cg0 = { ...A.cargo }; (store as any).db.prepare('UPDATE accounts SET credits=credits+? WHERE id=?').run(shopPrice('flare'), A.acc);
+    stn(A, { t: 'st', k: 'buy', def: 'flare', n: 1 }); const mm = last('a', 'made');
+    assert.equal(mm.dest, 'cargo'); assert.ok(A.cargo[mm.items[0][0]]); assert.ok(store.get(A.acc, 'cargo')[mm.items[0][0]]); assert.ok(!store.get(A.acc, 'storage')[mm.items[0][0]]);
+    ok('倉庫に空きがない時は、買った物を手持ちの戦利品・物資保管庫に入れる');
+    (store as any).db.prepare('UPDATE accounts SET credits=credits-? WHERE id=?').run(shopPrice('flare'), A.acc);
+    store.setStorage(A.acc, st0); A.cargo = cg0; store.setLoc(A.acc, 'cargo', cg0); (w as any).recalc(A); }
   w.station(A, { t: 'st', k: 'move', def: 'flare', from: 'storage', to: 'cargo', n: 1 }); assert.equal(last('a', 'toast').ok, false); ok('倉庫の出し入れはトレーディングポストではできない');
   at(A, 'storage'); w.act(A, { t: 'act', k: 'move', def: 'flare', from: 'storage', to: 'cargo', n: 1 }); w.act(A, { t: 'act', k: 'drop', def: 'flare', n: 1 }); }
 (store as any).tx(() => (store as any).add(A.acc, 'minigun', 'storage', 1, 'test'));

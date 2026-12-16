@@ -9,13 +9,13 @@ import { itemInfo } from './ui';
 import { sfx } from './audio';
 
 const $ = (s: string) => document.querySelector(s) as HTMLElement;
-let queue: [string, number][] = [], idx = 0, dest = '';
+let queue: [string, number][] = [], idx = 0, dest = '', why = '';
 
-export function showMade(items: [string, number][], to: string) {
+export function showMade(items: [string, number][], to: string, kind = '') {
   // レアリティの高い順に並べ、最後に一番いい物が出るようにする（ガチャのように）
-  queue = [...items].sort((a, b) => (item(a[0])?.rarity ?? -1) - (item(b[0])?.rarity ?? -1)); idx = 0; dest = to;
+  queue = [...items].sort((a, b) => (item(a[0])?.rarity ?? -1) - (item(b[0])?.rarity ?? -1)); idx = 0; dest = to; why = kind;
   let ov = document.getElementById('reveal');
-  if (!ov) { ov = el('div', { id: 'reveal', role: 'dialog', 'aria-label': 'できた物' }); document.body.append(ov); }
+  if (!ov) { ov = el('div', { id: 'reveal', role: 'dialog', 'aria-label': '手に入れた物' }); document.body.append(ov); }
   ov.classList.remove('hide');
   sfx('craft');
   setTimeout(() => card(), 350);
@@ -36,7 +36,7 @@ function card() {
   const avg = ivs.length ? Math.round(ivs.reduce((a, b) => a + b, 0) / ivs.length) : null;
   const info = itemInfo(key);
   const c = el('div', { class: 'rcard' },
-    el('div', { class: 'rtop' }, el('span', { class: 'rlbl' }, 'CRAFTED'), el('span', { class: 'rcount' }, queue.length > 1 ? `${idx + 1} / ${queue.length}` : '')),
+    el('div', { class: 'rtop' }, el('span', { class: 'rlbl' }, why === 'buy' ? 'PURCHASED' : 'CRAFTED'), el('span', { class: 'rcount' }, queue.length > 1 ? `${idx + 1} / ${queue.length}` : '')),
     el('div', { class: 'rl' },
       el('div', { class: 'rico' }, el('img', { src: icon(key, itemName(key)), alt: '' })),
       el('h2', {}, itemName(key) + (n > 1 ? ` ×${n}` : '')),

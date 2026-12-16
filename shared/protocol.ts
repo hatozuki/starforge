@@ -71,7 +71,7 @@ export interface SAcct { t: 'acct'; loginId: string | null; sessions: number; ok
 /** ランキング1位の今の位置（いつでも見える）。いなければ null */
 export interface STop { t: 'top'; p: { acc: number; name: string; color: string; rating: number; x: number; y: number; place: string } | null }
 /** 製作でできた物（画面で演出して見せる）。items: [アイテム, 個数] */
-export interface SMade { t: 'made'; items: [string, number][]; dest: 'storage' | 'cargo' }
+export interface SMade { t: 'made'; items: [string, number][]; dest: 'storage' | 'cargo'; /** buy = 購入（なければ製作） */ why?: 'buy' }
 export interface SCode { t: 'code'; code: string; exp: number; }
 /** 発見済みのダンジョン一覧: [id, 入ったことがある(0/1), 攻略した回数] */
 export interface SMap { t: 'map'; found: [number, number, number][]; /** 攻略済みのダンジョン [id, リセットされる時刻(ms)] */ cl?: [number, number][]; }

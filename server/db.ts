@@ -320,14 +320,15 @@ export class Store {
     this.tx(() => { this.take(acc, def, from, n); this.log(acc, def, n, from, 'shop', 'sell'); this.db.prepare('UPDATE accounts SET credits=credits+? WHERE id=?').run(it.price * n, acc); });
     return it.price * n;
   }
-  buy(acc: number, def: string, n: number) {
+  /** keys = 部品なら先に決めておいたレアリティ・個体値つきのキー（1個ずつ）。dest = 入れる場所（倉庫がいっぱいなら戦利品・物資保管庫） */
+  buy(acc: number, def: string, n: number, dest: 'storage' | 'cargo' = 'storage', keys?: string[]) {
     const it = ITEMS[def], price = shopPrice(def); n = n | 0; if (!it || !price || n <= 0 || n > 99) throw new Refuse('店では買えません');
     this.tx(() => {
       const cost = price * n;
       if ((this.account(acc).credits as number) < cost) throw new Refuse('クレジットが足りません');
       this.db.prepare('UPDATE accounts SET credits=credits-? WHERE id=?').run(cost, acc);
-      if (it.part) for (let i = 0; i < n; i++) this.add(acc, rollKey(def, Math.random, 0, 0), 'storage', 1, 'buy', 'shop');   // 店の部品はコモン
-      else this.add(acc, def, 'storage', n, 'buy', 'shop');
+      if (it.part) for (let i = 0; i < n; i++) this.add(acc, keys?.[i] ?? rollKey(def, Math.random, 0, 0), dest, 1, 'buy', 'shop');   // 店の部品はコモン
+      else this.add(acc, def, dest, n, 'buy', 'shop');
     });
   }
   // 取引所: 出品した品は market 表に「預かり」として移り、売れた瞬間に代金と品を1つのトランザクションで入れ替える
@@ -341,7 +342,7 @@ export class Store {
       this.log(acc, def, n, from, 'market', 'list');
     });
   }
-  buyListing(acc: number, id: number) {
+  buyListing(acc: number, id: number, dest: 'storage' | 'cargo' = 'storage') {
     return this.tx(() => {
       const l = this.db.prepare('SELECT * FROM market WHERE id=?').get(id) as any;
       if (!l) throw new Refuse('もう売れてしまいました');
@@ -350,7 +351,7 @@ export class Store {
       this.db.prepare('UPDATE accounts SET credits=credits-? WHERE id=?').run(l.price, acc);
       this.db.prepare('UPDATE accounts SET credits=credits+? WHERE id=?').run(l.price, l.seller);
       this.db.prepare('DELETE FROM market WHERE id=?').run(id);
-      this.add(acc, l.def, 'storage', l.qty, 'market-buy', 'market');
+      this.add(acc, l.def, dest, l.qty, 'market-buy', 'market');
       return l as { seller: number; def: string; qty: number; price: number };
     });
   }

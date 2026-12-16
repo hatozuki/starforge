@@ -394,11 +394,14 @@ export class World {
       + `${dest === 'cargo' ? '　→ 倉庫がいっぱいなので戦利品・物資保管庫へ' : '　→ 物資保管倉庫へ'}${from.length ? `（${from.join('・')}の材料も使った）` : ''}`);
   }
   /** 物資保管倉庫（10マス）に入るか。製作は材料が減る分も考える */
-  private storageRoom(p: Player, def: string, n: number, minus: Record<string, number> = {}) {
-    const st = { ...this.store.get(p.acc, 'storage') };
-    for (const [d, q] of Object.entries(minus)) { st[d] = (st[d] ?? 0) - q; if (st[d] <= 0) delete st[d]; }
-    if (canFit(st, def, n, CHEST_SLOTS, 1e9) < n) throw new Refuse(`物資保管倉庫がいっぱいです（${CHEST_SLOTS}マス）。ハザードの保管箱などに移してください`);
+  /** 買った物を入れる場所: 物資保管倉庫に入ればそこ、いっぱいなら手持ちの戦利品・物資保管庫 */
+  private buyDest(p: Player, items: [string, number][]): 'storage' | 'cargo' {
+    const fits = (c: Cargo, slots: number, kgCap: number) => { const t = { ...c }; for (const [d, n] of items) t[d] = (t[d] ?? 0) + n; return slotsUsed(t) <= slots && kg(t) <= kgCap + 1e-9; };
+    if (fits(this.store.get(p.acc, 'storage'), CHEST_SLOTS, 1e9)) return 'storage';
+    if (fits(p.cargo, p.st.cargoSlots, p.st.cargoCap)) return 'cargo';
+    throw new Refuse(`入れる場所がありません（物資保管倉庫${CHEST_SLOTS}マスと戦利品・物資保管庫がいっぱい）`);
   }
+
 
   // ======================= ドロップ品（残骸） =======================
   /** 敵の落とした部品は、開けた時にレアリティと個体値が決まる（中身を見てから選べる） */
@@ -525,13 +528,24 @@ export class World {
           if (from !== 'storage') { p.cargo = this.store.get(p.acc, 'cargo'); p.safe = this.store.get(p.acc, 'safe'); this.recalc(p); }
           break;
         }
-        case 'buy':
-          if (!dailyShop().includes(String(m.def))) throw new Refuse('今日のショップにはありません（日本時間の0時に入れ替わり）');
-          this.storageRoom(p, String(m.def), Number(m.n) || 1);
-          this.store.buy(p.acc, String(m.def), Number(m.n) || 1); this.toast(p, `${itemName(String(m.def))}を買った（倉庫へ）`); break;
+        case 'buy': {
+          const def = String(m.def), n = Math.max(1, Math.min(99, Number(m.n) | 0 || 1));
+          if (!dailyShop().includes(def)) throw new Refuse('今日のショップにはありません（日本時間の0時に入れ替わり）');
+          // 部品は先にレアリティ・個体値を決め、入る場所（倉庫 → いっぱいなら戦利品・物資保管庫）を確かめてから買う
+          const keys = ITEMS[def]?.part ? Array.from({ length: n }, () => rollKey(def, R, 0, 0)) : undefined;
+          const dest = this.buyDest(p, keys ? keys.map(k => [k, 1] as [string, number]) : [[def, n]]);
+          this.store.setLoc(p.acc, 'cargo', p.cargo);
+          this.store.buy(p.acc, def, n, dest, keys);
+          if (dest === 'cargo') { p.cargo = this.store.get(p.acc, 'cargo'); this.recalc(p); }
+          p.conn?.send({ t: 'made', items: keys ? keys.map(k => [k, 1] as [string, number]) : [[def, n]], dest, why: 'buy' });
+          this.toast(p, `${itemName(def)}×${n}を買った（${dest === 'cargo' ? '倉庫がいっぱいなので戦利品・物資保管庫へ' : '物資保管倉庫へ'}）`); break; }
         case 'buyl': {
-          const want = this.store.market().find((x: any) => x.id === Number(m.id)) as any; if (want) this.storageRoom(p, want.def, want.qty);
-          const l = this.store.buyListing(p.acc, Number(m.id)); this.toast(p, `${itemName(l.def)}×${l.qty}を買った`);
+          const want = this.store.market().find((x: any) => x.id === Number(m.id)) as any;
+          const dest = want ? this.buyDest(p, [[want.def, want.qty]]) : 'storage';
+          this.store.setLoc(p.acc, 'cargo', p.cargo);
+          const l = this.store.buyListing(p.acc, Number(m.id), dest); this.toast(p, `${itemName(l.def)}×${l.qty}を買った（${dest === 'cargo' ? '倉庫がいっぱいなので戦利品・物資保管庫へ' : '物資保管倉庫へ'}）`);
+          if (dest === 'cargo') { p.cargo = this.store.get(p.acc, 'cargo'); this.recalc(p); }
+          p.conn?.send({ t: 'made', items: [[l.def, l.qty]], dest, why: 'buy' });
           const seller = this.byAccount.get(l.seller); if (seller) { this.toast(seller, `取引所で${itemName(l.def)}×${l.qty}が${l.price}クレジットで売れた`); this.sendProf(seller); }
           this.sendMarket(p); break; }
         case 'cancel': this.store.cancelListing(p.acc, Number(m.id)); this.sendMarket(p); break;
