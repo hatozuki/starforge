@@ -11,6 +11,8 @@ export const S = {
   /** 開いている保管箱 */ box: null as null | { id: number; items: Cargo; mine: boolean },
   /** 発見したダンジョン: id → [入った回数>0?, 攻略した回数] */
   found: new Map<number, { e: number; c: number }>(),
+  /** サーバーの時計との差(ms) */ clockSkew: 0,
+  /** 攻略済みのダンジョン → リセットされる時刻(ms・サーバーの時計) */ cleared: new Map<number, number>(),
   /** 目的地（マップでタップした場所） */
   waypoint: null as { x: number; y: number; label: string } | null,
   you: null as YouState | null,
@@ -30,3 +32,10 @@ export const el = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<
   for (const k of kids) if (k != null && k !== false) e.append(k);   // 文字はテキストとして入る（HTMLとして解釈されない）
   return e;
 };
+
+/** 攻略済みならリセットまでの残り分（切り上げ）。攻略されていなければ 0 */
+export function clearedLeftMin(id: number) {
+  const at = S.cleared.get(id); if (!at) return 0;
+  const left = at - (Date.now() + S.clockSkew); return left > 0 ? Math.ceil(left / 60_000) : 0;
+}
+export const clearedText = (id: number) => { const m = clearedLeftMin(id); return m ? `攻略済み・あと${m}分でリセット` : ''; };

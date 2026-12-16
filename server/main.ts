@@ -109,7 +109,7 @@ wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
     inTok = Math.min(120, inTok + dt * 45); otherTok = Math.min(40, otherTok + dt * 12);
     let m: any; try { m = JSON.parse(String(raw)); } catch { return; }
     // 操作は [0, 通し番号, 左右×100, 上下×100, 向き×1000, 武器, ブースト] の短い形でも受け取る
-    if (Array.isArray(m) && m[0] === 0 && m.length === 7) m = { t: 'in', s: m[1], mx: m[2] / 100, my: m[3] / 100, a: m[4] / 1000, w: m[5], b: m[6] };
+    if (Array.isArray(m) && m[0] === 0 && (m.length === 7 || m.length === 8)) m = { t: 'in', s: m[1], mx: m[2] / 100, my: m[3] / 100, a: m[4] / 1000, w: m[5], b: m[6], t2: m.length === 8 ? m[7] / 1000 : m[4] / 1000 };
     if (!m || typeof m !== 'object') return;
     if (m.t === 'in') { if (--inTok < 0) return; } else if (--otherTok < 0) return;
     if (!m || typeof m !== 'object') return;

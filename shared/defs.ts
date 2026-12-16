@@ -2,6 +2,10 @@
 
 /** 機体は全員共通。左の翼・中央・右の翼の3ブロックに枠がある（図のとおり）
  *  先端: 攻撃と防御が1つずつ ×3、左右の翼の胴: カスタム ×2、中央の下: エンジン・ブースター・後部防御 */
+/** バリア1つぶんのシールド耐久。受けたダメージがこれを超えると割れる */
+export const SHIELD_HP = 70;
+/** 攻撃を受けない時間がこの秒数続くと、割れたシールドが回復する */
+export const SHIELD_REGEN_SEC = 30;
 export type Slot = 'atkL' | 'atkC' | 'atkR' | 'defL' | 'defC' | 'defR' | 'defB' | 'cusL' | 'cusR' | 'engine' | 'booster' | 'chip1' | 'chip2' | 'chip3';
 export const SLOTS: Slot[] = ['atkL', 'atkC', 'atkR', 'defL', 'defC', 'defR', 'defB', 'cusL', 'cusR', 'engine', 'booster', 'chip1', 'chip2', 'chip3'];
 /** 機体に付ける部品の枠（重量限界に数える）。拡張チップ3枠は持ち物欄の拡張なので別 */
@@ -85,7 +89,7 @@ export const ITEMS: Record<string, ItemDef> = {
   emp: { id: 'emp', name: 'EMP', weight: PART_KG, price: 150, part: 'atk', desc: '周りの敵の武器とブーストを2秒止める',
     stats: { kind: 'emp', cd: 12, radius: 380 } },
   // 防御（先端と後部）
-  barrier: { id: 'barrier', name: 'バリア', weight: PART_KG, price: 160, part: 'def', desc: '付けた方向から受けるダメージを45%減らす（機首=前、左翼=左、右翼=右、後部=後ろ）',
+  barrier: { id: 'barrier', name: 'バリア', weight: PART_KG, price: 160, part: 'def', desc: '付けた方向から受けるダメージを45%減らす。ダメージを受けすぎると割れ、30秒攻撃を受けなければ回復（機首=前、左翼=左、右翼=右、後部=後ろ）',
     stats: { kind: 'barrier', guard: 0.45 } },
   flare: { id: 'flare', name: 'フレア', weight: PART_KG, price: 50, buy: 180, part: 'def', rearOnly: true, desc: '追ってくるミサイルを自動で撃ち落とす（8秒ごと）。後部の防御枠だけ',
     stats: { kind: 'flare', cd: 8, radius: 650 } },
@@ -242,6 +246,7 @@ export interface ShipStats {
   cargoCap: number; tankCap: number; bankCap: number; cargoSlots: number; bankSlots: number; tankSlots: number;
   equipKg: number; equipCap: number; radar: number;
   /** 方向ごとのダメージ軽減（0前 1右 2後ろ 3左） */ guard: number[]; flare: boolean;
+  /** シールドの耐久（これだけダメージを受けると割れる。バリア1つにつき SHIELD_HP） */ shield: number;
 }
 /** 装備から性能を計算する。サーバーと画面の両方で使う。
  *  積荷の重さは区画ごとの上限だけで、速さには関係しない。装備の重さは「重量限界」（基本9kg）まで */
@@ -260,5 +265,6 @@ export function shipStats(eq: Equip): ShipStats {
     cargoSlots: FRAME.cargoSlots + sum('addSlots'), bankSlots: FRAME.bankSlots + sum('addBankSlots'), tankSlots: FRAME.tankSlots + sum('addTankSlots'),
     equipKg, equipCap: FRAME.equipKg + sum('addEquipKg'), radar: 20000 * Math.max(1, ...cus.map(c => c.radar ?? 1)),
     guard: DIR_SLOT.map(s => part(s)?.stats?.guard ?? 0), flare: part('defB')?.stats?.kind === 'flare',
+    shield: DIR_SLOT.filter(s => part(s)?.stats?.kind === 'barrier').length * SHIELD_HP,
   };
 }

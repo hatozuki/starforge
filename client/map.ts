@@ -3,7 +3,7 @@
 import { WORLD_SIZE } from '../shared/constants';
 import { DUNGEONS, DUNGEON_LABEL, FACILITIES, FAC_COLOR, FAC_DESC, FAC_LABEL, STATIONS, type DungeonKind } from '../shared/world';
 import { shipStats } from '../shared/defs';
-import { S, el } from './state';
+import { S, clearedLeftMin, clearedText, el } from './state';
 
 const $ = (s: string) => document.querySelector(s) as HTMLElement;
 /** 機体カラーの色 */
@@ -126,6 +126,8 @@ function paint(m: Me) {
     shape(g, d.kind, x, y, rr); g.fillStyle = KIND_COLOR[d.kind]; g.fill(); g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 1.5; g.stroke();
     if (f.e) { g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, rr + 4, 0, 7); g.stroke(); }
     if (f.c) { g.fillStyle = '#ffd36a'; g.font = `bold ${Math.round(rr + 5)}px sans-serif`; g.textAlign = 'left'; g.fillText('✓', x + rr + 2, y + 4); }
+    { const lm = clearedLeftMin(d.id);   // だれかが攻略してリセット待ち
+      if (lm) { const t = zoom > 3 ? `攻略済み あと${lm}分` : `${lm}分`; g.font = 'bold 10px sans-serif'; g.textAlign = 'center'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.8)'; g.strokeText(t, x, y - rr - 6); g.fillStyle = '#ffd36a'; g.fillText(t, x, y - rr - 6); } }
     if (zoom > 6) { g.font = '11px sans-serif'; g.textAlign = 'center'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.7)'; const t = `Lv${d.level}`; g.strokeText(t, x, y + rr + 13); g.fillStyle = '#e6eef8'; g.fillText(t, x, y + rr + 13); }
   }
   // 自分の保管箱（自分にしか見えない）
@@ -199,7 +201,7 @@ function pickAt(px: number, py: number): Sel {
   const [x, y] = S2W(px, py); let best: Sel = null, bd = (22 / cam.sc) ** 2;
   if (filters.station) for (const s of STATIONS) { const q = (s.x - x) ** 2 + (s.y - y) ** 2; if (q < bd) { bd = q; best = { x: s.x, y: s.y, title: s.name, sub: 'セーフティエリア。ドック・倉庫・アウトフィッター・ファブリケーター・トレーディングポスト・コロシアムがある', color: '#5be37d', kind: 'station' }; } }
   if (filters.box) for (const [id, bx, by, n, left] of S.prof.boxes ?? []) { const q = (bx - x) ** 2 + (by - y) ** 2; if (q < bd) { bd = q; best = { x: bx, y: by, title: `保管箱 #${id}`, sub: `自分の保管箱（${n}/15マス）。ほかの人には残骸に見える`, extra: left >= 0 ? `⚠ 攻撃されて偽装が解けた。あと${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}でだれでも開けられる` : undefined, color: left >= 0 ? '#ff5d5d' : '#ffb547', kind: 'box' }; } }
-  if (filters.dungeon) for (const d of DUNGEONS) { const f = S.found.get(d.id); if (!f || (!filters.cleared && f.c)) continue; const q = (d.x - x) ** 2 + (d.y - y) ** 2; if (q < bd) { bd = q; best = { x: d.x, y: d.y, title: `${DUNGEON_LABEL[d.kind]} Lv${d.level}`, sub: f.c ? `攻略済み（${f.c}回）` : f.e ? '入ったことがある' : '発見済み（まだ入っていない）', color: KIND_COLOR[d.kind], kind: d.kind }; } }
+  if (filters.dungeon) for (const d of DUNGEONS) { const f = S.found.get(d.id); if (!f || (!filters.cleared && f.c)) continue; const q = (d.x - x) ** 2 + (d.y - y) ** 2; if (q < bd) { bd = q; best = { x: d.x, y: d.y, title: `${DUNGEON_LABEL[d.kind]} Lv${d.level}`, sub: (clearedText(d.id) ? `✓ ${clearedText(d.id)}。` : '') + (f.c ? `自分の攻略 ${f.c}回` : f.e ? '入ったことがある' : '発見済み（まだ入っていない）'), color: KIND_COLOR[d.kind], kind: d.kind }; } }
   if (filters.station) for (const f of FACILITIES) { const q = (f.x - x) ** 2 + (f.y - y) ** 2; if (q < Math.max(bd, (f.r * 1.1) ** 2) && f.r * cam.sc > 2.5) { bd = q; best = { x: f.x, y: f.y, title: FAC_LABEL[f.kind], sub: `${FAC_DESC[f.kind]}。円の中に入ると使えます`, color: '#' + FAC_COLOR[f.kind].toString(16).padStart(6, '0'), kind: 'point' }; } }
   if (S.top && S.top.acc !== S.myAcc) { const q = (S.top.x - x) ** 2 + (S.top.y - y) ** 2; if (q < bd) { bd = q; best = { x: S.top.x, y: S.top.y, title: `👑 ランキング1位 ${S.top.name}`, sub: `強さ ${S.top.rating}pt。1位の位置はいつでも全員に見えます。倒すと多くのポイントがもらえます`, color: '#ffd36a', kind: 'point' }; } }
   if (filters.players) for (const [acc, name, color, hist] of S.pings) {
@@ -228,7 +230,7 @@ function renderList() {
   if (!found.length) box.append(el('p', { class: 'note' }, 'まだ発見したダンジョンはありません。ハザードエリアを飛ぶと、近くのダンジョンが記録されます。'));
   for (const { d, dist } of found.slice(0, 80)) {
     const f = S.found.get(d.id)!;
-    box.append(item(`${DUNGEON_LABEL[d.kind]} Lv${d.level}${f.e ? ' ●' : ''}${f.c ? ' ✓' : ''}`, `${coord(d.x, d.y)}　${Math.round(dist / 100)}`, KIND_COLOR[d.kind], d.x, d.y, pickAtWorld(d.x, d.y)));
+    box.append(item(`${DUNGEON_LABEL[d.kind]} Lv${d.level}${f.e ? ' ●' : ''}${f.c ? ' ✓' : ''}${clearedLeftMin(d.id) ? `　攻略済み・あと${clearedLeftMin(d.id)}分` : ''}`, `${coord(d.x, d.y)}　${Math.round(dist / 100)}`, KIND_COLOR[d.kind], d.x, d.y, pickAtWorld(d.x, d.y)));
   }
 }
 function pickAtWorld(x: number, y: number) { const [px, py] = W2S(x, y); const save = { ...cam }; const r = pickAt(px, py); Object.assign(cam, save); return r ?? { x, y, title: coord(x, y), sub: '', color: '#fff', kind: 'point' }; }

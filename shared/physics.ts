@@ -3,7 +3,8 @@ import type { ShipStats } from './defs';
 
 export interface ShipState { x: number; y: number; vx: number; vy: number; a: number; en: number; bst: number; fuel: number; }
 /** w = 押している武器ボタン（1つ目=1, 2つ目=2, 3つ目=4） */
-export interface Input { s: number; mx: number; my: number; a: number; w: number; b: 0 | 1; }
+/** a = 機首を向ける方向（移動の向き＋少しのオートエイム）、t = 手動照準砲で狙う方向（マウス・右スティック） */
+export interface Input { s: number; mx: number; my: number; a: number; w: number; b: 0 | 1; t?: number; }
 export interface Rect { x: number; y: number; w: number; h: number; }
 /** 移動計算に必要な周りの情報。サーバーと画面で同じものを渡せば、同じ結果になる。 */
 export interface MoveEnv { w: number; h: number; walls: Rect[]; st: ShipStats; burnFuel: boolean; stunned: boolean; /** 船が通れない丸（小惑星） */ rocks?: { x: number; y: number; r: number }[]; }
@@ -50,6 +51,6 @@ export function stepShip(s: ShipState, i: Input, dt: number, env: MoveEnv): void
     const nx = dx / d, ny = dy / d; s.x = o.x + nx * R; s.y = o.y + ny * R;
     const vn = s.vx * nx + s.vy * ny; if (vn < 0) { s.vx -= vn * nx; s.vy -= vn * ny; }
   }
-  // 機首は照準の方向へ、機体ごとの旋回速度で向く
+  // 機首は操作した方向へ、機体ごとの旋回速度で向く
   if (Number.isFinite(i.a)) { const d = angDiff(i.a, s.a), m = env.st.turn * dt; s.a += clamp(d, -m, m); }
 }

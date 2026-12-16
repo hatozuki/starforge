@@ -8,7 +8,7 @@ import { ratingGain, rewardFor } from '../shared/rank';
 import { COMBAT_FLAG_SEC } from '../shared/constants';
 import { ENEMY_TYPES, ROSTER } from '../shared/enemies';
 import { dungeonLayout } from '../shared/rooms';
-import { ITEMS, dailyShop, shopPrice, weaponGroups, CHEST_SLOTS, item, rollKey, IV_BAND, baseOf } from '../shared/defs';
+import { SHIELD_HP, ITEMS, dailyShop, shopPrice, weaponGroups, CHEST_SLOTS, item, rollKey, IV_BAND, baseOf } from '../shared/defs';
 
 const file = '/tmp/sf-test.db'; for (const s of ['', '-wal', '-shm']) rmSync(file + s, { force: true });
 const store = new Store(file), w = new World(store);
@@ -254,9 +254,17 @@ assert.equal(store.discoveries(A.acc).find(r => r[0] === d.id)?.[2], 1); ok('攻
 place(A, room.layout.exit!.x, room.layout.exit!.y); hold(A); w.step();
 w.act(A, { t: 'act', k: 'exit' });
 assert.equal(A.room, w.space); ok('出口から宇宙へ戻れる');
-room.emptySince = Date.now() - 61_000; w.step(); assert.equal(w.rooms.has(room.key), false);
+{ const kept = (w as any).dropWreck(room, 300, 300, { scrap: 2 }, 1); void kept;
+  room.emptySince = Date.now() - 10 * 60_000; for (let i = 0; i < 31; i++) w.step();
+  assert.equal(w.rooms.get(room.key), room); assert.ok([...room.wrecks.values()].some(x => x.cargo.scrap === 2));
+  ok('ダンジョンは全員で共通。だれもいなくなっても、落とし物や倒した敵はそのまま残る（期限が来ても消えない）'); }
 w.act(A, { t: 'act', k: 'enter', id: d.id }); place(A, d.x, d.y); hold(A); w.step(); w.act(A, { t: 'act', k: 'enter', id: d.id });
-assert.equal(A.room.enemies.size, 0); ok('攻略済みのダンジョンは、復活するまで敵も宝もない');
+assert.equal(A.room, room); assert.ok(![...A.room.enemies.values()].some(e => ENEMY_TYPES[e.t].boss)); assert.ok(chest.opened); ok('入り直しても同じダンジョン（ボスは倒されたまま・宝箱は開いたまま）');
+place(A, room.layout.exit!.x, room.layout.exit!.y); hold(A); w.step(); w.act(A, { t: 'act', k: 'exit' });
+{ const ra = store.dungeonRespawnAt(d.id); (store as any).db.prepare('UPDATE dungeons SET respawn_at=? WHERE id=?').run(Date.now() - 1, d.id);
+  for (let i = 0; i < 31; i++) w.step(); assert.equal(w.rooms.has(room.key), false); ok('攻略から30分たつと、だれもいなければダンジョンがリセットされる');
+  (store as any).db.prepare('UPDATE dungeons SET respawn_at=? WHERE id=?').run(ra, d.id); }
+assert.ok(store.clearedDungeons().some(([id, at]) => id === d.id && at > Date.now())); ok('攻略済みのダンジョンとリセットの時刻を地図に送る');
 A.room.layout.exit && place(A, A.room.layout.exit.x, A.room.layout.exit.y); hold(A); w.step(); w.act(A, { t: 'act', k: 'exit' });
 
 // --- 追跡ミサイル ---
@@ -439,6 +447,29 @@ assert.equal((await import('../server/rules.json', { with: { type: 'json' } })).
   const before = A.ack; for (let i = 0; i < 12; i++) w.input(A, { s: seq++, mx: 1, my: 0, a: 0, w: 0, b: 0 });
   const xb = A.x, yb = A.y; void before; w.step(); assert.ok(Math.hypot(A.x - xb, A.y - yb) <= Math.hypot(A.vx, A.vy) * (1 / 30) * 1.5 + 1, '入力を多く送ると速く動けてしまう'); ok('入力を一度にたくさん送っても、1tickに進むのは1つ分だけ（速くならない）');
   A.inputs = []; }
+// --- シールド: ダメージを受けすぎると割れ、30秒攻撃を受けなければ回復 ---
+{ A.alive = true; A.hp = A.st.hp; A.stun = 0; A.inv = 0; A.idle = 0; A.inputs = []; place(A, st.x + 9000, st.y + 9000); A.a = 0;
+  const eq0 = { ...A.equip }; A.equip = { ...A.equip, defC: 'barrier' }; (w as any).recalc(A); A.sh = undefined; A.shBroke = false;
+  assert.equal(A.st.shield, SHIELD_HP);
+  const front = { x: A.x + 100, y: A.y };
+  let h = A.hp; (w as any).hurtPlayer(w.space, A, 10, null, front); assert.ok(Math.abs((h - A.hp) - 10 * (1 - A.st.guard[0])) < 1e-6); ok('シールドが前からのダメージを減らす');
+  for (let k = 0; k < 10 && !A.shBroke; k++) { A.hp = A.st.hp; (w as any).hurtPlayer(w.space, A, 10, null, front); }
+  assert.ok(A.shBroke, 'シールドが割れない'); ok(`シールドはダメージを${SHIELD_HP}受けると割れる`);
+  A.hp = A.st.hp; h = A.hp; (w as any).hurtPlayer(w.space, A, 10, null, front); assert.equal(h - A.hp, 10); ok('割れている間はダメージを減らさない');
+  A.hitAt = Date.now() - 29_000; hold(A); w.step(); A.inputs = []; assert.ok(A.shBroke); ok('攻撃を受けて30秒たつまでは割れたまま');
+  A.hitAt = Date.now() - 31_000; hold(A); w.step(); A.inputs = []; assert.ok(!A.shBroke); assert.equal(A.sh, undefined); ok('30秒攻撃を受けなければシールドが回復');
+  A.equip = eq0; (w as any).recalc(A); A.hp = A.st.hp; }
+// --- 狙い: 機首の武器は機首の向き、手動照準砲だけ狙った方向 ---
+{ A.alive = true; A.inv = 0; A.idle = 0; A.inputs = []; place(A, st.x + 9000, st.y + 9000); A.a = 0; A.wcd = {};
+  const eq0 = { ...A.equip }; A.equip = { ...A.equip, atkC: 'aim_gun', atkL: undefined, atkR: undefined } as any; (w as any).recalc(A);
+  const n0 = w.space.bullets.length; w.input(A, { s: seq++, mx: 0, my: 0, a: 0, w: 1, b: 0, t2: Math.PI / 2 }); w.step();
+  const bl = w.space.bullets.slice(n0).find(x => x.owner === A.id)!; assert.ok(bl && bl.vy > Math.abs(bl.vx) * 3, '手動照準砲が狙った方向へ飛ばない');
+  ok('手動照準砲は機首と別に、狙った方向（マウス・右スティック）へ撃てる');
+  A.equip = { ...A.equip, atkC: 'cannon' } as any; (w as any).recalc(A); A.wcd = {};
+  const n1 = w.space.bullets.length; w.input(A, { s: seq++, mx: 0, my: 0, a: 0, w: 1, b: 0, t2: Math.PI / 2 }); w.step();
+  const b2 = w.space.bullets.slice(n1).find(x => x.owner === A.id)!; assert.ok(b2 && b2.vx > Math.abs(b2.vy) * 3, '機首の武器が機首の向きに飛ばない');
+  ok('ほかの武器はマウスの向きではなく、機首の向きに撃つ');
+  A.equip = eq0; (w as any).recalc(A); A.inputs = []; }
 // --- 1分動かないと放置中として無敵 ---
 { A.alive = true; A.hp = A.st.hp; A.stun = 0; A.inv = 0; A.inputs = []; place(A, st.x + 9000, st.y + 9000); A.idle = 0;
   for (let i = 0; i < 59 * 30; i++) { hold(A, { a: 0.5 }); w.step(); A.inputs = []; }

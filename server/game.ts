@@ -1,7 +1,7 @@
 import { AOI, BULLET_RADIUS, COLORS, COMBAT_FLAG_SEC, DT, INTERACT_RADIUS, SECTOR, SHIP, SNAP_EVERY, TICK_HZ } from '../shared/constants';
 import { angDiff, collide, inWall, stepShip, type Input, type MoveEnv, type ShipState } from '../shared/physics';
 import { DUNGEONS, DUNGEON_LABEL, FAC_LABEL, STATIONS, WRECK_VARIANTS, facilityAt, propHit, propsNear, safeAt, sectorOf, type Dungeon, type FacKind } from '../shared/world';
-import { RARITY, rollRarity, item, rollKey, baseOf, RECIPES, BOX_REVEAL_MIN, BOX_SLOTS, CHEST_SLOTS, MAX_BOXES, dailyShop, shopDay, DIR_SLOT, ITEMS, KIND_JA, LOADOUT_SLOTS, SLOT_JA, canFit, fitsSlot, fuelKg, isAmmo, itemName, kg, shipStats, slotsUsed, weaponGroups, type Cargo, type Equip, type ShipStats, type Slot, SLOTS } from '../shared/defs';
+import { SHIELD_REGEN_SEC, RARITY, rollRarity, item, rollKey, baseOf, RECIPES, BOX_REVEAL_MIN, BOX_SLOTS, CHEST_SLOTS, MAX_BOXES, dailyShop, shopDay, DIR_SLOT, ITEMS, KIND_JA, LOADOUT_SLOTS, SLOT_JA, canFit, fitsSlot, fuelKg, isAmmo, itemName, kg, shipStats, slotsUsed, weaponGroups, type Cargo, type Equip, type ShipStats, type Slot, SLOTS } from '../shared/defs';
 import { ARENA, ARENA_SPAWNS, SPACE, STYLE_JA, dungeonLayout, findDungeon, freeNear, type RoomLayout } from '../shared/rooms';
 import type { CAct, CStation, Ent, GameEvent, ServerMsg, YouState } from '../shared/protocol';
 import { Grid } from './grid';
@@ -15,7 +15,7 @@ import type { RankRow, STop } from '../shared/protocol';
 export interface Conn { send(m: ServerMsg): void; close(): void; busy?(): boolean; }
 
 /** 自分の状態のうち、あまり変わらない物（変わった時だけ送る） */
-const SLOW_YOU = ['afk', 'wcd', 'cargo', 'ammo', 'safeHold', 'near', 'fac', 'safe', 'docked', 'alive', 'rs', 'inv', 'cb', 'stun', 'ar', 'hp'];
+const SLOW_YOU = ['sh', 'afk', 'wcd', 'cargo', 'ammo', 'safeHold', 'near', 'fac', 'safe', 'docked', 'alive', 'rs', 'inv', 'cb', 'stun', 'ar', 'hp'];
 /** 敵の位置を覚えておくtick数（約0.5秒。ラグの補正はここまで） */
 const HIST = 16;
 /** 入力が途切れたとき、その機体の計算を待つ最大tick数（200ミリ秒） */
@@ -25,7 +25,7 @@ export interface Player extends ShipState {
   hp: number; inv: number; alive: boolean; rs: number; wcd: Record<string, number>; flareCd: number; stun: number;
   cargo: Cargo; ammo: Cargo; safe: Cargo; equip: Equip; st: ShipStats; home: number; docked: boolean; fac: FacKind | ''; openBox: number; fuelLoad: number;
   inputs: Input[]; last: Input; ack: number; combat: number; conn: Conn | null; dcAt: number; ev: GameEvent[];
-  knownB: Set<number>; knownP: Set<number>; team: number; saveT: number; chatT: number; warnT: number; lastHitBy: number; credit: number; starve: number; owed?: number; idle?: number; openDrop?: number; token?: string; lagMs?: number;
+  knownB: Set<number>; knownP: Set<number>; team: number; saveT: number; chatT: number; warnT: number; lastHitBy: number; credit: number; starve: number; owed?: number; idle?: number; openDrop?: number; /** シールドの残り（undefined=満タン）・割れているか・最後に攻撃を受けた時刻 */ sh?: number; shBroke?: boolean; hitAt?: number; token?: string; lagMs?: number;
   /** 前回その人に送った中身（変わっていない物は送らない） */ sentE?: Map<number, string>; sentY?: Record<string, string>; snapN?: number;
 }
 /** lag = 撃った人の画面の遅れ（tick）。敵には、その人の画面に見えていた位置でも当たる（ラグの補正） */
@@ -66,7 +66,7 @@ export class Room {
   missiles = new Map<number, Missile>();
   chests = new Map<number, Chest>();
   grid = new Grid<Entity>();
-  emptySince = 0;
+  emptySince = 0; bornAt = Date.now();
   match?: Match;
   constructor(public key: string, public layout: RoomLayout, public dungeon?: Dungeon) {}
   get kind() { return this.layout.kind; }
@@ -132,7 +132,7 @@ export class World {
   }
   input(p: Player, m: any) {
     const n = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
-    const i: Input = { s: n(m.s, 0) | 0, mx: n(m.mx, 0), my: n(m.my, 0), a: n(m.a, p.a), w: n(m.w, 0) & 7, b: m.b ? 1 : 0 };
+    const a = n(m.a, p.a), i: Input = { s: n(m.s, 0) | 0, mx: n(m.mx, 0), my: n(m.my, 0), a, w: n(m.w, 0) & 7, b: m.b ? 1 : 0, t: n(m.t2, a) };
     if (i.s <= p.ack) return;
     p.inputs.push(i);
     if (p.inputs.length > 12) p.inputs.splice(0, p.inputs.length - 12);
@@ -153,6 +153,8 @@ export class World {
     else if (cmd === 'give' && ITEMS[a]) { const rr = m.split(/\s+/)[3]; this.store.tx(() => { if (ITEMS[a].part) for (let i = 0; i < (Number(b) || 1); i++) (this.store as any).add(p.acc, rollKey(a, R, 0, rr ? Number(rr) : undefined), 'storage', 1, 'dev'); else (this.store as any).add(p.acc, a, 'storage', Number(b) || 1, 'dev'); }); this.sendProf(p); this.toast(p, `${itemName(a)}×${Number(b) || 1}を倉庫へ`); }
     else if (cmd === 'drop') this.dropWreck(p.room, p.x + 60, p.y, { barrier: 1, laser_mk2: 1, scrap: 4, ore_iron: 6 }, 300, 3);
     else if (cmd === 'afk') p.idle = AFK_SEC;
+    else if (cmd === 'hurt') { p.inv = 0; this.hurtPlayer(p.room, p, Number(a) || 10, null, { x: p.x + Math.cos(p.a) * 100, y: p.y + Math.sin(p.a) * 100 }); }
+    else if (cmd === 'bar') { p.equip = { ...p.equip, defC: 'barrier' }; this.recalc(p); this.sendProf(p); }
     else if (cmd === 'ping') (this as any).everyMinute(Date.now());
     else this.toast(p, '開発用コマンド: /tp（近くのダンジョンへ） /give アイテムID 個数', false);
   }
@@ -168,7 +170,7 @@ export class World {
       .map(b => [b.id, Math.round(b.x), Math.round(b.y), b.n, b.exposedAt ? Math.max(0, Math.round((b.exposedAt + BOX_REVEAL_MIN * 60_000 - now) / 1000)) : -1] as [number, number, number, number, number]);
     p.conn.send({ t: 'prof', credits: a.credits, storage: this.store.get(p.acc, 'storage'), equip: p.equip, wins: a.wins, losses: a.losses, queued, fuelLoad: p.fuelLoad, boxes, shopDay: shopDay(), sets: this.store.sets(p.acc), activeSet: this.store.activeSet(p.acc) });
   }
-  private sendMap(p: Player) { p.conn?.send({ t: 'map', found: this.store.discoveries(p.acc) }); }
+  private sendMap(p: Player) { p.conn?.send({ t: 'map', found: this.store.discoveries(p.acc), cl: this.store.clearedDungeons() }); }
   /** 近づいたダンジョンを「発見」として記録する（1800以内） */
   private discoverNear(p: Player) {
     const sx = Math.floor(p.x / SECTOR), sy = Math.floor(p.y / SECTOR);
@@ -197,7 +199,7 @@ export class World {
     const st = STATIONS.find(s => s.id === p.home) ?? STATIONS[0];
     if (p.room !== this.space) this.moveTo(p, this.space, st.x, st.y);
     const a = R() * Math.PI * 2, r = 200 + R() * 200;
-    Object.assign(p, { x: st.x + Math.cos(a) * r, y: st.y + Math.sin(a) * r, vx: 0, vy: 0, hp: p.st.hp, en: SHIP.energy, alive: true, rs: 0, fuel: p.fuelLoad, stun: 0, inv: 3 });
+    Object.assign(p, { x: st.x + Math.cos(a) * r, y: st.y + Math.sin(a) * r, vx: 0, vy: 0, hp: p.st.hp, en: SHIP.energy, alive: true, rs: 0, fuel: p.fuelLoad, stun: 0, inv: 3, sh: undefined, shBroke: false });
   }
 
   // ======================= その場の行動 =======================
@@ -561,7 +563,7 @@ export class World {
     room.match = { mode, teams, score: [0, 0], endAt: Date.now() + 180_000, goal: mode === '1v1' ? 5 : 8, over: false };
     teams.forEach((t, ti) => t.forEach((x, i) => {
       x.team = ti + 1; const sp = ARENA_SPAWNS[ti][i % 2];
-      this.moveTo(x, room, sp.x, sp.y); Object.assign(x, { hp: x.st.hp, alive: true, combat: 0, inv: 2 });
+      this.moveTo(x, room, sp.x, sp.y); Object.assign(x, { hp: x.st.hp, alive: true, combat: 0, inv: 2, sh: undefined, shBroke: false });
       this.toast(x, `コロシアム開始！ 先に${room.match!.goal}撃墜したチームの勝ち（持ち物は失いません）`); this.sendProf(x);
     }));
   }
@@ -578,6 +580,15 @@ export class World {
   }
 
   // ======================= ダンジョン =======================
+  /**
+   * ダンジョンは全員で共通。倒した敵・落とし物・開けた宝箱はそのまま残る。
+   * 作り直す（リセット）のは、だれもいない時に ①攻略されて復活時刻を過ぎた ②攻略されないまま60分だれも来なかった
+   */
+  private dungeonResetDue(room: Room, now: number) {
+    const at = this.store.dungeonRespawnAt(room.dungeon!.id);
+    if (at > room.bornAt) return now >= at;            // この部屋ができた後に攻略された → 復活時刻でリセット
+    return now - room.emptySince > 60 * 60_000;
+  }
   private dungeonRoom(d: Dungeon) {
     const key = `d${d.id}`; let r = this.rooms.get(key);
     if (r) return r;
@@ -621,6 +632,7 @@ export class World {
     this.tick++;
     const now = Date.now();
     for (const room of this.rooms.values()) {
+      if (room.kind === 'dungeon' && !room.players.size) continue;   // だれもいないダンジョンは止めておく
       room.grid.clear();
       for (const p of room.players) room.grid.add(p);
       for (const m of [room.enemies, room.wrecks, room.mines, room.missiles, room.chests]) for (const e of m.values()) room.grid.add(e as Entity);
@@ -629,13 +641,16 @@ export class World {
     for (const p of [...this.players.values()]) { try { this.runPlayer(p, now); } catch (e) { console.error('stepPlayer', p.name, e); } }
     this.wakeSpace(now);
     for (const room of [...this.rooms.values()]) try {
+      if (room.kind === 'dungeon' && !room.players.size) {   // だれもいないダンジョンは止めておく（敵も落とし物もそのまま。CPUも使わない）
+        if (this.tick % TICK_HZ === 0 && this.dungeonResetDue(room, now)) this.rooms.delete(room.key);
+        continue;
+      }
       if (this.tick % 15 === 0) for (const e of room.enemies.values()) e.shielded = false;
       const hk = (this.tick % HIST) * 2;
       for (const e of room.enemies.values()) { this.stepEnemy(room, e); if (e.tr) { e.tr[hk] = e.x; e.tr[hk + 1] = e.y; } }   // 過去の位置を覚えておく（ラグの補正用）
       this.stepMissiles(room); this.stepMines(room); this.stepBullets(room);
-      for (const w of room.wrecks.values()) if (w.expire < now) { w.cargo = {}; this.dropChanged(room, w); }
+      if (room.kind !== 'dungeon') for (const w of room.wrecks.values()) if (w.expire < now) { w.cargo = {}; this.dropChanged(room, w); }   // ダンジョンの落とし物はリセットまで残る
       if (room.match && (now > room.match.endAt || room.match.score.some(s => s >= room.match!.goal))) this.endMatch(room);
-      if (room.kind === 'dungeon' && !room.players.size && now - room.emptySince > 60_000) this.rooms.delete(room.key);
     } catch (e) { console.error('room', room.key, e); }
     if (this.tick % SNAP_EVERY === 0) this.sendSnapshots();
     if (this.tick % 10 === 0) this.sendTop();   // 1位の位置は1秒に3回
@@ -656,7 +671,7 @@ export class World {
     }
     p.wcd[slot] = st.cd ?? 0.15;
     if (st.kind === 'bullet') {
-      const base = st.aim && Number.isFinite(i.a) ? i.a : p.a;
+      const base = st.aim && Number.isFinite(i.t ?? i.a) ? (i.t ?? i.a) : p.a;   // 手動照準砲だけ狙った方向、ほかは機首の向き
       const a = base + (R() - 0.5) * 2 * (st.spread ?? 0), ca = Math.cos(a), sa = Math.sin(a), sp = st.speed ?? 900;
       room.bullets.push({ kind: 2, id: this.id(), x: ox + ca * 6, y: oy + sa * 6, vx: ca * sp + p.vx * 0.3, vy: sa * sp + p.vy * 0.3, life: st.life ?? 0.9, owner: p.id, fromPlayer: true, dmg: st.dmg ?? 8, team: p.team, lag: Math.min(HIST - 1, Math.round(((p.lagMs ?? 0) / 1000) * TICK_HZ)) });
     } else if (st.kind === 'missile') {
@@ -700,6 +715,10 @@ export class World {
     const i = p.inputs.shift() ?? p.last; p.last = i; p.ack = Math.max(p.ack, i.s);
     p.idle = i.mx || i.my || i.w || i.b ? 0 : (p.idle ?? 0) + DT;   // 動いていない時間（放置で無敵）
     this.recalc(p);                                   // 燃料が減ると軽くなるので毎回計算し直す（画面側の先読みと同じ条件にする）
+    if (p.sh !== undefined && now - (p.hitAt ?? 0) >= SHIELD_REGEN_SEC * 1000) {   // 30秒攻撃を受けなければシールド回復
+      if (p.shBroke) { this.toast(p, 'シールドが回復した'); this.near(p.room, p, { k: 'shup', x: Math.round(p.x), y: Math.round(p.y), id: p.id }); }
+      p.sh = undefined; p.shBroke = false;
+    }
     stepShip(p, i, DT, this.env(p));
     const safe = room === this.space ? safeAt(p.x, p.y) : null;
     const canFire = !safe && p.stun <= 0 && !(room.match?.over);
@@ -763,7 +782,7 @@ export class World {
   }
   private respawn(p: Player) {
     const m = p.room.match;
-    if (m && !m.over) { const sp = ARENA_SPAWNS[p.team - 1][R() < 0.5 ? 0 : 1]; Object.assign(p, { x: sp.x, y: sp.y, vx: 0, vy: 0, hp: p.st.hp, alive: true, stun: 0, inv: 2 }); return; }
+    if (m && !m.over) { const sp = ARENA_SPAWNS[p.team - 1][R() < 0.5 ? 0 : 1]; Object.assign(p, { x: sp.x, y: sp.y, vx: 0, vy: 0, hp: p.st.hp, alive: true, stun: 0, inv: 2, sh: undefined, shBroke: false }); return; }
     this.spawnAtHome(p);
   }
 
@@ -852,10 +871,17 @@ export class World {
     if (!v.alive || v.inv > 0 || afk(v)) return;   // 放置中は無敵
     if (by && by.kind === 1) { if (!this.canHurt(room, by, v)) return; this.mark(by, v); v.lastHitBy = by.id; }
     else if (room === this.space && safeAt(v.x, v.y)) return;
+    v.hitAt = Date.now();
     if (src) {
       const rel = angDiff(Math.atan2(src.y - v.y, src.x - v.x), v.a);          // 0=前 +π/2=右 ±π=後ろ -π/2=左
       const dir = Math.abs(rel) < Math.PI / 4 ? 0 : Math.abs(rel) > Math.PI * 3 / 4 ? 2 : rel > 0 ? 1 : 3;
-      const g = v.st.guard[dir]; if (g) { dmg *= 1 - g; this.near(room, v, { k: 'guard', x: Math.round(v.x), y: Math.round(v.y), d: dir, id: v.id }); }
+      const g = v.shBroke ? 0 : v.st.guard[dir];
+      if (g) {
+        // シールドは受けたダメージぶん削れ、なくなると割れる（30秒攻撃を受けなければ回復）
+        v.sh = Math.min(v.sh ?? v.st.shield, v.st.shield) - dmg;
+        dmg *= 1 - g; this.near(room, v, { k: 'guard', x: Math.round(v.x), y: Math.round(v.y), d: dir, id: v.id });
+        if (v.sh <= 0) { v.sh = 0; v.shBroke = true; this.near(room, v, { k: 'shbreak', x: Math.round(v.x), y: Math.round(v.y), id: v.id }); this.toast(v, `シールドが割れた！ ${SHIELD_REGEN_SEC}秒攻撃を受けなければ回復します`, false); }
+      }
     }
     if (by && by.kind === 1 && by.acc !== v.acc && this.ranked(room, v)) this.dmgBuf.set(by.acc, (this.dmgBuf.get(by.acc) ?? 0) + Math.min(dmg, Math.max(0, v.hp)));
     v.hp -= dmg;
@@ -870,7 +896,8 @@ export class World {
     if (T.boss && e.dungeon && room.dungeon) {
       add('boss_core', 1); add('core_chip', 1 + (L >> 2)); add('circuit', 2); add('alloy', 3 + L);
       this.store.setDungeonCleared(e.dungeon!.id, Date.now() + rules.dungeonRespawnMin * 60_000);
-      for (const p of room.players) { p.ev.push({ k: 'msg', m: `${T.name}を撃破！ ダンジョン攻略（${rules.dungeonRespawnMin}分後に復活）` }); this.store.markCleared(p.acc, e.dungeon!.id); this.sendMap(p); }
+      for (const p of room.players) { p.ev.push({ k: 'msg', m: `${T.name}を撃破！ ダンジョン攻略（${rules.dungeonRespawnMin}分後にリセット）` }); this.store.markCleared(p.acc, e.dungeon!.id); }
+      for (const p of this.players.values()) this.sendMap(p);   // 攻略済みとリセットまでの時間を全員の地図へ
     } else if (T.loot === 'ore') { add('ore_iron', 2 + Math.floor(R() * 3) + L); add('ore_crystal', Math.floor(R() * (1 + L / 3))); }
     else if (T.loot === 'tech') { add('scrap', 1 + Math.floor(R() * 2)); add('circuit', R() < 0.3 ? 1 : 0); add('core_chip', R() < 0.12 + L * 0.03 ? 1 : 0); }
     else if (T.loot === 'ammo') { add('scrap', 1 + Math.floor(R() * 2)); add(R() < 0.5 ? 'ammo_missile' : 'ammo_mine', 1 + Math.floor(R() * 3)); }
@@ -1112,7 +1139,7 @@ export class World {
           const X = Math.round(o.x), Y = Math.round(o.y);
           if (o.kind === 1) {
             if (o === p || !o.alive) continue;
-            const ent: Ent = [o.id, 1, X, Y, +o.a.toFixed(2), Math.ceil(100 * o.hp / o.st.hp), afk(o) ? 2 : o.bst, barrierBits(o.equip), o.team];
+            const ent: Ent = [o.id, 1, X, Y, +o.a.toFixed(2), Math.ceil(100 * o.hp / o.st.hp), afk(o) ? 2 : o.bst, o.shBroke ? 0 : barrierBits(o.equip), o.team];
             if (!p.knownP.has(o.id)) ent.push('frame', o.color, o.name);
             seenP.add(o.id); e.push(ent);
           } else if (o.kind === 3) e.push([o.id, 3, X, Y, +o.a.toFixed(2), Math.ceil(100 * o.hp / o.max), o.t, o.gr, o.shielded ? 1 : 0]);
@@ -1136,7 +1163,8 @@ export class World {
         const you: YouState = {
           x: +p.x.toFixed(2), y: +p.y.toFixed(2), vx: +p.vx.toFixed(2), vy: +p.vy.toFixed(2), a: +p.a.toFixed(3), en: +p.en.toFixed(2), fuel: +p.fuel.toFixed(2),
           hp: Math.ceil(p.hp), alive: p.alive ? 1 : 0, rs: +p.rs.toFixed(1), safe: room === this.space && safeAt(p.x, p.y) ? 1 : 0,
-          docked: p.docked ? 1 : 0, afk: afk(p) ? 1 : 0, inv: +p.inv.toFixed(1), cb: +p.combat.toFixed(1), stun: +p.stun.toFixed(1), wcd: weaponGroups(p.equip).map(g => +Math.max(...g.slots.map(s => p.wcd[s] ?? 0)).toFixed(1)),
+          docked: p.docked ? 1 : 0, afk: afk(p) ? 1 : 0,
+          sh: [Math.ceil(Math.min(p.sh ?? p.st.shield, p.st.shield)), p.st.shield, p.shBroke ? 1 : 0, p.sh === undefined ? 0 : Math.max(0, Math.ceil(SHIELD_REGEN_SEC - (Date.now() - (p.hitAt ?? 0)) / 1000))], inv: +p.inv.toFixed(1), cb: +p.combat.toFixed(1), stun: +p.stun.toFixed(1), wcd: weaponGroups(p.equip).map(g => +Math.max(...g.slots.map(s => p.wcd[s] ?? 0)).toFixed(1)),
           cargo: p.cargo, ammo: p.ammo, safeHold: p.safe, near: this.nearHint(p), fac: p.fac,
           ar: m ? { s0: m.score[0], s1: m.score[1], left: Math.max(0, Math.round((m.endAt - Date.now()) / 1000)), goal: m.goal } : undefined,
         };

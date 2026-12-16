@@ -35,7 +35,7 @@ export interface SDrop { t: 'drop'; id: number; items: Cargo; }
 export interface SBox { t: 'box'; id: number; items: Cargo; /** 自分の保管箱か（ほかの人のチェストは持っていくだけ） */ mine?: 0 | 1; }
 export interface YouState {
   x: number; y: number; vx: number; vy: number; a: number; en: number; fuel: number; hp: number;
-  alive: 0 | 1; rs: number; safe: 0 | 1; docked: 0 | 1; /** 放置中で無敵 */ afk?: 0 | 1; inv: number; cb: number; stun: number; /** 武器ボタンごとの残りの待ち時間(秒) */ wcd: number[];
+  alive: 0 | 1; rs: number; safe: 0 | 1; docked: 0 | 1; /** 放置中で無敵 */ afk?: 0 | 1; /** シールド [残り, 最大, 割れている, 回復まで秒] */ sh?: [number, number, 0 | 1, number]; inv: number; cb: number; stun: number; /** 武器ボタンごとの残りの待ち時間(秒) */ wcd: number[];
   cargo: Cargo; ammo: Cargo; safeHold: Cargo; near: string; /** いる施設（拠点の中） */ fac: string; ar?: { s0: number; s1: number; left: number; goal: number };
 }
 /** 実体: [id, 種類, x, y, ...種類ごとの値]
@@ -52,6 +52,7 @@ export type GameEvent =
   | { k: 'emp'; x: number; y: number; r: number }
   | { k: 'flare'; x: number; y: number }
   | { k: 'guard'; x: number; y: number; d: number; id: number }
+  | { k: 'shbreak' | 'shup'; x: number; y: number; id: number }
   | { k: 'msg'; m: string }
   | { k: 'chat'; n: string; m: string };
 /** you は前回から変わった所だけ（毎回あるのは位置など）。e も変わった実体だけで、x は見えなくなった実体 */
@@ -73,7 +74,7 @@ export interface STop { t: 'top'; p: { acc: number; name: string; color: string;
 export interface SMade { t: 'made'; items: [string, number][]; dest: 'storage' | 'cargo' }
 export interface SCode { t: 'code'; code: string; exp: number; }
 /** 発見済みのダンジョン一覧: [id, 入ったことがある(0/1), 攻略した回数] */
-export interface SMap { t: 'map'; found: [number, number, number][]; }
+export interface SMap { t: 'map'; found: [number, number, number][]; /** 攻略済みのダンジョン [id, リセットされる時刻(ms)] */ cl?: [number, number][]; }
 export interface SPong { t: 'pong'; c: number; s: number; }
 export interface SErr { t: 'err'; m: string; }
 export type ServerMsg = SWelcome | SRoom | SProf | SBox | SDrop | SSnap | SMarket | SToast | SMade | SRank | SPings | STop | SOnline | SAcct | SCode | SMap | SPong | SErr;

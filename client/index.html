@@ -364,6 +364,7 @@ body.phone .diag .slotw .cell.eq{width:8.75cqw;height:8.75cqw}
   <div class="row"><span id="cr" style="color:var(--acc)"></span><span id="ping">--ms</span></div>
   <div id="combat"></div>
   <div class="lbl2">HP<div class="bar"><i id="hp" style="background:#5be37d;width:100%"></i></div></div>
+  <div class="lbl2" id="shRow">シールド<div class="bar"><i id="sh" style="background:#7fd4ff;width:100%"></i></div><small id="shTxt"></small></div>
   <div class="lbl2">ブースト<div class="bar"><i id="en" style="background:#4fb3ff;width:100%"></i></div></div>
   <div class="lbl2">燃料<div class="bar"><i id="fu" style="background:#ffb547;width:100%"></i></div></div>
   <div class="row"><span>保管庫 <b id="cw">0/0</b></span><span id="spd"></span></div>
@@ -445,7 +446,7 @@ body.phone .diag .slotw .cell.eq{width:8.75cqw;height:8.75cqw}
 </div>
 <div id="aimRing" class="hide"><i></i></div>
 <div id="hintL" class="hint hide" style="left:calc(var(--vw) * 12)">左半分をなぞって移動</div>
-<div id="hintR" class="hint hide" style="right:calc(var(--vw) * 30)">攻撃ボタンを押したまま引っぱると狙える</div>
+<div id="hintR" class="hint hide" style="right:calc(var(--vw) * 30)">手動照準砲は、ボタンを押したまま引っぱると狙える</div>
 
 
 <style>
@@ -473,6 +474,7 @@ body.phone .diag .slotw .cell.eq{width:8.75cqw;height:8.75cqw}
 kbd{background:#0b1730;border:1px solid var(--line);border-radius:4px;padding:0 5px;font-size:12px}
 details{margin-top:12px;color:var(--mut);font-size:13px}summary{cursor:pointer;color:var(--ink)}
 </style>
+<div id="hitWarn" class="hide" role="alert"><b>⚠ 攻撃を受けています！ 画面を閉じてください</b></div>
 <div id="afkBadge" class="hide" role="status">💤 放置中：無敵（動くと解除）</div>
 <div id="login">
   <div class="hero" aria-hidden="true"><i class="planet"></i><img src="assets/ships/frame_blue_256.png" alt=""><b class="thrust"></b></div>
@@ -820,6 +822,11 @@ body.phone .rrow{grid-template-columns:38px minmax(0,1fr) 56px 36px 36px 42px 62
 #accBox .swap{display:none;margin-top:14px;text-align:center;font-size:12.5px}#accBox .swap a{color:var(--cy,#7fd4ff);cursor:pointer;text-decoration:underline}
 #accBox[data-mode=login] #acctLogin .swap,#accBox[data-mode=reg] #acctReg .swap{display:block}#acctBtns{margin:6px 0 4px}#acctBtns button{flex:1;min-height:42px}
 #titleAcct.in #tLogin,#titleAcct.in #tReg{display:none}
+#shRow{position:relative}#shTxt{position:absolute;right:0;top:-1px;font-size:9.5px;color:#ffb0b0;font-weight:700}
+#shRow.broke #sh{background:repeating-linear-gradient(90deg,#ff6b6b 0 4px,transparent 4px 7px)!important;width:100%!important;opacity:.55}
+#hitWarn{position:fixed;inset:0;z-index:90;pointer-events:none;box-shadow:inset 0 0 0 4px rgba(255,70,70,.85),inset 0 0 70px rgba(255,40,40,.55);animation:hitw .5s ease-in-out infinite alternate}
+#hitWarn b{position:absolute;left:50%;top:calc(var(--sat,0px) + 14px);transform:translateX(-50%);padding:8px 18px;border-radius:8px;background:rgba(120,0,0,.88);border:1px solid #ff8a8a;color:#fff;font-size:15px;letter-spacing:.08em;white-space:nowrap}
+@keyframes hitw{from{opacity:.55}to{opacity:1}}
 #afkBadge{position:fixed;left:50%;top:calc(var(--sat,0px) + 64px);transform:translateX(-50%);z-index:30;padding:6px 14px;border-radius:999px;background:rgba(10,24,44,.82);border:1px solid rgba(127,212,255,.5);color:#bfe9ff;font-size:13px;font-weight:700;letter-spacing:.05em;pointer-events:none;box-shadow:0 0 14px rgba(79,214,255,.25)}
 body.phone #afkBadge{font-size:11px;top:calc(var(--sat,0px) + 44px)}
 #titleAcct{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;align-items:center;margin-top:14px;width:min(420px,calc(var(--vw) * 80))}

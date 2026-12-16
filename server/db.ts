@@ -376,6 +376,8 @@ export class Store {
   markCleared(acc: number, id: number) { this.discover(acc, id); this.db.prepare('UPDATE discoveries SET cleared=cleared+1, entered=1 WHERE account_id=? AND dungeon_id=?').run(acc, id); }
 
   // ---------- ダンジョン ----------
+  /** 攻略済みで、まだ復活していないダンジョン [id, 復活する時刻] */
+  clearedDungeons(): [number, number][] { return (this.db.prepare('SELECT id, respawn_at FROM dungeons WHERE respawn_at > ?').all(Date.now()) as any[]).map(r => [r.id, r.respawn_at]); }
   dungeonRespawnAt(id: number) { return ((this.db.prepare('SELECT respawn_at FROM dungeons WHERE id=?').get(id) as any)?.respawn_at ?? 0) as number; }
   setDungeonCleared(id: number, respawnAt: number) { this.db.prepare('INSERT INTO dungeons(id,respawn_at) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET respawn_at=excluded.respawn_at').run(id, respawnAt); }
   /** 前回から変更があったか（スナップショット保存の判定用） */
