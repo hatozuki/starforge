@@ -15,7 +15,7 @@ import { makeEnemyTextures } from './enemyArt';
 import { Backdrop, FONT, FONT_HEAD, Fx, makeFxTextures } from './fx';
 import { keyName, settings, onSettings } from './settings';
 import { engine as engineSnd, setCombat, setListener, setScene, sfx, unlockAudio, vibrate, type Sfx } from './audio';
-import { closeSettings, openSettings, settingsOpen, setupSettings } from './setui';
+import { closeSettings, go as goSettings, openSettings, settingsOpen, setupSettings } from './setui';
 import { showMade } from './reveal';
 import { checkUpdate, setupUpdate, show as showUpdate } from './update';
 import { onAcct, renderAccount, setOpenAcct, setupAccount, takeLogin, takeReg } from './account';
@@ -89,10 +89,10 @@ for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => unlockAu
 document.addEventListener('click', e => { const b = (e.target as HTMLElement).closest('button'); if (b && !b.closest('#settings,#tact,#layEd,#menuTabs')) sfx('ui_click'); }, true);
 setupLayout(() => rotated);
 setupRank(); setupOnline(); setupUpdate();
-setOpenAcct(() => openSettings('acc'));
-$('#tLogin').onclick = () => { openSettings('acc'); setTimeout(() => $<HTMLInputElement>('#loginId').focus(), 250); };
-$('#tReg').onclick = () => { openSettings('acc'); setTimeout(() => ($<HTMLInputElement>('#name').value ? $<HTMLInputElement>('#regId') : $<HTMLInputElement>('#name')).focus(), 250); };
-setupAccount({ inGame: () => !!game, start: () => { lockLandscape(); closeSettings(); $('#lstatus').textContent = '接続中…'; wantOnline = true; connect(); } });
+setOpenAcct(() => openSettings('reg'));
+$('#tLogin').onclick = () => { openSettings('login'); setTimeout(() => $<HTMLInputElement>('#loginId').focus(), 250); };
+$('#tReg').onclick = () => { openSettings('reg'); setTimeout(() => ($<HTMLInputElement>('#name').value ? $<HTMLInputElement>('#regId') : $<HTMLInputElement>('#name')).focus(), 250); };
+setupAccount({ inGame: () => !!game, start: () => { lockLandscape(); closeSettings(); $('#lstatus').textContent = '接続中…'; wantOnline = true; connect(); }, go: p => goSettings(p) });
 if (location.hostname === 'localhost') (window as any).__S = S;   // 開発中の確認用
 if (TOUCH) setupTouchScroll(toApp);   // スマホのスクロールは自前で（画面を回していても指どおりに動く）
 setupSettings({ inGame: () => !!game, news: () => { renderNews(); $('#news').classList.remove('hide'); } });
@@ -195,7 +195,7 @@ function onMsg(m: ServerMsg) {
     case 'pings': S.pings = m.list; S.pingsAt = Date.now(); drawMap(); break;
     case 'top': S.top = m.p; break;
     case 'online': S.online = m.list; renderOnline(); break;
-    case 'acct': onAcct(m, () => { store.set('sf_token', ''); setTimeout(() => location.reload(), 900); }); break;
+    case 'acct': onAcct(m, () => { store.set('sf_token', ''); try { localStorage.removeItem('sf_lid'); } catch { /* なし */ } setTimeout(() => location.reload(), 900); }); break;
     case 'rank': S.rank = m; renderRank(); break;
     case 'toast': feed(m.m, m.ok ? 'ok' : 'bad'); if (!m.m.startsWith('製作')) sfx(m.ok ? (m.m.includes('クレジット') ? 'coin' : 'ui_ok') : 'ui_error');   // 製作は演出の方で鳴らす
       break;
@@ -212,9 +212,10 @@ const me: ShipState = { x: 0, y: 0, vx: 0, vy: 0, a: 0, en: SHIP.energy, bst: 0,
 let havePred = false, seq = 0;
 const pending: Input[] = [];
 const corr = { x: 0, y: 0 };
+if (location.hostname === 'localhost') (window as any).__corr = corr;
 const snaps: { time: number; ents: Map<number, Ent> }[] = [];
 /** サーバーの時計の推定。早く届いた更新に合わせ、遅れて届いた分のばらつき（ジッター）を測る */
-let clockOff = NaN, jitter = 0.03, interpDelay = 0.1;
+let clockOff = NaN, jitter = 0.03, interpDelay = 0.13, rtS = NaN;
 const events: GameEvent[] = [];
 const pmeta = new Map<number, { color: string; name: string }>();
 const bullets = new Map<number, { x: number; y: number; vx: number; vy: number; t0: number; own: boolean; color: string; spr?: Phaser.GameObjects.Image }>();
@@ -229,22 +230,23 @@ function moveEnv(): MoveEnv {
 let lastFac = '';
 function onSnap(s: SSnap) {
   const before = { x: me.x, y: me.y }, prevAlive = S.you?.alive;
-  if (s.you.fac !== lastFac) { if (chestOpen() && !chestIsBox()) closeChest(); closeMenu(); }   // 施設を出たらその施設の画面は閉じる
-  lastFac = s.you.fac;
-  if (chestIsBox() && !s.you.near.startsWith('box:')) closeChest();                              // 保管箱から離れたら閉じる
-  S.you = { ...(S.you ?? {}), ...s.you } as typeof s.you;   // 変わった所だけ届く
-  Object.assign(me, { x: s.you.x, y: s.you.y, vx: s.you.vx, vy: s.you.vy, en: s.you.en, fuel: s.you.fuel, a: s.you.a });
+  // サーバーは変わった所だけ送ってくるので、前回の状態に重ねてから使う（届いた値だけを見ると、無い所が「なし」に見えてしまう）
+  const y = { ...(S.you ?? {}), ...s.you } as typeof s.you; S.you = y;
+  if (y.fac !== lastFac) { if (chestOpen() && !chestIsBox()) closeChest(); closeMenu(); }   // 施設を出たらその施設の画面は閉じる
+  lastFac = y.fac;
+  if (chestIsBox() && !y.near.startsWith('box:')) closeChest();                              // 保管箱から離れたら閉じる
+  Object.assign(me, { x: y.x, y: y.y, vx: y.vx, vy: y.vy, en: y.en, fuel: y.fuel, a: y.a });
   while (pending.length && pending[0].s <= s.ack) pending.shift();
-  if (s.you.alive) { const env = moveEnv(); for (const i of pending) stepShip(me, i, DT, env); }
-  if (havePred && s.you.alive && prevAlive) {
+  if (y.alive) { const env = moveEnv(); for (const i of pending) stepShip(me, i, DT, env); }
+  if (havePred && y.alive && prevAlive) {
     corr.x += before.x - me.x; corr.y += before.y - me.y;
     if (Math.hypot(corr.x, corr.y) > 200) corr.x = corr.y = 0;
   } else corr.x = corr.y = 0;
-  havePred = !!s.you.alive;
+  havePred = !!y.alive;
   const t = s.k / TICK_HZ, sample = t - performance.now() / 1000;
   if (Number.isNaN(clockOff) || Math.abs(sample - clockOff) > 1) { clockOff = sample; jitter = 0.03; }
   else {
-    clockOff += (sample - clockOff) * (sample > clockOff ? 0.5 : 0.01);
+    clockOff += (sample - clockOff) * (sample > clockOff ? 0.2 : 0.01);
     jitter += (Math.min(0.5, clockOff - sample) - jitter) * 0.08;
   }
   for (const id of s.x ?? []) entState.delete(id);   // 見えなくなった物
@@ -268,8 +270,8 @@ function onSnap(s: SSnap) {
 /** いま見えている実体（サーバーは変わった物だけ送ってくるので、ここに積み重ねる） */
 const entState = new Map<number, Ent>();
 const estServerTime = () => performance.now() / 1000 + (Number.isNaN(clockOff) ? 0 : clockOff);
-/** 他の機体を表示する遅れ。回線が安定していれば短く（約0.09秒）、揺れていれば長く（最大0.35秒）してカクつきを防ぐ */
-const targetDelay = () => Math.min(0.35, Math.max(0.09, SNAP_EVERY / TICK_HZ + jitter * 2.2 + 0.02));
+/** 他の機体を表示する遅れ。回線が安定していれば短く（約0.12秒）、揺れていれば長く（最大0.35秒）してカクつきを防ぐ */
+const targetDelay = () => Math.min(0.35, Math.max(0.12, SNAP_EVERY / TICK_HZ + jitter * 2.5 + 0.03));
 
 /* ================= 入力（PCとスマホ） ================= */
 const keys: Record<string, boolean> = {};
@@ -337,7 +339,16 @@ function applyView() {
 onSettings(applyView);
 const localCd: Record<string, number> = {};
 const localBullets: { x: number; y: number; vx: number; vy: number; life: number; big?: boolean; spr?: Phaser.GameObjects.Image }[] = [];
-setInterval(() => {                         // 1秒に30回、入力を作って送る
+/** 操作を作って送る。タイマーは重い端末だと遅れるので、実際に経った時間ぶん（1/30秒ごとに1つ）まとめて作る。
+ *  こうするとサーバーと画面で進む量が必ずそろい、引き戻し（ロールバック）が起きない */
+let inAcc = 0, inLast = performance.now();
+function pumpInput() {
+  const now = performance.now(); inAcc += (now - inLast) / 1000; inLast = now;
+  if (inAcc > 0.4) inAcc = 0.4;                                   // 裏に回っていた時などは追いかけすぎない
+  while (inAcc >= DT) { inAcc -= DT; makeInput(); }
+}
+setInterval(pumpInput, 1000 / TICK_HZ / 2);
+function makeInput() {
   if (!scene || !S.you) return;
   const busy = menuOpen() || mapOpen() || invOpen() || chestOpen();
   // 武器ボタン: 1つ目=右スティック/左クリック、2つ目=ボタン/右クリック/Q、3つ目=ボタン/Space
@@ -380,7 +391,7 @@ setInterval(() => {                         // 1秒に30回、入力を作って
     });
   }
   S.send([0, i.s, Math.round(i.mx * 100), Math.round(i.my * 100), Math.round(i.a * 1000), i.w, i.b]);   // 操作は数字の並びで送る（約半分の大きさ）
-}, 1000 / TICK_HZ);
+}
 
 /** スマホの操作（ブロスタ・原神ふう）
  *  左半分: なぞると移動（離すと左下の定位置に戻るスティック）
@@ -637,7 +648,8 @@ class Space extends Phaser.Scene {
   }
   update(_t: number, dms: number) {
     const dt = dms / 1000, cam = this.cameras.main;
-    corr.x *= Math.pow(0.0005, dt); corr.y *= Math.pow(0.0005, dt);
+    pumpInput();   // 描画のたびにも入力を作る（タイマーが遅れても自機がカクつかない）
+    corr.x *= Math.pow(0.004, dt); corr.y *= Math.pow(0.004, dt);   // ずれは一瞬で戻さず、約0.2秒かけてなめらかに吸収（ロールバック感をなくす）
     const mx = me.x + corr.x, my = me.y + corr.y, y = S.you;
     const alive = !!y?.alive;
     this.meSpr.setVisible(alive).setPosition(mx, my).setRotation(me.a).setTexture(`frame_${S.color}`).setAlpha((y?.inv ?? 0) > 0 && (performance.now() / 120 | 0) % 2 ? 0.4 : 1);
@@ -659,10 +671,16 @@ class Space extends Phaser.Scene {
     for (const o of this.dLabels) { const near = Math.abs(o.d.x - mx) < 2500 && Math.abs(o.d.y - my) < 2000; o.s.setVisible(near); o.t.setVisible(near); }
     // 他の実体: 約100ミリ秒前を補間して表示
     interpDelay += (targetDelay() - interpDelay) * Math.min(1, dt * 2);
-    const rt = estServerTime() - interpDelay;
-    let a = snaps[0], b = snaps[snaps.length - 1];
-    for (let n = 0; n < snaps.length - 1; n++) if (snaps[n].time <= rt && snaps[n + 1].time >= rt) { a = snaps[n]; b = snaps[n + 1]; break; }
-    const k = b && a && b.time > a.time ? Phaser.Math.Clamp((rt - a.time) / (b.time - a.time), 0, 1.2) : 1;
+    // 表示時刻は毎フレーム dt ずつ進め、目標とのずれは少しずつ寄せる（時刻が戻ったり跳んだりしてカクつくのを防ぐ）
+    const rtT = estServerTime() - interpDelay;
+    rtS = Number.isNaN(rtS) || Math.abs(rtT - rtS) > 0.5 ? rtT : rtS + dt + (rtT - rtS) * Math.min(1, dt * 2);
+    const rt = rtS;
+    // 表示時刻をはさむ2つの更新を選ぶ。届くのが遅れて最新より先を表示する時は、最後の2つから少しだけ先読みする
+    const L = snaps.length;
+    let a = snaps[Math.max(0, L - 2)], b = snaps[L - 1];
+    if (L && rt <= snaps[0].time) a = b = snaps[0];
+    else for (let n = 0; n < L - 1; n++) if (snaps[n].time <= rt && snaps[n + 1].time >= rt) { a = snaps[n]; b = snaps[n + 1]; break; }
+    const k = b && a && b.time > a.time ? Phaser.Math.Clamp((rt - a.time) / (b.time - a.time), 0, 1.5) : 1;
     const seen = new Set<number>();
     if (b) for (const [id, eb] of b.ents) {
       seen.add(id);

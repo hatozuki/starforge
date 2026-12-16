@@ -7,7 +7,7 @@ import { ACTION_JA, DEFAULT_KEYS, PRESETS, keyName, resetSettings, saveSettings,
 import { sfx, unlockAudio } from './audio';
 import { openLayoutEditor } from './layout';
 
-type Page = 'root' | 'gfx' | 'snd' | 'ctl' | 'hud' | 'acc' | 'help' | 'other';
+type Page = 'root' | 'gfx' | 'snd' | 'ctl' | 'hud' | 'acc' | 'help' | 'other' | 'login' | 'reg';
 const CATS: { p: Exclude<Page, 'root'>; icon: string; t: string; d: string }[] = [
   { p: 'gfx', icon: 'M3 5h18v12H3zM8 21h8M12 17v4', t: 'グラフィック', d: '画質・エフェクト・フレームレート' },
   { p: 'snd', icon: 'M4 9v6h4l5 4V5L8 9zM16 8a5 5 0 0 1 0 8M18.5 5.5a9 9 0 0 1 0 13', t: 'サウンド', d: 'BGM・効果音・音量・振動' },
@@ -17,7 +17,7 @@ const CATS: { p: Exclude<Page, 'root'>; icon: string; t: string; d: string }[] =
   { p: 'help', icon: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01', t: '遊び方', d: 'ルールと操作の説明' },
   { p: 'other', icon: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 0 1-4 0v-.1a1.6 1.6 0 0 0-2.7-1.1l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.6 1.6 0 0 0 3 15H3a2 2 0 0 1 0-4h.1a1.6 1.6 0 0 0 1.1-2.7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.6 1.6 0 0 0 9 3.6V3a2 2 0 0 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0 1.1 2.7H21a2 2 0 0 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z', t: 'その他', d: '設定の初期化・お知らせ・バージョン' },
 ];
-const TITLE: Record<Page, string> = { root: '設定', gfx: 'グラフィック', snd: 'サウンド', ctl: '操作', hud: '画面表示', acc: 'パイロット', help: '遊び方', other: 'その他' };
+const TITLE: Record<Page, string> = { root: '設定', gfx: 'グラフィック', snd: 'サウンド', ctl: '操作', hud: '画面表示', acc: 'パイロット', help: '遊び方', other: 'その他', login: 'ログイン', reg: '新規登録' };
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T;
 const svg = (d: string) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', d); s.append(p); return s; };
 
@@ -42,13 +42,14 @@ export function setupSettings(h: { inGame: () => boolean; news: () => void }) {
   }, true);
 }
 export function openSettings(p: Page = 'root') {
-  unlockAudio();
+  unlockAudio(); direct = p === 'login' || p === 'reg';
   $('#settings').classList.remove('hide'); page = p; render(0); sfx('ui_open');
 }
 export function closeSettings() { listening = null; $('#settings').classList.add('hide'); sfx('ui_close'); }
 export const settingsOpen = () => !$('#settings').classList.contains('hide');
-function go(p: Page) { page = p; listening = null; render(1); sfx('ui_click'); }
-function back() { if (listening) { listening = null; render(); return; } if (page === 'root') closeSettings(); else { page = 'root'; render(-1); sfx('ui_click'); } }
+let direct = false;   // ログイン・新規登録の画面をタイトルから直接開いたか（戻ると閉じる）
+export function go(p: Page) { page = p; listening = null; render(1); sfx('ui_click'); }
+function back() { if (listening) { listening = null; render(); return; } if (page === 'root' || ((page === 'login' || page === 'reg') && direct)) closeSettings(); else { page = page === 'login' || page === 'reg' ? 'acc' : 'root'; render(-1); sfx('ui_click'); } }
 
 /* ---------- 部品 ---------- */
 function row(label: string, note: string | null, ctl: Node) {
@@ -149,8 +150,12 @@ function render(dir = 0) {
     },
     acc: () => {
       body.append($('#accBox'));   // 名前・色・引き継ぎ（main.ts が使う部品をそのまま使う）
+      $('#accBox').dataset.mode = '';
       $('#setGoWrap').classList.toggle('hide', hooks.inGame());
     },
+    // ログインと新規登録はそれぞれ専用の画面（必要な入力欄だけを出す）
+    login: () => { body.append($('#accBox')); $('#accBox').dataset.mode = 'login'; $('#acctMsg').textContent = ''; },
+    reg: () => { body.append($('#accBox')); $('#accBox').dataset.mode = 'reg'; $('#acctMsg').textContent = ''; },
     help: () => {
       const k = (a: Action) => el('kbd', {}, keyName(settings.keys[a]));
       body.append(

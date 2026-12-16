@@ -19,13 +19,13 @@ const SLOW_YOU = ['wcd', 'cargo', 'ammo', 'safeHold', 'near', 'fac', 'safe', 'do
 /** 敵の位置を覚えておくtick数（約0.5秒。ラグの補正はここまで） */
 const HIST = 16;
 /** 入力が途切れたとき、その機体の計算を待つ最大tick数（200ミリ秒） */
-const HOLD_TICKS = 6;
+const HOLD_TICKS = 15;
 export interface Player extends ShipState {
   kind: 1; id: number; acc: number; name: string; color: string; room: Room;
   hp: number; inv: number; alive: boolean; rs: number; wcd: Record<string, number>; flareCd: number; stun: number;
   cargo: Cargo; ammo: Cargo; safe: Cargo; equip: Equip; st: ShipStats; home: number; docked: boolean; fac: FacKind | ''; openBox: number; fuelLoad: number;
   inputs: Input[]; last: Input; ack: number; combat: number; conn: Conn | null; dcAt: number; ev: GameEvent[];
-  knownB: Set<number>; knownP: Set<number>; team: number; saveT: number; chatT: number; warnT: number; lastHitBy: number; credit: number; starve: number; token?: string; lagMs?: number;
+  knownB: Set<number>; knownP: Set<number>; team: number; saveT: number; chatT: number; warnT: number; lastHitBy: number; credit: number; starve: number; owed?: number; token?: string; lagMs?: number;
   /** 前回その人に送った中身（変わっていない物は送らない） */ sentE?: Map<number, string>; sentY?: Record<string, string>; snapN?: number;
 }
 /** lag = 撃った人の画面の遅れ（tick）。敵には、その人の画面に見えていた位置でも当たる（ラグの補正） */
@@ -621,16 +621,19 @@ export class World {
   /**
    * モバイル回線のように入力がまとめて届いたり途切れたりしても、送られた入力を順番どおり1つずつ計算する
    * （画面側の先読みと同じ結果になり、引き戻されない）。
-   * 入力が来ない間は最大 HOLD_TICKS だけその機体の計算を待ち、あとから届いたら1tickに最大3つまで追いつく。
+   * 入力が来ない間は最大 HOLD_TICKS だけその機体の計算を待ち、あとから届いたら1tickに最大4つまで追いつく。
    * 追いつける量は待った分だけなので、入力を多く送っても速くは動けない。
    */
   private runPlayer(p: Player, now: number) {
-    if (!p.alive || !p.conn) { p.credit = 1; p.starve = 0; return this.stepPlayer(p, now); }
+    if (!p.alive || !p.conn) { p.credit = 1; p.starve = 0; p.owed = 0; return this.stepPlayer(p, now); }
     p.credit = Math.min(HOLD_TICKS + 1, p.credit + 1);
+    if (p.inputs.length) p.starve = 0;
+    // 途切れている間に「前の入力のまま」進めた分は、遅れて届いた入力で同じ数だけ置き換え済みとみなす（二重に進まない＝引き戻しが出ない）
+    while (p.owed && p.inputs.length) { const i = p.inputs.shift()!; p.last = i; p.ack = Math.max(p.ack, i.s); p.owed--; }
     let n = 0;
-    while (p.inputs.length && p.credit >= 1 && n < 3) { this.stepPlayer(p, now); p.credit--; n++; if (!p.alive) return; }
-    if (n) { p.starve = 0; return; }
-    if (++p.starve > HOLD_TICKS) { this.stepPlayer(p, now); p.credit = 0; }   // 長く途切れたら前の入力のまま進める
+    while (p.inputs.length && p.credit >= 1 && n < 4) { this.stepPlayer(p, now); p.credit--; n++; if (!p.alive) return; }
+    if (n || p.inputs.length) return;
+    if (++p.starve > HOLD_TICKS) { this.stepPlayer(p, now); p.credit = 0; p.owed = Math.min(TICK_HZ, (p.owed ?? 0) + 1); }   // 長く途切れたら前の入力のまま進める
   }
   private stepPlayer(p: Player, now: number) {
     if (!p.conn && now - p.dcAt > rules.disconnectGraceSec * 1000) return this.remove(p);
@@ -1088,7 +1091,7 @@ export class World {
         const sentE = (p.sentE ??= new Map()), out: Ent[] = [], vis = new Set<number>();
         for (const en of e) {
           if (en[1] === 2) { out.push(en); continue; }
-          const id = en[0] as number, js = JSON.stringify(en); vis.add(id);
+          const id = en[0] as number, js = en.join('|'); vis.add(id);
           if (sentE.get(id) !== js) { sentE.set(id, js); out.push(en); }
         }
         const x: number[] = []; for (const id of sentE.keys()) if (!vis.has(id)) { sentE.delete(id); x.push(id); }

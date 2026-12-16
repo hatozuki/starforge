@@ -477,7 +477,7 @@ details{margin-top:12px;color:var(--mut);font-size:13px}summary{cursor:pointer;c
   <div class="hero" aria-hidden="true"><i class="planet"></i><img src="assets/ships/frame_blue_256.png" alt=""><b class="thrust"></b></div>
   <div><p class="kicker">DEEP SPACE PvPvE / SECTOR HELIOS</p><h1 id="logo">STARFORGE</h1><p id="tagline">宇宙を探索し、戦利品を持ち帰れ。帰り道こそ最も危険だ。</p><div id="lstatus" role="status"></div></div>
   <button id="playBtn" aria-label="出撃する"><span>LAUNCH</span><small>出撃</small></button>
-  <div id="titleAcct"><button id="tLogin">ログイン</button><button id="tReg" class="pri">新規登録</button><p class="note" id="tAcctNote">登録すると、PCとスマホで同じデータで遊べます。データが消える心配もありません。</p></div>
+  <div id="titleAcct"><button id="tLogin">ログイン</button><button id="tReg" class="pri">新規登録</button><p class="note" id="tAcctNote" data-def="1">登録すると、PCとスマホで同じデータで遊べます。データが消える心配もありません。</p></div>
 </div>
 <div class="tico" id="titleIcons">
   <button class="ico gear" aria-label="設定" data-open="settings">⚙</button>
@@ -487,12 +487,13 @@ details{margin-top:12px;color:var(--mut);font-size:13px}summary{cursor:pointer;c
   <div class="sethead"><button id="setBack" aria-label="戻る">‹</button><h2 id="setTitle">設定</h2><button id="setClose" aria-label="閉じる">✕</button></div>
   <div id="setPages"></div>
   <div id="accSrc" class="hide"><div id="accBox">
-    <label class="lbl" for="name">パイロット名</label>
-    <input id="name" maxlength="12" placeholder="例：ノヴァ" autocomplete="off">
-    <div class="lbl">機体カラー</div>
-    <div class="sw" id="sw"></div>
+    <label class="lbl pname" for="name">パイロット名</label>
+    <input id="name" class="pname" maxlength="12" placeholder="例：ノヴァ" autocomplete="off">
+    <div class="lbl pname">機体カラー</div>
+    <div class="sw pname" id="sw"></div>
     <div id="setGoWrap" style="margin-top:14px"><button id="setGo" class="pri" style="width:100%;min-height:44px">決定して出撃 ▷</button></div>
     <h3 class="ssec">アカウント（PCとスマホで同じ口座を使う）</h3>
+    <div id="acctBtns" class="btns"><button id="goLogin">ログイン ›</button><button id="goReg" class="pri">新規登録 ›</button></div>
     <div id="acctLogin" class="acct">
       <p class="note">ほかの端末でログインIDを登録していれば、ここからログインできます。</p>
       <form id="loginForm" autocomplete="on">
@@ -500,6 +501,7 @@ details{margin-top:12px;color:var(--mut);font-size:13px}summary{cursor:pointer;c
         <input id="loginPw" name="password" type="password" maxlength="64" placeholder="パスワード" autocomplete="current-password">
         <button id="loginGo" class="pri" type="submit">ログインして出撃 ▷</button>
       </form>
+      <p class="swap">アカウントをお持ちでない方は <a id="swReg">新規登録</a></p>
     </div>
     <div id="acctReg" class="acct hide">
       <p class="note">ログインIDとパスワードを登録すると、ほかの端末（PC・スマホ）から同じ口座にログインできます。両方の端末で遊べます。</p>
@@ -509,6 +511,7 @@ details{margin-top:12px;color:var(--mut);font-size:13px}summary{cursor:pointer;c
         <input id="regPw2" type="password" maxlength="64" placeholder="パスワード（もう一度）" autocomplete="new-password">
         <button id="regGo" class="pri" type="submit">登録する</button>
       </form>
+      <p class="swap" id="swLoginP">すでにアカウントをお持ちの方は <a id="swLogin">ログイン</a></p>
     </div>
     <div id="acctInfo" class="acct hide">
       <p class="acctline">ログインID <b id="acctId"></b>　ログイン中の端末 <b id="acctN"></b>台</p>
@@ -805,6 +808,17 @@ body.phone .rrow{grid-template-columns:38px minmax(0,1fr) 56px 36px 36px 42px 62
 #updBar{position:fixed;z-index:80;left:50%;top:calc(10px + var(--sat));transform:translateX(-50%);display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center;max-width:calc(100% - 20px);padding:10px 14px;
   background:linear-gradient(135deg,rgba(60,36,6,.97),rgba(24,14,2,.97));border:1px solid #ffb547;clip-path:var(--cut);box-shadow:0 0 30px rgba(255,181,71,.35);animation:sIn .3s ease-out}
 #updBar b{color:#ffd27a;font-family:"Orbitron","Noto Sans JP",sans-serif;letter-spacing:.1em}#updBar span{font-size:13px;max-width:520px}
+#accBox[data-mode=login]>:not(#acctLogin):not(#acctMsg),#accBox[data-mode=reg]>:not(#acctReg):not(#acctMsg):not(.pname){display:none!important}
+#accBox[data-mode=login] #acctLogin,#accBox[data-mode=reg] #acctReg{display:block!important}
+#accBox[data-mode=""] #acctLogin,#accBox[data-mode=""] #acctReg,#accBox:not([data-mode]) #acctLogin,#accBox:not([data-mode]) #acctReg{display:none!important}
+#accBox[data-mode=reg] #acctReg{margin-top:14px}
+#accBox[data-mode=login],#accBox[data-mode=reg]{max-width:440px;margin:10px auto 0}
+#accBox[data-mode=login] form,#accBox[data-mode=reg] form{display:flex;flex-direction:column;gap:10px}
+#accBox[data-mode=login] form input,#accBox[data-mode=reg] form input,#accBox[data-mode=reg] #name{flex:none!important;width:100%;height:44px;min-height:0;box-sizing:border-box}
+#accBox[data-mode=login] form button,#accBox[data-mode=reg] form button{flex:none!important;width:100%;height:48px;margin-top:4px}
+#accBox .swap{display:none;margin-top:14px;text-align:center;font-size:12.5px}#accBox .swap a{color:var(--cy,#7fd4ff);cursor:pointer;text-decoration:underline}
+#accBox[data-mode=login] #acctLogin .swap,#accBox[data-mode=reg] #acctReg .swap{display:block}#acctBtns{margin:6px 0 4px}#acctBtns button{flex:1;min-height:42px}
+#titleAcct.in #tLogin,#titleAcct.in #tReg{display:none}
 #titleAcct{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;align-items:center;margin-top:14px;width:min(420px,calc(var(--vw) * 80))}
 #titleAcct button{flex:1;min-height:44px;font-weight:700;letter-spacing:.08em}#titleAcct .note{width:100%;text-align:center;margin:0;font-size:12px}
 body.phone #titleAcct{margin-top:8px;gap:8px}body.phone #titleAcct button{min-height:36px}body.phone #titleAcct .note{font-size:10.5px}

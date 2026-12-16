@@ -25,8 +25,12 @@ function pwProblem(pw: string, id: string) {
   return '';
 }
 
-export function setupAccount(o: { inGame: () => boolean; start: () => void }) {
+export function setupAccount(o: { inGame: () => boolean; start: () => void; go: (p: 'login' | 'reg') => void }) {
   inGame = o.inGame;
+  $('#goLogin').onclick = () => o.go('login');
+  $('#goReg').onclick = () => o.go('reg');
+  $('#swReg').onclick = () => o.go('reg');
+  $('#swLogin').onclick = () => o.go('login');
   $('#loginForm').addEventListener('submit', e => {
     e.preventDefault();
     const id = $<HTMLInputElement>('#loginId').value.trim().toLowerCase(), pw = $<HTMLInputElement>('#loginPw').value;
@@ -61,6 +65,8 @@ export function setupAccount(o: { inGame: () => boolean; start: () => void }) {
 }
 export function onAcct(m: SAcct, onLoggedOut: () => void) {
   acct = m;
+  // ログイン中かどうかを覚えておき、次にタイトルを開いた時の表示に使う
+  try { if (m.loginId) localStorage.setItem('sf_lid', m.loginId); else localStorage.removeItem('sf_lid'); } catch { /* 保存できなくても続ける */ }
   if (m.m) { msg(m.m, !!m.ok); sfx(m.ok ? 'ui_ok' : 'ui_error'); }
   if (m.ok && m.k === 'logoutThis') onLoggedOut();
   renderAccount();
@@ -81,11 +87,20 @@ let openAcct = () => {};
 export function setOpenAcct(f: () => void) { openAcct = f; }
 export function renderAccount() {
   const g = inGame();
+  let lid = acct?.loginId ?? '';
+  if (!acct) try { lid = localStorage.getItem('sf_lid') ?? ''; } catch { /* なし */ }
+  // ログイン済みならログイン・新規登録のボタンは出さない
+  const t = $('#titleAcct'); t.classList.toggle('in', !!lid);
+  $('#tAcctNote').textContent = lid ? `ログイン中：${lid}` : '登録すると、PCとスマホで同じデータで遊べます。データが消える心配もありません。';
+  $('#acctBtns').classList.toggle('hide', !!lid);
+  $('#goLogin').classList.toggle('hide', g);   // ゲーム中のログイン切り替えはタイトルから
   $('#acctLogin').classList.toggle('hide', g);
-  $('#acctReg').classList.toggle('hide', !!acct?.loginId && g);
+  $('#acctReg').classList.toggle('hide', !!lid);
+  $('#swLoginP').classList.toggle('hide', g);   // ゲーム中はログインの切り替えはしない
   $('#regGo').textContent = g ? '登録する' : '登録して出撃 ▷';
   document.getElementById('gearBtn')?.classList.toggle('dot', g && !!acct && !acct.loginId);
   if (g) nudge();
   $('#acctInfo').classList.toggle('hide', !g || !acct?.loginId);
+  if (lid && !g) { $('#acctLogin').classList.add('hide'); }
   if (acct?.loginId) { $('#acctId').textContent = acct.loginId; $('#acctN').textContent = String(acct.sessions); }
 }

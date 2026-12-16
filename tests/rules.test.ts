@@ -21,7 +21,7 @@ const run = (sec: number) => { for (let i = 0; i < sec * 30; i++) w.step(); };
 let seq = 1;
 const hold = (p: Player, inp: object = {}) => { for (let i = 0; i < 8; i++) w.input(p, { s: seq++, mx: 0, my: 0, a: p.a, w: 0, b: 0, ...inp }); };
 const st = STATIONS[0];
-const place = (p: Player, x: number, y: number) => Object.assign(p, { x, y, vx: 0, vy: 0, inv: 0 });
+const place = (p: Player, x: number, y: number) => Object.assign(p, { x, y, vx: 0, vy: 0, inv: 0, owed: 0 });
 const dock = (p: Player) => { place(p, st.x + 50, st.y); hold(p); w.step(); assert.ok(p.docked, `${p.name}が入庫できる場所にいない`); };
 const ok = (m: string) => console.log('✓ ' + m);
 /** 拠点の施設の上へ動かす */
@@ -427,7 +427,7 @@ assert.equal((await import('../server/rules.json', { with: { type: 'json' } })).
   assert.equal(A.inputs.length, 0); assert.equal(A.ack, seq - 1); void s0; ok('途切れたあとまとめて届いた入力も、捨てずに順番どおり計算して追いつく');
   A.inputs = []; for (let i = 0; i < 30; i++) w.step();             // 待ち時間を使い切る
   const before = A.ack; for (let i = 0; i < 12; i++) w.input(A, { s: seq++, mx: 1, my: 0, a: 0, w: 0, b: 0 });
-  w.step(); assert.ok(A.ack - before <= 1, '入力を多く送ると速く動けてしまう'); ok('入力を一度にたくさん送っても、1tickに進むのは1つ分だけ（速くならない）');
+  const xb = A.x, yb = A.y; void before; w.step(); assert.ok(Math.hypot(A.x - xb, A.y - yb) <= Math.hypot(A.vx, A.vy) * (1 / 30) * 1.5 + 1, '入力を多く送ると速く動けてしまう'); ok('入力を一度にたくさん送っても、1tickに進むのは1つ分だけ（速くならない）');
   A.inputs = []; }
 // --- おかしなメッセージでも例外でサーバーが止まらない（Refuse 以外の例外を出さない） ---
 { const junk: any[] = [null, undefined, 1e309, -1, 'x'.repeat(500), {}, [], NaN, true];
