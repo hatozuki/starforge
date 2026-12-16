@@ -454,6 +454,28 @@ assert.equal((await import('../server/rules.json', { with: { type: 'json' } })).
   assert.equal(A2.equip.defL, k); assert.ok((A2.cargo.alloy ?? 0) >= 7); assert.ok((A2.safe.circuit ?? 0) >= 2);
   ok('ログアウトして入り直しても、装備と持ち物はログアウトしたときのまま');
   W2.remove(A2); w.join(conn('a'), tokA, undefined, A.name, A.color, 'frame'); }
+// --- ログインID・パスワード（PCとスマホで同じ口座） ---
+{ const acc = store.login(undefined, undefined, 'ログイン君', 'red', 'frame'), tok1 = acc.token;
+  await assert.rejects(store.register(acc.id, 'ab', 'abc12345'), /4〜20文字/); await assert.rejects(store.register(acc.id, 'pilot01', 'short1'), /8〜64/);
+  await assert.rejects(store.register(acc.id, 'pilot01', 'abcdefgh'), /英字と数字/); await assert.rejects(store.register(acc.id, 'pilot01', 'xxpilot01xx9'), /含めない/);
+  await store.register(acc.id, 'Pilot01', 'Nova-2026x');
+  assert.equal(store.acctInfo(acc.id).loginId, 'pilot01');
+  const other = store.login(undefined, undefined, '別の人', 'blue', 'frame');
+  await assert.rejects(store.register(other.id, 'pilot01', 'Other-2026x'), /使われています/);
+  await assert.rejects(store.loginPw('pilot01', 'wrong-pass1'), /ログインIDかパスワードが違います/);
+  await assert.rejects(store.loginPw('nobody99', 'Nova-2026x'), /ログインIDかパスワードが違います/);   // IDがあるかどうかは分からない
+  const pc = await store.loginPw('PILOT01', 'Nova-2026x');
+  assert.equal(pc.id, acc.id); assert.equal(store.login(tok1, undefined, 'ログイン君', 'red', 'frame').id, acc.id); assert.equal(store.login(pc.token, undefined, 'ログイン君', 'red', 'frame').id, acc.id);
+  ok('ID・パスワードでほかの端末からログインでき、前の端末もそのまま使える（同じ口座）');
+  const c = store.makeTransferCode(acc.id); const ph = store.login(undefined, c.code, 'x', 'red', 'frame');
+  assert.equal(ph.id, acc.id); assert.equal(store.login(tok1, undefined, 'ログイン君', 'red', 'frame').id, acc.id); ok('引き継ぎコードで入っても、元の端末は使えなくならない');
+  store.logoutOthers(acc.id, pc.token);
+  assert.equal(store.login(pc.token, undefined, 'ログイン君', 'red', 'frame').id, acc.id); assert.notEqual(store.login(tok1, undefined, 'y', 'red', 'frame').id, acc.id);
+  ok('「ほかの端末からログアウト」で、この端末以外は入れなくなる');
+  await assert.rejects(store.changePw(acc.id, 'bad-old-pw1', 'Next-2027y'), /今のパスワード/); await store.changePw(acc.id, 'Nova-2026x', 'Next-2027y');
+  await assert.rejects(store.loginPw('pilot01', 'Nova-2026x')); assert.equal((await store.loginPw('pilot01', 'Next-2027y')).id, acc.id);
+  const hashRow = (store as any).db.prepare('SELECT pw_hash FROM accounts WHERE id=?').get(acc.id).pw_hash as string;
+  assert.ok(hashRow.startsWith('s1$') && !hashRow.includes('Next-2027y')); ok('パスワードは変えられ、保存されるのはハッシュだけ'); }
 // --- 報酬は参加人数で変わる ---
 { const two1 = rewardFor(1, 2), two2 = rewardFor(2, 2), big1 = rewardFor(1, 25), big2 = rewardFor(2, 25), big25 = rewardFor(25, 25);
   assert.equal(two1.part, 0); assert.ok(two1.credits < big1.credits); assert.equal(big1.part, 4); assert.equal(big2.part, 3);

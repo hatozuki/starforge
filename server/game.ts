@@ -21,7 +21,7 @@ export interface Player extends ShipState {
   hp: number; inv: number; alive: boolean; rs: number; wcd: Record<string, number>; flareCd: number; stun: number;
   cargo: Cargo; ammo: Cargo; safe: Cargo; equip: Equip; st: ShipStats; home: number; docked: boolean; fac: FacKind | ''; openBox: number; fuelLoad: number;
   inputs: Input[]; last: Input; ack: number; combat: number; conn: Conn | null; dcAt: number; ev: GameEvent[];
-  knownB: Set<number>; knownP: Set<number>; team: number; saveT: number; chatT: number; warnT: number; lastHitBy: number; credit: number; starve: number;
+  knownB: Set<number>; knownP: Set<number>; team: number; saveT: number; chatT: number; warnT: number; lastHitBy: number; credit: number; starve: number; token?: string;
 }
 interface Bullet { kind: 2; id: number; x: number; y: number; vx: number; vy: number; life: number; owner: number; fromPlayer: boolean; dmg: number; team: number; }
 interface Mine { kind: 5; id: number; x: number; y: number; owner: number; arm: number; life: number; dmg: number; r: number; team: number; }
@@ -90,7 +90,8 @@ export class World {
     const acc = this.store.login(token, code, name, color, 'frame');
     let p = this.byAccount.get(acc.id);
     if (p) {
-      if (p.conn && p.conn !== conn) p.conn.close();
+      // 同じ口座で別の端末から入ったら、前の端末は切る（自動でつなぎ直して取り合いにならないよう、理由を伝える）
+      if (p.conn && p.conn !== conn) { p.conn.send({ t: 'err', m: 'ほかの端末で同じ口座にログインしたため、この端末は切断しました。こちらで続けるには「出撃」を押してください。' }); p.conn.close(); }
       // ack=0: 画面を開き直すと入力の通し番号が1から始まるので、受け取り済みの番号も戻す（戻さないと操作が全部捨てられる）
       Object.assign(p, { conn, dcAt: 0, name, color, inputs: [], last: { ...IDLE, a: p.a }, ack: 0, knownB: new Set(), knownP: new Set(), credit: 1, starve: 0 });
     } else {
@@ -109,6 +110,7 @@ export class World {
       if (row.pos_x != null && p.hp > 0) { p.x = row.pos_x; p.y = row.pos_y; } else this.spawnAtHome(p);
       this.broadcast({ k: 'msg', m: `${name} が接続しました` });
     }
+    p.token = acc.token;
     conn.send({ t: 'welcome', id: p.id, token: acc.token, name, color, acc: p.acc });
     this.sendRoom(p); this.sendProf(p); this.sendMap(p);
     this.onlineDirty = true;

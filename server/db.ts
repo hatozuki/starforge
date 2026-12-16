@@ -1,5 +1,9 @@
 import Database from 'better-sqlite3';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { promisify } from 'node:util';
+const scryptA = promisify(scrypt) as (pw: string, salt: Buffer, len: number, opt: object) => Promise<Buffer>;
+/** パスワードの保存方式（scrypt。総当たりに時間がかかるように重くする） */
+const SCRYPT = { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
 import { DEFAULT_EQUIP, ITEMS, RENAMED, item, rollKey, shopPrice, SLOTS, START_CREDITS, fitsSlot, type Cargo, type Equip, type Slot } from '../shared/defs';
 
 /** 失敗したときに画面へ出す理由つきの例外 */
@@ -62,6 +66,13 @@ export class Store {
       CREATE TABLE IF NOT EXISTS pos_log(account_id INTEGER NOT NULL, at INTEGER NOT NULL, x REAL NOT NULL, y REAL NOT NULL, place TEXT NOT NULL, PRIMARY KEY(account_id, at));`);
     this.db.exec(`CREATE TABLE IF NOT EXISTS ship_sets(account_id INTEGER NOT NULL, idx INTEGER NOT NULL, name TEXT NOT NULL, equip TEXT NOT NULL, PRIMARY KEY(account_id, idx))`);
     try { this.db.exec('ALTER TABLE accounts ADD COLUMN active_set INTEGER NOT NULL DEFAULT 0'); } catch { /* 追加済み */ }
+    // v1.12: ログインID・パスワードと、端末ごとのログイン（PCとスマホで同じ口座を同時に使える）
+    try { this.db.exec('ALTER TABLE accounts ADD COLUMN login_id TEXT'); } catch { /* 追加済み */ }
+    try { this.db.exec('ALTER TABLE accounts ADD COLUMN pw_hash TEXT'); } catch { /* 追加済み */ }
+    this.db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS accounts_login ON accounts(login_id) WHERE login_id IS NOT NULL;
+      CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY, account_id INTEGER NOT NULL, created_at INTEGER NOT NULL, last_seen INTEGER NOT NULL);
+      CREATE INDEX IF NOT EXISTS sessions_acc ON sessions(account_id);`);
+    this.db.prepare('DELETE FROM sessions WHERE last_seen<?').run(Date.now() - 180 * 86400_000);   // 半年使っていない端末のログインは消す
     // v1.3: 機体は全員共通、11枠へ。古い枠（primary・secondary・utility・chip…）の部品を新しい枠へ移す。入らなければ倉庫へ
     const old = this.db.prepare("SELECT id, account_id, def, loc FROM items WHERE loc LIKE 'equip%' ORDER BY id").all() as any[];
     const taken = new Set<string>();
@@ -90,13 +101,17 @@ export class Store {
     if (code) {
       const row = this.db.prepare('SELECT id FROM accounts WHERE transfer_hash=? AND transfer_exp>?').get(Store.hash(code.toUpperCase()), now) as any;
       if (!row) throw new Refuse('引き継ぎコードが違うか、期限が切れています');
-      const fresh = randomBytes(24).toString('base64url');
-      this.db.prepare('UPDATE accounts SET token_hash=?, transfer_hash=NULL, transfer_exp=NULL, last_seen=? WHERE id=?').run(Store.hash(fresh), now, row.id);
-      return { id: row.id as number, token: fresh, fresh: false };
+      // コードは1回限り。ほかの端末のログインはそのまま（両方の端末で遊べる）
+      this.db.prepare('UPDATE accounts SET transfer_hash=NULL, transfer_exp=NULL, last_seen=? WHERE id=?').run(now, row.id);
+      return { id: row.id as number, token: this.newSession(row.id), fresh: false };
     }
     if (token) {
-      const row = this.db.prepare('SELECT id FROM accounts WHERE token_hash=?').get(Store.hash(token)) as any;
+      const th = Store.hash(token);
+      const s = this.db.prepare('SELECT account_id AS id FROM sessions WHERE token_hash=?').get(th) as any;
+      const row = s ?? this.db.prepare('SELECT id FROM accounts WHERE token_hash=?').get(th) as any;   // 古い形式の鍵もそのまま使える
       if (row) {
+        if (!s) this.db.prepare('INSERT OR IGNORE INTO sessions(token_hash,account_id,created_at,last_seen) VALUES(?,?,?,?)').run(th, row.id, now, now);
+        else this.db.prepare('UPDATE sessions SET last_seen=? WHERE token_hash=?').run(now, th);
         this.db.prepare('UPDATE accounts SET name=?, color=?, last_seen=? WHERE id=?').run(name, color, now, row.id);
         return { id: row.id as number, token, fresh: false };
       }
@@ -108,9 +123,71 @@ export class Store {
       const acc = Number(info.lastInsertRowid);
       for (const [slot, def] of Object.entries(DEFAULT_EQUIP)) this.add(acc, def!, 'equip:' + slot, 1, 'start');
       this.add(acc, 'ammo_missile', 'storage', 10, 'start');
+      this.db.prepare('INSERT INTO sessions(token_hash,account_id,created_at,last_seen) VALUES(?,?,?,?)').run(Store.hash(fresh), acc, now, now);
       return acc;
     });
     return { id, token: fresh, fresh: true };
+  }
+  /* ---------- ログインID・パスワード ---------- */
+  private newSession(acc: number) {
+    const t = randomBytes(24).toString('base64url'), now = Date.now();
+    this.db.prepare('INSERT INTO sessions(token_hash,account_id,created_at,last_seen) VALUES(?,?,?,?)').run(Store.hash(t), acc, now, now);
+    return t;
+  }
+  static normId(id: unknown) { return String(id ?? '').trim().toLowerCase(); }
+  /** IDの形（4〜20文字の英数字・_・-）とパスワードの強さを確かめる */
+  static checkCred(id: string, pw: string) {
+    if (!/^[a-z0-9_-]{4,20}$/.test(id)) throw new Refuse('ログインIDは4〜20文字の英数字（_ と - も使えます）にしてください');
+    if (typeof pw !== 'string' || pw.length < 8 || pw.length > 64) throw new Refuse('パスワードは8〜64文字にしてください');
+    if (pw.toLowerCase().includes(id)) throw new Refuse('パスワードにログインIDを含めないでください');
+    if (!/[a-zA-Z]/.test(pw) || !/[0-9]/.test(pw)) throw new Refuse('パスワードは英字と数字を両方まぜてください');
+    if (/^(password|qwerty|abcd|1234|1111|aaaa|starforge|letmein)/i.test(pw) || /(.)\1{5,}/.test(pw)) throw new Refuse('推測されやすいパスワードです。別のものにしてください');
+  }
+  private static async hashPw(pw: string) {
+    const salt = randomBytes(16), h = await scryptA(pw.normalize('NFKC'), salt, 32, SCRYPT);
+    return `s1$${salt.toString('base64')}$${h.toString('base64')}`;
+  }
+  private static async verifyPw(pw: string, stored: string) {
+    const [v, s, h] = stored.split('$'); if (v !== 's1' || !s || !h) return false;
+    const want = Buffer.from(h, 'base64'), got = await scryptA(pw.normalize('NFKC'), Buffer.from(s, 'base64'), want.length, SCRYPT);
+    return got.length === want.length && timingSafeEqual(got, want);    // 比べる時間で中身が分からないように
+  }
+  acctInfo(acc: number) {
+    const r = this.db.prepare('SELECT login_id FROM accounts WHERE id=?').get(acc) as any;
+    const n = (this.db.prepare('SELECT COUNT(*) AS n FROM sessions WHERE account_id=?').get(acc) as any).n as number;
+    return { loginId: (r?.login_id as string | null) ?? null, sessions: n };
+  }
+  /** いまの口座にログインIDとパスワードを付ける */
+  async register(acc: number, rawId: unknown, pw: unknown) {
+    const id = Store.normId(rawId); Store.checkCred(id, String(pw ?? ''));
+    if (this.acctInfo(acc).loginId) throw new Refuse('この口座にはもうログインIDがあります');
+    const h = await Store.hashPw(String(pw));
+    const taken = this.db.prepare('SELECT id FROM accounts WHERE login_id=?').get(id); if (taken) throw new Refuse('そのログインIDは使われています');
+    this.db.prepare('UPDATE accounts SET login_id=?, pw_hash=? WHERE id=?').run(id, h, acc);
+  }
+  async changePw(acc: number, old: unknown, pw: unknown) {
+    const r = this.db.prepare('SELECT login_id, pw_hash FROM accounts WHERE id=?').get(acc) as any;
+    if (!r?.pw_hash) throw new Refuse('先にログインIDを登録してください');
+    if (!(await Store.verifyPw(String(old ?? ''), r.pw_hash))) throw new Refuse('今のパスワードが違います');
+    Store.checkCred(r.login_id, String(pw ?? ''));
+    this.db.prepare('UPDATE accounts SET pw_hash=? WHERE id=?').run(await Store.hashPw(String(pw)), acc);
+  }
+  /** IDとパスワードでログイン → この端末の新しい鍵。違うときはどちらが違うかを言わない */
+  async loginPw(rawId: unknown, pw: unknown) {
+    const id = Store.normId(rawId), r = this.db.prepare('SELECT id, pw_hash FROM accounts WHERE login_id=?').get(id) as any;
+    // IDが無いときも同じだけ時間をかける（IDがあるかどうかを時間で知られないように）
+    const ok = await Store.verifyPw(String(pw ?? '').slice(0, 64), r?.pw_hash ?? 's1$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=');
+    if (!r || !ok) throw new Refuse('ログインIDかパスワードが違います');
+    return { id: r.id as number, token: this.newSession(r.id) };
+  }
+  /** この端末以外のログインをすべて消す（スマホをなくした時など） */
+  logoutOthers(acc: number, keepToken: string) {
+    this.db.prepare('DELETE FROM sessions WHERE account_id=? AND token_hash<>?').run(acc, Store.hash(keepToken));
+    this.db.prepare('UPDATE accounts SET token_hash=? WHERE id=?').run('revoked:' + randomBytes(12).toString('hex'), acc);
+  }
+  logoutThis(token: string) {
+    const th = Store.hash(token); this.db.prepare('DELETE FROM sessions WHERE token_hash=?').run(th);
+    this.db.prepare('UPDATE accounts SET token_hash=? WHERE token_hash=?').run('revoked:' + randomBytes(12).toString('hex'), th);
   }
   account(id: number) { return this.db.prepare('SELECT * FROM accounts WHERE id=?').get(id) as any; }
   makeTransferCode(acc: number) {

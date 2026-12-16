@@ -491,8 +491,36 @@ details{margin-top:12px;color:var(--mut);font-size:13px}summary{cursor:pointer;c
     <div class="lbl">機体カラー</div>
     <div class="sw" id="sw"></div>
     <div id="setGoWrap" style="margin-top:14px"><button id="setGo" class="pri" style="width:100%;min-height:44px">決定して出撃 ▷</button></div>
-    <h3 class="ssec">口座の引き継ぎ</h3>
-    <p class="note">PCとスマホで同じ口座を使うときに使います。</p>
+    <h3 class="ssec">アカウント（PCとスマホで同じ口座を使う）</h3>
+    <div id="acctLogin" class="acct">
+      <p class="note">ほかの端末でログインIDを登録していれば、ここからログインできます。</p>
+      <form id="loginForm" autocomplete="on">
+        <input id="loginId" name="username" maxlength="20" placeholder="ログインID" autocomplete="username" autocapitalize="off" spellcheck="false">
+        <input id="loginPw" name="password" type="password" maxlength="64" placeholder="パスワード" autocomplete="current-password">
+        <button id="loginGo" class="pri" type="submit">ログインして出撃 ▷</button>
+      </form>
+    </div>
+    <div id="acctReg" class="acct hide">
+      <p class="note">ログインIDとパスワードを登録すると、ほかの端末（PC・スマホ）から同じ口座にログインできます。両方の端末で遊べます。</p>
+      <form id="regForm" autocomplete="on">
+        <input id="regId" name="username" maxlength="20" placeholder="ログインID（英数字4〜20文字）" autocomplete="username" autocapitalize="off" spellcheck="false">
+        <input id="regPw" name="new-password" type="password" maxlength="64" placeholder="パスワード（8文字以上・英字と数字）" autocomplete="new-password">
+        <input id="regPw2" type="password" maxlength="64" placeholder="パスワード（もう一度）" autocomplete="new-password">
+        <button id="regGo" class="pri" type="submit">登録する</button>
+      </form>
+    </div>
+    <div id="acctInfo" class="acct hide">
+      <p class="acctline">ログインID <b id="acctId"></b>　ログイン中の端末 <b id="acctN"></b>台</p>
+      <form id="pwForm" autocomplete="on">
+        <input id="pwOld" type="password" maxlength="64" placeholder="今のパスワード" autocomplete="current-password">
+        <input id="pwNew" type="password" maxlength="64" placeholder="新しいパスワード" autocomplete="new-password">
+        <button id="pwGo" type="submit">パスワードを変える</button>
+      </form>
+      <div class="btns"><button id="outOthers">ほかの端末からログアウト</button><button id="outThis" class="danger">この端末からログアウト</button></div>
+    </div>
+    <p id="acctMsg" class="note" role="status"></p>
+    <h3 class="ssec">かんたん引き継ぎ（コード）</h3>
+    <p class="note">ログインIDを作らずに、1回だけほかの端末へ口座を持っていく方法です（元の端末もそのまま使えます）。</p>
     <div id="codeIssue" class="hide"><button id="codeBtn">この口座の引き継ぎコードを発行</button><p class="code" id="codeOut"></p></div>
     <input id="codeIn" maxlength="8" placeholder="別の端末で発行したコード（8文字）" autocomplete="off" style="text-transform:uppercase;letter-spacing:.15em">
     <p class="note">コードを入れてから「出撃」を押すと、その口座に切り替わります。</p>
@@ -771,6 +799,11 @@ body.phone #menuIcons{right:calc(96px * var(--radz,1) + 12px + var(--sar));gap:4
 .rtable{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:0 8px}
 body.phone .rme{grid-template-columns:repeat(4,1fr);gap:4px;margin:4px 0}body.phone .rme>div{padding:4px 8px}body.phone .rme b{font-size:15px}body.phone .rme b.big{font-size:17px}
 body.phone .rrow{grid-template-columns:38px minmax(0,1fr) 56px 36px 36px 42px 62px;padding:3px 6px;font-size:11.5px}
+.acct form{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0}.acct input{flex:1 1 180px;min-height:40px}.acct form button{flex:none;min-height:40px}
+.acctline{font-size:14px}.acctline b{color:#7fe0ff;font-family:"Orbitron","Noto Sans JP",sans-serif}#acctMsg.ng{color:#ff8a8a}#acctMsg.okm{color:#5be37d}
+#updBar{position:fixed;z-index:80;left:50%;top:calc(10px + var(--sat));transform:translateX(-50%);display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center;max-width:calc(100% - 20px);padding:10px 14px;
+  background:linear-gradient(135deg,rgba(60,36,6,.97),rgba(24,14,2,.97));border:1px solid #ffb547;clip-path:var(--cut);box-shadow:0 0 30px rgba(255,181,71,.35);animation:sIn .3s ease-out}
+#updBar b{color:#ffd27a;font-family:"Orbitron","Noto Sans JP",sans-serif;letter-spacing:.1em}#updBar span{font-size:13px;max-width:520px}
 .qpop .qrow{display:flex;align-items:center;gap:10px;justify-content:center;margin:10px 0}
 .qpop .qrow input{flex:1;max-width:280px}.qpop .qn{font-family:"Orbitron",sans-serif;font-size:26px;min-width:64px;text-align:center;color:#ffd27a}
 .qpop .qq{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}.qpop .qq button{min-width:64px}

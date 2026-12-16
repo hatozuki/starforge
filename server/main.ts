@@ -78,12 +78,32 @@ wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
   const ip = ipOf(req); perIp.set(ip, (perIp.get(ip) ?? 0) + 1);
   (ws as any)._socket?.setNoDelay?.(true);            // 小さい入力をすぐ送る（まとめて待たない）
   const conn: Conn = { send: (m: ServerMsg) => { if (ws.readyState === ws.OPEN && ws.bufferedAmount < 512 * 1024) ws.send(JSON.stringify(m)); }, close: () => ws.close(), busy: () => ws.bufferedAmount > 24 * 1024 };
-  let player: ReturnType<World['join']> | null = null;
+  let player: ReturnType<World['join']> | null = null, token = '', busy = false;
+  const sendAcct = (extra: { ok?: boolean; m?: string; k?: string } = {}) => { if (player) conn.send({ t: 'acct', ...store.acctInfo(player.acc), ...extra }); };
+  /** ログインID・パスワードの登録・変更・ほかの端末からのログアウト（パスワードの計算は重いので1つずつ） */
+  const acct = async (m: any) => {
+    if (!player || busy) return; busy = true;
+    try {
+      if (m.k === 'register') { await store.register(player.acc, m.id, m.pw); sendAcct({ ok: true, k: m.k, m: 'ログインIDとパスワードを登録しました。ほかの端末からもログインできます' }); }
+      else if (m.k === 'passwd') {
+        const f = badCode.get('chg:' + player.acc), now = Date.now();
+        if (f && f.n >= 5 && now - f.t < 15 * 60_000) throw new Refuse('失敗が多すぎます。15分ほど待ってください');
+        try { await store.changePw(player.acc, m.old, m.pw); badCode.delete('chg:' + player.acc); }
+        catch (e) { badCode.set('chg:' + player.acc, { n: (f && now - f.t < 15 * 60_000 ? f.n : 0) + 1, t: now }); throw e; }
+        store.logoutOthers(player.acc, token);   // パスワードを変えたら、ほかの端末は入り直し
+        sendAcct({ ok: true, k: m.k, m: 'パスワードを変えました（ほかの端末はログインし直しになります）' });
+      }
+      else if (m.k === 'logoutOthers') { store.logoutOthers(player.acc, token); sendAcct({ ok: true, k: m.k, m: 'ほかの端末をすべてログアウトしました' }); }
+      else if (m.k === 'logoutThis') { store.logoutThis(token); sendAcct({ ok: true, k: m.k, m: 'この端末からログアウトしました' }); ws.close(); }
+      else sendAcct();
+    } catch (e) { sendAcct({ ok: false, k: m.k, m: e instanceof Refuse ? e.message : 'できませんでした' }); if (!(e instanceof Refuse)) console.error('acct', e); }
+    finally { busy = false; }
+  };
   // 送りすぎ対策（たまった分は少しずつ戻る）。電波が悪くてまとめて届いても捨てないよう、入力は多めに受ける
   let inTok = 120, otherTok = 40, lastT = performance.now(), alive = true;
   ws.on('pong', () => { alive = true; });
   const hb = setInterval(() => { if (!alive) return ws.terminate(); alive = false; ws.ping(); }, 15_000);
-  ws.on('message', (raw, isBinary) => {
+  ws.on('message', async (raw, isBinary) => {
     if (isBinary) return;
     const now = performance.now(), dt = (now - lastT) / 1000; lastT = now;
     inTok = Math.min(120, inTok + dt * 45); otherTok = Math.min(40, otherTok + dt * 12);
@@ -95,10 +115,30 @@ wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
       if (m.t !== 'hello') return;
       if (m.v !== PROTOCOL_VERSION) { conn.send({ t: 'err', m: '新しいバージョンがあります。ページを再読み込みしてください。' }); return ws.close(); }
       if (world.players.size >= MAX_PLAYERS) { conn.send({ t: 'err', m: '満員です。しばらくしてから接続してください。' }); return ws.close(); }
+      // ログインID・パスワードでのログイン（PCとスマホで同じ口座）。失敗が続くと、そのIPとそのIDをしばらく止める
+      if (m.login && typeof m.login === 'object') {
+        if (busy) return; busy = true;
+        const lid = Store.normId(m.login.id).slice(0, 20), now = Date.now();
+        const fi = badCode.get('pw:' + ip), fa = badCode.get('id:' + lid), locked = (f?: { n: number; t: number }) => f && f.n >= 10 && now - f.t < 15 * 60_000;
+        if (locked(fi) || locked(fa)) { conn.send({ t: 'err', m: 'ログインの失敗が多すぎます。15分ほど待ってからやり直してください。' }); return ws.close(); }
+        try {
+          const r = await store.loginPw(lid, m.login.pw);
+          badCode.delete('id:' + lid);
+          const row = store.account(r.id);   // 名前と色は口座のものを使う（新しい端末の仮の名前で上書きしない）
+          token = r.token; player = world.join(conn, r.token, undefined, row.name, row.color, m.hull);
+          sendAcct();
+        } catch (e) {
+          const bump = (k: string, f?: { n: number; t: number }) => badCode.set(k, { n: (f && now - f.t < 15 * 60_000 ? f.n : 0) + 1, t: now });
+          bump('pw:' + ip, fi); bump('id:' + lid, fa);
+          conn.send({ t: 'err', m: e instanceof Refuse ? e.message : 'ログインできませんでした' }); ws.close();
+        } finally { busy = false; }
+        return;
+      }
       const code = typeof m.code === 'string' && m.code ? m.code.slice(0, 16) : undefined, bc = badCode.get(ip);
       if (code && bc && bc.n >= 10 && Date.now() - bc.t < 10 * 60_000) { conn.send({ t: 'err', m: '引き継ぎコードの失敗が多すぎます。10分ほど待ってください。' }); return ws.close(); }
       try {
         player = world.join(conn, typeof m.token === 'string' ? m.token.slice(0, 64) : undefined, code, m.name, m.color, m.hull);
+        token = player.token ?? ''; sendAcct();
       } catch (e) {
         if (code) badCode.set(ip, { n: (bc && Date.now() - bc.t < 10 * 60_000 ? bc.n : 0) + 1, t: Date.now() });
         conn.send({ t: 'err', m: e instanceof Refuse ? e.message : '接続できませんでした' }); ws.close();
@@ -113,6 +153,7 @@ wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
       else if (m.t === 'st') world.station(player, m);
       else if (m.t === 'chat') world.chat(player, m.m);
       else if (m.t === 'rank') world.sendRank(player);
+      else if (m.t === 'acct') void acct(m);
       else if (m.t === 'claim') world.claim(player, Number(m.id));
       else if (m.t === 'ping') conn.send({ t: 'pong', c: Number(m.c) || 0, s: Date.now() });
     } catch (e) { if (!(e instanceof Refuse)) console.error('message', m.t, m.k, e); }

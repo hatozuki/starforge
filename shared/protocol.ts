@@ -3,7 +3,9 @@ import type { Cargo, Equip } from './defs';
 import type { RoomLayout } from './rooms';
 
 // ---- 画面 → サーバー ----
-export interface CHello { t: 'hello'; v: number; token?: string; code?: string; name: string; color: string; hull?: string; }
+export interface CHello { t: 'hello'; v: number; token?: string; code?: string; name: string; color: string; hull?: string; login?: { id: string; pw: string } }
+/** ログインID・パスワードの操作（ゲーム中） */
+export interface CAcct { t: 'acct'; k: 'status' | 'register' | 'passwd' | 'logoutOthers' | 'logoutThis'; id?: string; pw?: string; old?: string }
 /** 1/30秒ぶんの操作。w=押している武器ボタン（武器の種類ごと、ビット） b=ブースト */
 export interface CInput { t: 'in'; s: number; mx: number; my: number; a: number; w: number; b: 0 | 1; }
 /** その場での行動: ダンジョンに入る/出る、宝箱を開ける、積荷を安全保持欄へ出し入れ */
@@ -19,7 +21,7 @@ export interface CPing { t: 'ping'; c: number; }
 /** ランキングを見る・報酬を受け取る */
 export interface CRank { t: 'rank' }
 export interface CClaim { t: 'claim'; id: number }
-export type ClientMsg = CHello | CInput | CAct | CStation | CChat | CPing | CRank | CClaim;
+export type ClientMsg = CHello | CInput | CAct | CStation | CChat | CPing | CRank | CClaim | CAcct;
 
 // ---- サーバー → 画面 ----
 export interface SWelcome { t: 'welcome'; id: number; token: string; name: string; color: string; acc?: number }
@@ -60,6 +62,8 @@ export interface SRank { t: 'rank'; week: string; endsAt: number; list: RankRow[
 export interface SPings { t: 'pings'; list: [number, string, string, [number, number, string, number][]][] }
 /** いまサーバーにいるプレイヤー。[アカウント, 名前, 色, 場所(safe/hazard/dungeon/arena/down), 今週の強さ] */
 export interface SOnline { t: 'online'; list: [number, string, string, string, number][] }
+/** 口座の状態。loginId が無ければID・パスワード未登録。sessions = ログインしている端末の数 */
+export interface SAcct { t: 'acct'; loginId: string | null; sessions: number; ok?: boolean; m?: string; k?: string }
 /** ランキング1位の今の位置（いつでも見える）。いなければ null */
 export interface STop { t: 'top'; p: { acc: number; name: string; color: string; rating: number; x: number; y: number; place: string } | null }
 /** 製作でできた物（画面で演出して見せる）。items: [アイテム, 個数] */
@@ -69,4 +73,4 @@ export interface SCode { t: 'code'; code: string; exp: number; }
 export interface SMap { t: 'map'; found: [number, number, number][]; }
 export interface SPong { t: 'pong'; c: number; s: number; }
 export interface SErr { t: 'err'; m: string; }
-export type ServerMsg = SWelcome | SRoom | SProf | SBox | SSnap | SMarket | SToast | SMade | SRank | SPings | STop | SOnline | SCode | SMap | SPong | SErr;
+export type ServerMsg = SWelcome | SRoom | SProf | SBox | SSnap | SMarket | SToast | SMade | SRank | SPings | STop | SOnline | SAcct | SCode | SMap | SPong | SErr;

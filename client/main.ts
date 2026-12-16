@@ -17,6 +17,8 @@ import { keyName, settings, onSettings } from './settings';
 import { engine as engineSnd, setCombat, setListener, setScene, sfx, unlockAudio, vibrate, type Sfx } from './audio';
 import { closeSettings, openSettings, settingsOpen, setupSettings } from './setui';
 import { showMade } from './reveal';
+import { checkUpdate, setupUpdate, show as showUpdate } from './update';
+import { onAcct, renderAccount, setupAccount, takeLogin } from './account';
 import { closeOnline, onlineOpen, renderOnline, setupOnline } from './online';
 import { closeRank, openRank, rankOpen, renderRank, setupRank } from './rankui';
 import { setupTouchScroll } from './scroll';
@@ -86,7 +88,8 @@ document.addEventListener('click', e => {
 for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => unlockAudio(), true);
 document.addEventListener('click', e => { const b = (e.target as HTMLElement).closest('button'); if (b && !b.closest('#settings,#tact,#layEd,#menuTabs')) sfx('ui_click'); }, true);
 setupLayout(() => rotated);
-setupRank(); setupOnline();
+setupRank(); setupOnline(); setupUpdate();
+setupAccount({ inGame: () => !!game, start: () => { lockLandscape(); closeSettings(); $('#lstatus').textContent = '接続中…'; wantOnline = true; connect(); } });
 if (location.hostname === 'localhost') (window as any).__S = S;   // 開発中の確認用
 if (TOUCH) setupTouchScroll(toApp);   // スマホのスクロールは自前で（画面を回していても指どおりに動く）
 setupSettings({ inGame: () => !!game, news: () => { renderNews(); $('#news').classList.remove('hide'); } });
@@ -130,8 +133,9 @@ function connect() {
   try { sock = new WebSocket(SERVER_URL); } catch { $('#lstatus').textContent = 'サーバーのURLが正しくありません'; return; }
   ws = sock;
   sock.onopen = () => {
-    retry = 0;
-    sock.send(JSON.stringify({ t: 'hello', v: PROTOCOL_VERSION, token: store.get('sf_token') || undefined, code: transferCode || undefined, name: myName, color: myColor }));
+    retry = 0; checkUpdate();
+    const lg = takeLogin();   // ID・パスワードでのログイン（このときは端末の鍵を送らない）
+    sock.send(JSON.stringify({ t: 'hello', v: PROTOCOL_VERSION, token: lg ? undefined : store.get('sf_token') || undefined, code: lg ? undefined : transferCode || undefined, login: lg ?? undefined, name: myName || 'パイロット', color: myColor }));
     transferCode = '';
   };
   sock.onmessage = ev => { lastMsgAt = performance.now(); try { onMsg(JSON.parse(ev.data)); } catch (e) { console.error(e); } };
@@ -162,7 +166,7 @@ let lastEquip = '';
 function onMsg(m: ServerMsg) {
   switch (m.t) {
     case 'welcome':
-      S.myId = m.id; S.name = m.name; S.color = m.color; S.myAcc = m.acc ?? 0; store.set('sf_token', m.token);
+      S.myId = m.id; S.name = m.name; S.color = m.color; S.myAcc = m.acc ?? 0; store.set('sf_token', m.token); store.set('sf_name', m.name); store.set('sf_color', m.color); myName = m.name; myColor = m.color; renderAccount(); $<HTMLInputElement>('#name').value = m.name;
       pending.length = 0; snaps.length = 0; havePred = false; clockOff = NaN;
       $('#login').classList.add('hide'); $('#titleIcons').classList.add('hide'); $('#netmsg').textContent = ''; $('#codeIssue').classList.remove('hide');
       for (const id of ['#hudL', '#radar', '#radarSweep', '#feed', '#hudB', '#menuIcons']) $(id).classList.remove('hide');
@@ -187,13 +191,15 @@ function onMsg(m: ServerMsg) {
     case 'pings': S.pings = m.list; S.pingsAt = Date.now(); drawMap(); break;
     case 'top': S.top = m.p; break;
     case 'online': S.online = m.list; renderOnline(); break;
+    case 'acct': onAcct(m, () => { store.set('sf_token', ''); setTimeout(() => location.reload(), 900); }); break;
     case 'rank': S.rank = m; renderRank(); break;
     case 'toast': feed(m.m, m.ok ? 'ok' : 'bad'); if (!m.m.startsWith('製作')) sfx(m.ok ? (m.m.includes('クレジット') ? 'coin' : 'ui_ok') : 'ui_error');   // 製作は演出の方で鳴らす
       break;
     case 'code': S.code = m; $('#codeOut').textContent = `${m.code}（${new Date(m.exp).toLocaleTimeString()}まで・1回限り）`; break;
     case 'map': S.found = new Map(m.found.map(([id, e, c]) => [id, { e, c }])); drawMap(); break;
     case 'pong': pingMs = Math.round(performance.now() - m.c); break;
-    case 'err': wantOnline = false; $('#lstatus').textContent = m.m; $('#netmsg').textContent = m.m; $('#login').classList.remove('hide'); $('#titleIcons').classList.remove('hide'); break;
+    case 'err': if (m.m.includes('新しいバージョン')) showUpdate('新しいバージョンが公開されました。読み込み直してください（持ち物や装備はそのまま残ります）。');
+      wantOnline = false; $('#lstatus').textContent = m.m; $('#netmsg').textContent = m.m; $('#login').classList.remove('hide'); $('#titleIcons').classList.remove('hide'); break;
   }
 }
 
