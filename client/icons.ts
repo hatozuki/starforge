@@ -101,6 +101,113 @@ function loadMod(g: G) {
   poly(g, [[22, 46], [42, 46], [38, 32], [26, 32]]); g.fillStyle = '#c9d3dc'; g.fill(); outline(g, 1.5);
   g.fillStyle = '#ffb547'; poly(g, [[32, 14], [40, 24], [35, 24], [35, 30], [29, 30], [29, 24], [24, 24]]); g.fill();
 }
+// ---------- 新しい素材 ----------
+/** 銅鉱石: 赤茶色の岩に、緑青（ろくしょう）と光る銅の筋 */
+function copperOre(g: G) {
+  rock(g, '#b8734a', '#c98a5e', '#5a2f1c');
+  g.strokeStyle = '#ffb27a'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(18, 38); g.lineTo(28, 32); g.lineTo(34, 40); g.lineTo(46, 30); g.stroke();
+  g.fillStyle = '#4fbf9a'; for (const [x, y, r] of [[40, 44, 3.5], [24, 22, 2.5], [48, 36, 2]]) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+}
+/** チタン鉱石: 青みがかった灰色の岩に、金属光沢の結晶面 */
+function titanOre(g: G) {
+  rock(g, '#9fb4c8', '#b8c8d8', '#3a4656');
+  for (const [x, y] of [[30, 36], [42, 28], [22, 42]]) {
+    poly(g, [[x - 6, y + 2], [x - 2, y - 6], [x + 6, y - 4], [x + 4, y + 5]]);
+    g.fillStyle = grad(g, y - 6, y + 5, '#ffffff', '#8fb0d0'); g.fill(); outline(g, 1.2);
+  }
+  glow(g, 44, 26, 8, 'rgba(200,230,255,.7)');
+}
+/** 生体組織: ぬめりのある有機的なかたまりと細胞 */
+function bioTissue(g: G) {
+  glow(g, 32, 34, 26, 'rgba(120,255,140,.3)');
+  g.beginPath(); g.moveTo(14, 36); g.bezierCurveTo(10, 18, 30, 10, 40, 16); g.bezierCurveTo(56, 20, 56, 42, 44, 50); g.bezierCurveTo(32, 58, 16, 52, 14, 36); g.closePath();
+  const q = g.createRadialGradient(28, 26, 2, 32, 34, 26); q.addColorStop(0, '#d8ffb0'); q.addColorStop(0.5, '#6fd36a'); q.addColorStop(1, '#1f5a2a'); g.fillStyle = q; g.fill(); outline(g);
+  for (const [x, y, r] of [[26, 30, 5], [38, 26, 4], [40, 40, 6], [26, 44, 3.5]]) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = 'rgba(30,90,40,.55)'; g.fill(); g.beginPath(); g.arc(x - r * 0.3, y - r * 0.3, r * 0.35, 0, 7); g.fillStyle = 'rgba(255,255,255,.6)'; g.fill(); }
+}
+/** プラズマジェル: 光る紫のジェルが入った小瓶 */
+function plasmaGel(g: G) {
+  glow(g, 32, 38, 26, 'rgba(200,100,255,.5)');
+  g.beginPath(); g.roundRect(26, 8, 12, 8, 2); g.fillStyle = '#8a96a8'; g.fill(); outline(g, 2);
+  g.beginPath(); g.moveTo(27, 16); g.lineTo(37, 16); g.lineTo(37, 22); g.bezierCurveTo(52, 28, 52, 56, 32, 56); g.bezierCurveTo(12, 56, 12, 28, 27, 22); g.closePath();
+  g.fillStyle = 'rgba(200,230,255,.25)'; g.fill(); outline(g);
+  g.save(); g.clip(); const q = g.createLinearGradient(0, 30, 0, 56); q.addColorStop(0, '#ff9ff0'); q.addColorStop(1, '#7a2ad8'); g.fillStyle = q; g.fillRect(10, 32, 44, 26);
+  g.fillStyle = 'rgba(255,255,255,.7)'; for (const [x, y, r] of [[26, 42, 2.5], [36, 48, 1.8], [30, 37, 1.4]]) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); } g.restore();
+  g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 2; g.beginPath(); g.moveTo(21, 34); g.quadraticCurveTo(20, 44, 24, 50); g.stroke();
+}
+/** 銅線: 巻いたコイル */
+function copperWire(g: G) {
+  g.beginPath(); g.ellipse(32, 32, 20, 22, 0, 0, 7); g.fillStyle = grad(g, 10, 54, '#5a3a2a', '#2a1a10'); g.fill(); outline(g);
+  for (let i = 0; i < 7; i++) { const y = 16 + i * 5; g.beginPath(); g.ellipse(32, y, 18 - Math.abs(i - 3) * 1.5, 3, 0, 0, 7); g.strokeStyle = i % 2 ? '#d98a4a' : '#ffb27a'; g.lineWidth = 3; g.stroke(); }
+  g.beginPath(); g.ellipse(32, 32, 6, 7, 0, 0, 7); g.fillStyle = '#1a1210'; g.fill();
+  g.strokeStyle = '#ffb27a'; g.lineWidth = 3; g.beginPath(); g.moveTo(48, 46); g.quadraticCurveTo(56, 50, 58, 58); g.stroke();
+}
+/** チタン装甲板: 青みがかった厚い板とリベット */
+function titanPlate(g: G) {
+  for (let i = 1; i >= 0; i--) {
+    poly(g, [[12 + i * 4, 18 + i * 10], [48 + i * 4, 14 + i * 10], [54 + i * 4, 26 + i * 10], [18 + i * 4, 30 + i * 10]]);
+    g.fillStyle = grad(g, 14 + i * 10, 30 + i * 10, '#e6f0fa', '#5a7a96'); g.fill(); outline(g, 2);
+    g.fillStyle = '#2a3a4a'; for (const [x, y] of [[18, 22], [46, 18], [50, 25], [22, 27]]) { g.beginPath(); g.arc(x + i * 4, y + i * 10, 1.6, 0, 7); g.fill(); }
+  }
+  g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 2; g.beginPath(); g.moveTo(20, 34); g.lineTo(44, 30); g.stroke();
+}
+/** 蓄電セル: 縦長の電池と、残量の光 */
+function powerCell(g: G) {
+  glow(g, 32, 34, 24, 'rgba(90,255,180,.35)');
+  g.beginPath(); g.roundRect(26, 6, 12, 6, 2); g.fillStyle = '#c9d3dc'; g.fill(); outline(g, 2);
+  g.beginPath(); g.roundRect(18, 11, 28, 46, 5); g.fillStyle = grad(g, 11, 57, '#5a6270', '#1c2028'); g.fill(); outline(g);
+  for (let i = 0; i < 4; i++) { g.beginPath(); g.roundRect(22, 46 - i * 9, 20, 7, 2); g.fillStyle = i < 3 ? grad(g, 46 - i * 9, 53 - i * 9, '#b8ffda', '#2fcf7a') : 'rgba(255,255,255,.08)'; g.fill(); }
+  g.fillStyle = '#ffe08a'; poly(g, [[34, 14], [28, 24], [32, 24], [30, 30], [36, 20], [32, 20]]); g.fill();
+}
+/** 生体ポリマー: 透明な容器に入った緑のゲル状の板 */
+function bioPolymer(g: G) {
+  for (let i = 2; i >= 0; i--) { g.beginPath(); g.roundRect(12 + i * 3, 16 + i * 8, 40, 14, 7); g.fillStyle = grad(g, 16 + i * 8, 30 + i * 8, '#c8ffc0', '#3a9a5a'); g.fill(); outline(g, 2); g.fillStyle = 'rgba(255,255,255,.45)'; g.beginPath(); g.roundRect(18 + i * 3, 18 + i * 8, 20, 3, 1.5); g.fill(); }
+  g.fillStyle = 'rgba(30,90,40,.6)'; for (const [x, y] of [[24, 42], [36, 44], [44, 40]]) { g.beginPath(); g.arc(x, y, 2, 0, 7); g.fill(); }
+}
+/** サーボ機構: モーターと歯車と軸 */
+function servo(g: G) {
+  g.save(); g.translate(42, 24); g.beginPath();
+  for (let i = 0; i < 12; i++) { const a = (i * Math.PI) / 6, r = i % 2 ? 9 : 13; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+  g.closePath(); g.fillStyle = grad(g, -13, 13, '#ffd88a', '#b07a2a'); g.fill(); outline(g, 2); g.beginPath(); g.arc(0, 0, 3.5, 0, 7); g.fillStyle = '#2a2018'; g.fill(); g.restore();
+  g.beginPath(); g.roundRect(8, 30, 34, 24, 5); g.fillStyle = grad(g, 30, 54, '#9aa7b8', '#3a4654'); g.fill(); outline(g);
+  g.beginPath(); g.roundRect(40, 38, 16, 8, 3); g.fillStyle = '#c9d3dc'; g.fill(); outline(g, 1.5);
+  g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 2; for (const x of [16, 22, 28, 34]) { g.beginPath(); g.moveTo(x, 34); g.lineTo(x, 50); g.stroke(); }
+  g.fillStyle = '#4fb3ff'; g.fillRect(12, 46, 6, 4);
+}
+/** 収束レンズ: 金属の枠にはまった水色のレンズと、集まる光 */
+function focusLens(g: G) {
+  glow(g, 32, 32, 28, 'rgba(120,220,255,.45)');
+  g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = 1.5; for (const y of [22, 32, 42]) { g.beginPath(); g.moveTo(4, y); g.lineTo(32, 32); g.stroke(); }
+  g.beginPath(); g.ellipse(32, 32, 10, 22, 0, 0, 7); g.fillStyle = grad(g, 10, 54, '#9aa7b8', '#3a4654'); g.fill(); outline(g);
+  g.beginPath(); g.ellipse(32, 32, 6, 17, 0, 0, 7); const q = g.createRadialGradient(30, 26, 1, 32, 32, 17); q.addColorStop(0, '#ffffff'); q.addColorStop(0.5, '#9ff0ff'); q.addColorStop(1, '#2a8ad8'); g.fillStyle = q; g.fill();
+  g.strokeStyle = '#ffffff'; g.lineWidth = 3; g.beginPath(); g.moveTo(32, 32); g.lineTo(60, 32); g.stroke(); glow(g, 58, 32, 7, 'rgba(255,255,255,.9)');
+}
+/** 量子プロセッサ: 光るコアを持つ紫のチップ */
+function quantumProc(g: G) {
+  chipBoard(g, '#2a1a5a', '#c9a8ff');
+  glow(g, 32, 32, 16, 'rgba(200,140,255,.9)');
+  g.strokeStyle = '#e0c8ff'; g.lineWidth = 1.5; g.beginPath(); g.ellipse(32, 32, 11, 4, 0.6, 0, 7); g.stroke(); g.beginPath(); g.ellipse(32, 32, 11, 4, -0.6, 0, 7); g.stroke();
+  g.fillStyle = '#ffffff'; g.beginPath(); g.arc(32, 32, 3, 0, 7); g.fill();
+}
+/** シールド発生器: 台座の上に浮かぶ六角形のエネルギー膜 */
+function shieldEmitter(g: G) {
+  glow(g, 32, 26, 26, 'rgba(127,212,255,.5)');
+  g.save(); g.translate(32, 24); g.beginPath(); for (let i = 0; i < 6; i++) { const a = Math.PI / 3 * i + Math.PI / 6; g.lineTo(Math.cos(a) * 18, Math.sin(a) * 16); } g.closePath();
+  g.fillStyle = 'rgba(127,212,255,.3)'; g.fill(); g.strokeStyle = '#bfe9ff'; g.lineWidth = 2.5; g.stroke(); g.restore();
+  g.beginPath(); g.roundRect(14, 44, 36, 12, 4); g.fillStyle = grad(g, 44, 56, '#9aa7b8', '#3a4654'); g.fill(); outline(g);
+  poly(g, [[26, 44], [38, 44], [35, 34], [29, 34]]); g.fillStyle = '#5a6270'; g.fill(); outline(g, 1.5);
+  glow(g, 32, 34, 6, 'rgba(255,255,255,.9)'); g.fillStyle = '#4fb3ff'; g.fillRect(18, 48, 4, 4); g.fillRect(42, 48, 4, 4);
+}
+/** スキンデータ: ホログラムの記録カードと、浮かぶ機体の影 */
+function skinData(g: G) {
+  glow(g, 32, 32, 30, 'rgba(255,211,106,.35)');
+  g.beginPath(); g.roundRect(10, 14, 44, 34, 5);
+  const q = g.createLinearGradient(10, 14, 54, 48); q.addColorStop(0, '#ff9ff0'); q.addColorStop(0.35, '#7fd4ff'); q.addColorStop(0.7, '#9fffb0'); q.addColorStop(1, '#ffd36a');
+  g.fillStyle = q; g.fill(); outline(g);
+  g.fillStyle = 'rgba(10,16,30,.55)'; g.beginPath(); g.roundRect(13, 17, 38, 28, 3); g.fill();
+  g.fillStyle = '#ffffff'; poly(g, [[44, 31], [30, 24], [32, 29], [20, 27], [24, 31], [20, 35], [32, 33], [30, 38]]); g.fill();
+  g.fillStyle = '#ffd36a'; g.fillRect(14, 50, 36, 3);
+  g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1; for (const y of [20, 24, 40]) { g.beginPath(); g.moveTo(15, y); g.lineTo(28, y); g.stroke(); }
+}
 function frame(g: G) { g.strokeStyle = 'rgba(255,255,255,.08)'; g.lineWidth = 1; g.strokeRect(0.5, 0.5, 63, 63); }
 
 const DRAW: Record<string, (g: G) => void> = {
@@ -129,16 +236,19 @@ const DRAW: Record<string, (g: G) => void> = {
   chip_radar: g => chipBoard(g, '#1f3a4a', '#9fd8ff', 'R', '#4fb3ff'),
   chip_tank_kg: g => chipBoard(g, '#4a1f2a', '#ffb3b3', 'Tk', '#ff8a8a'),
   cannon, aim_gun: aimGun, cus_turn: turnMod, cus_load: loadMod,
+  ore_copper: copperOre, ore_titan: titanOre, bio_tissue: bioTissue, plasma_gel: plasmaGel,
+  copper_wire: copperWire, titan_plate: titanPlate, power_cell: powerCell, bio_polymer: bioPolymer,
+  servo, focus_lens: focusLens, quantum_proc: quantumProc, shield_emitter: shieldEmitter,
 };
 
 /** アイテムのアイコン（data URL）。知らないアイテムは頭文字で描く */
 export function icon(def: string, name = '?'): string {
   def = def.split('~')[0];   // レアリティ付きの部品も元の部品の絵
-  const hit = cache.get(def); if (hit) return hit;
+  const ck = def.startsWith('skin_') ? 'skin_' : def, hit = cache.get(ck); if (hit) return hit;
   const c = document.createElement('canvas'); c.width = 64; c.height = 64;
   const g = c.getContext('2d')!; g.lineJoin = 'round';
-  const f = DRAW[def];
+  const f = def.startsWith('skin_') ? skinData : DRAW[def];   // スキンデータはどれも同じ絵
   if (f) f(g); else { g.fillStyle = '#2a3a52'; g.beginPath(); g.roundRect(10, 10, 44, 44, 8); g.fill(); g.fillStyle = '#fff'; g.font = 'bold 22px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(name.slice(0, 1), 32, 33); }
   frame(g);
-  const url = c.toDataURL('image/png'); cache.set(def, url); return url;
+  const url = c.toDataURL('image/png'); cache.set(ck, url); return url;
 }
