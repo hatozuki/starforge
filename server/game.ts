@@ -111,12 +111,12 @@ export class World {
     }
     conn.send({ t: 'welcome', id: p.id, token: acc.token, name, color, acc: p.acc });
     this.sendRoom(p); this.sendProf(p); this.sendMap(p);
-    if (!this.pings) this.buildPings(Date.now()); conn.send(this.pings!);
+    this.onlineDirty = true;
     return p;
   }
   disconnect(p: Player, conn: Conn) {
     if (p.conn !== conn) return;
-    p.conn = null; p.dcAt = Date.now(); p.inputs = []; p.last = { ...IDLE, a: p.a };
+    p.conn = null; p.dcAt = Date.now(); p.inputs = []; p.last = { ...IDLE, a: p.a }; this.onlineDirty = true;
     for (const q of Object.values(this.queues)) { const i = q.indexOf(p); if (i >= 0) q.splice(i, 1); }
   }
   input(p: Player, m: any) {
@@ -573,6 +573,7 @@ export class World {
     } catch (e) { console.error('room', room.key, e); }
     if (this.tick % SNAP_EVERY === 0) this.sendSnapshots();
     if (this.tick % TICK_HZ === 0) this.sendTop();
+    if (this.tick % (TICK_HZ * 5) === 0 || this.onlineDirty) this.sendOnline();
     if (this.tick % (TICK_HZ * 60) === 0) this.everyMinute();
   }
 
@@ -867,13 +868,25 @@ export class World {
   }
   private buildPings(now: number) {
     const by = new Map<number, [number, string, string, [number, number, string, number][]]>();
+    const online = new Set([...this.players.values()].filter(p => p.conn).map(p => p.acc));   // ログアウトした人は出さない
     for (const r of this.store.recentPos(Math.floor(now / 60_000) * 60_000 - 2 * 60_000)) {   // 今と2つ前まで（3回分）
+      if (!online.has(r.acc)) continue;
       let e = by.get(r.acc); if (!e) { e = [r.acc, r.name, r.color, []]; by.set(r.acc, e); }
       if (e[3].length < 3) e[3].push([Math.round(r.x), Math.round(r.y), r.place, Math.round((now - r.at) / 60_000)]);
     }
     this.pings = { t: 'pings' as const, list: [...by.values()] };
   }
-  pings: ServerMsg | null = null;
+  pings: ServerMsg | null = null; onlineDirty = false;
+  /** 参加者の一覧（入った・出た・5秒ごと）。ログアウトしたら位置の共有からも外す */
+  private sendOnline() {
+    const was = this.onlineDirty; this.onlineDirty = false;
+    const list = [...this.players.values()].filter(p => p.conn).map(p => {
+      const place = !p.alive ? 'down' : p.room.match ? 'arena' : p.room.dungeon ? 'dungeon' : safeAt(p.x, p.y) ? 'safe' : 'hazard';
+      return [p.acc, p.name, p.color, place, Math.round(this.store.rankOf(this.week, p.acc).rating)] as [number, string, string, string, number];
+    }).sort((a, b) => b[4] - a[4]);
+    if (was) this.buildPings(Date.now());
+    for (const p of this.players.values()) { p.conn?.send({ t: 'online', list }); if (was && this.pings) p.conn?.send(this.pings); }
+  }
   /** 地図に出す位置（ダンジョンの中は入口、コロシアムは出さない） */
   private whereIs(p: Player) {
     if (!p.alive && p.room === this.space) return null;

@@ -17,6 +17,7 @@ import { keyName, settings, onSettings } from './settings';
 import { engine as engineSnd, setCombat, setListener, setScene, sfx, unlockAudio, vibrate, type Sfx } from './audio';
 import { closeSettings, openSettings, settingsOpen, setupSettings } from './setui';
 import { showMade } from './reveal';
+import { closeOnline, onlineOpen, renderOnline, setupOnline } from './online';
 import { closeRank, openRank, rankOpen, renderRank, setupRank } from './rankui';
 import { setupTouchScroll } from './scroll';
 import { applyLayout, layoutEditing, setupLayout, stickRest } from './layout';
@@ -85,7 +86,7 @@ document.addEventListener('click', e => {
 for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => unlockAudio(), true);
 document.addEventListener('click', e => { const b = (e.target as HTMLElement).closest('button'); if (b && !b.closest('#settings,#tact,#layEd,#menuTabs')) sfx('ui_click'); }, true);
 setupLayout(() => rotated);
-setupRank();
+setupRank(); setupOnline();
 if (location.hostname === 'localhost') (window as any).__S = S;   // 開発中の確認用
 if (TOUCH) setupTouchScroll(toApp);   // スマホのスクロールは自前で（画面を回していても指どおりに動く）
 setupSettings({ inGame: () => !!game, news: () => { renderNews(); $('#news').classList.remove('hide'); } });
@@ -185,6 +186,7 @@ function onMsg(m: ServerMsg) {
     case 'made': showMade(m.items, m.dest); break;
     case 'pings': S.pings = m.list; S.pingsAt = Date.now(); drawMap(); break;
     case 'top': S.top = m.p; break;
+    case 'online': S.online = m.list; renderOnline(); break;
     case 'rank': S.rank = m; renderRank(); break;
     case 'toast': feed(m.m, m.ok ? 'ok' : 'bad'); if (!m.m.startsWith('製作')) sfx(m.ok ? (m.m.includes('クレジット') ? 'coin' : 'ui_ok') : 'ui_error');   // 製作は演出の方で鳴らす
       break;
@@ -274,7 +276,7 @@ addEventListener('keydown', e => {
   if (c === K.map) { if (mapOpen()) { closeMap(); sfx('ui_close'); } else { openMap(mapMe, toApp); sfx('ui_open'); } }
   if (c === K.chat) { e.preventDefault(); openChat(); }
   if (c === K.rank) { if (rankOpen()) closeRank(); else openRank(); }
-  if (e.code === 'Escape') { if (!$('#sheet').classList.contains('hide')) closeSheet(); else { closeMap(); closeMenu(); closeInv(); closeChest(); if (rankOpen()) closeRank(); } }
+  if (e.code === 'Escape') { if (!$('#sheet').classList.contains('hide')) closeSheet(); else { closeMap(); closeMenu(); closeInv(); closeChest(); if (rankOpen()) closeRank(); if (onlineOpen()) closeOnline(); } }
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.l = mouse.r = false; });

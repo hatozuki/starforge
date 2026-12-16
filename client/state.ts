@@ -1,7 +1,7 @@
 // 画面全体で共有する状態
 import type { Cargo, Equip } from '../shared/defs';
 import type { RoomLayout } from '../shared/rooms';
-import type { SMarket, SPings, SRank, STop, YouState } from '../shared/protocol';
+import type { SMarket, SOnline, SPings, SRank, STop, YouState } from '../shared/protocol';
 import { SPACE } from '../shared/rooms';
 
 export const S = {
@@ -17,6 +17,7 @@ export const S = {
   market: [] as SMarket['list'],
   code: null as { code: string; exp: number } | null,
   /** 自分の口座番号・ほかのプレイヤーの最近の位置（1分ごと）・ランキング1位の今の位置・ランキング */
+  online: [] as SOnline['list'],
   myAcc: 0, pings: [] as SPings['list'], pingsAt: 0, top: null as STop['p'], rank: null as SRank | null,
   send: (_m: object) => {},
 };

@@ -58,6 +58,8 @@ export interface RankRow { acc: number; name: string; color: string; rating: num
 export interface SRank { t: 'rank'; week: string; endsAt: number; list: RankRow[]; players: number; me: RankRow & { rank: number }; rewards: { id: number; week: string; rank: number; credits: number; items: Record<string, number> }[]; last: { week: string; list: RankRow[] } }
 /** 1分ごとのプレイヤーの位置（1時間ぶん）。[アカウント, 名前, 色, [[x, y, 場所, 何分前]...]] */
 export interface SPings { t: 'pings'; list: [number, string, string, [number, number, string, number][]][] }
+/** いまサーバーにいるプレイヤー。[アカウント, 名前, 色, 場所(safe/hazard/dungeon/arena/down), 今週の強さ] */
+export interface SOnline { t: 'online'; list: [number, string, string, string, number][] }
 /** ランキング1位の今の位置（いつでも見える）。いなければ null */
 export interface STop { t: 'top'; p: { acc: number; name: string; color: string; rating: number; x: number; y: number; place: string } | null }
 /** 製作でできた物（画面で演出して見せる）。items: [アイテム, 個数] */
@@ -67,4 +69,4 @@ export interface SCode { t: 'code'; code: string; exp: number; }
 export interface SMap { t: 'map'; found: [number, number, number][]; }
 export interface SPong { t: 'pong'; c: number; s: number; }
 export interface SErr { t: 'err'; m: string; }
-export type ServerMsg = SWelcome | SRoom | SProf | SBox | SSnap | SMarket | SToast | SMade | SRank | SPings | STop | SCode | SMap | SPong | SErr;
+export type ServerMsg = SWelcome | SRoom | SProf | SBox | SSnap | SMarket | SToast | SMade | SRank | SPings | STop | SOnline | SCode | SMap | SPong | SErr;
