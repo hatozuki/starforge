@@ -627,7 +627,7 @@ export class World {
     // 武器の種類ごとにボタンが1つ。押されたボタンの武器を、付けている枠からそれぞれ撃つ
     weaponGroups(p.equip).forEach((g, gi) => {
       if (!(i.w & (1 << gi)) || !canFire) return;
-      for (const slot of g.slots) if ((p.wcd[slot] ?? 0) <= 0) this.fireSlot(p, slot, g.def, i, now);
+      for (const slot of g.slots) if ((p.wcd[slot] ?? 0) <= 0) this.fireSlot(p, slot, p.equip[slot] ?? g.def, i, now);
     });
     // 後部のフレア: 近づいてきたミサイルを自動で撃ち落とす
     p.flareCd = Math.max(0, p.flareCd - DT);

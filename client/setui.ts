@@ -1,0 +1,179 @@
+/**
+ * 設定画面。最初はカテゴリの一覧 → 選ぶとその画面へ移る（戻るボタン・Escで一覧へ）
+ * PCとスマホで同じ画面・同じ項目
+ */
+import { el } from './state';
+import { ACTION_JA, DEFAULT_KEYS, PRESETS, keyName, resetSettings, saveSettings, settings, type Action } from './settings';
+import { sfx, unlockAudio } from './audio';
+import { openLayoutEditor } from './layout';
+
+type Page = 'root' | 'gfx' | 'snd' | 'ctl' | 'hud' | 'acc' | 'help' | 'other';
+const CATS: { p: Exclude<Page, 'root'>; icon: string; t: string; d: string }[] = [
+  { p: 'gfx', icon: 'M3 5h18v12H3zM8 21h8M12 17v4', t: 'グラフィック', d: '画質・エフェクト・フレームレート' },
+  { p: 'snd', icon: 'M4 9v6h4l5 4V5L8 9zM16 8a5 5 0 0 1 0 8M18.5 5.5a9 9 0 0 1 0 13', t: 'サウンド', d: 'BGM・効果音・音量・振動' },
+  { p: 'ctl', icon: 'M6 11h4M8 9v4M15 12h.01M18 10h.01M7 6h10a5 5 0 0 1 5 5v2a5 5 0 0 1-9 3h-2a5 5 0 0 1-9-3v-2a5 5 0 0 1 5-5z', t: '操作', d: 'キー配置・ボタン配置の編集' },
+  { p: 'hud', icon: 'M3 3h7v7H3zM14 3h7v4h-7zM14 10h7v11h-7zM3 13h7v8H3z', t: '画面表示', d: 'HUDの大きさ・レーダー・表示する情報' },
+  { p: 'acc', icon: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0', t: 'パイロット', d: '名前・機体カラー・口座の引き継ぎ' },
+  { p: 'help', icon: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01', t: '遊び方', d: 'ルールと操作の説明' },
+  { p: 'other', icon: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 0 1-4 0v-.1a1.6 1.6 0 0 0-2.7-1.1l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.6 1.6 0 0 0 3 15H3a2 2 0 0 1 0-4h.1a1.6 1.6 0 0 0 1.1-2.7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.6 1.6 0 0 0 9 3.6V3a2 2 0 0 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0 1.1 2.7H21a2 2 0 0 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z', t: 'その他', d: '設定の初期化・お知らせ・バージョン' },
+];
+const TITLE: Record<Page, string> = { root: '設定', gfx: 'グラフィック', snd: 'サウンド', ctl: '操作', hud: '画面表示', acc: 'パイロット', help: '遊び方', other: 'その他' };
+const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T;
+const svg = (d: string) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', d); s.append(p); return s; };
+
+let page: Page = 'root', ctlTab: 'kb' | 'touch' = matchMedia('(pointer: coarse)').matches ? 'touch' : 'kb', listening: Action | null = null;
+const hooks = { inGame: () => false, news: () => {} };
+export function setupSettings(h: { inGame: () => boolean; news: () => void }) {
+  Object.assign(hooks, h);
+  $('#setBack').onclick = back; $('#setClose').onclick = closeSettings;
+  // キー配置の待ち受け（ゲームの操作より先に受け取る）
+  addEventListener('keydown', e => {
+    if ($('#settings').classList.contains('hide')) return;
+    if (listening) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (e.code !== 'Escape') {
+        const other = (Object.keys(settings.keys) as Action[]).find(a => a !== listening && settings.keys[a] === e.code);
+        if (other) settings.keys[other] = settings.keys[listening];   // ほかの操作と重なったら入れ替える
+        settings.keys[listening] = e.code; saveSettings(); sfx('ui_ok');
+      }
+      listening = null; render(); return;
+    }
+    if (e.code === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); back(); }
+  }, true);
+}
+export function openSettings(p: Page = 'root') {
+  unlockAudio();
+  $('#settings').classList.remove('hide'); page = p; render(0); sfx('ui_open');
+}
+export function closeSettings() { listening = null; $('#settings').classList.add('hide'); sfx('ui_close'); }
+export const settingsOpen = () => !$('#settings').classList.contains('hide');
+function go(p: Page) { page = p; listening = null; render(1); sfx('ui_click'); }
+function back() { if (listening) { listening = null; render(); return; } if (page === 'root') closeSettings(); else { page = 'root'; render(-1); sfx('ui_click'); } }
+
+/* ---------- 部品 ---------- */
+function row(label: string, note: string | null, ctl: Node) {
+  return el('div', { class: 'srow' }, el('div', { class: 'sl' }, el('b', {}, label), note ? el('small', {}, note) : null), el('div', { class: 'sc' }, ctl));
+}
+function toggle(get: () => boolean, set: (v: boolean) => void) {
+  const b = el('button', { class: 'tg' + (get() ? ' on' : ''), role: 'switch', 'aria-checked': String(get()), onclick: () => { set(!get()); saveSettings(); sfx('ui_click'); render(); } }, el('i'));
+  return b;
+}
+function seg<T extends string | number>(opts: [T, string][], get: () => T, set: (v: T) => void) {
+  return el('div', { class: 'seg', role: 'radiogroup' }, ...opts.map(([v, l]) => el('button', { class: get() === v ? 'on' : '', role: 'radio', 'aria-checked': String(get() === v), onclick: () => { set(v); saveSettings(); sfx('ui_click'); render(); } }, l)));
+}
+function slider(min: number, max: number, step: number, get: () => number, set: (v: number) => void, unit = '', preview?: () => void) {
+  const out = el('span', { class: 'rv' }, `${get()}${unit}`);
+  const r = el('input', { type: 'range', min, max, step, value: get(), 'aria-label': '値' }) as HTMLInputElement;
+  const paint = () => r.style.setProperty('--p', `${((Number(r.value) - min) / (max - min)) * 100}%`);
+  r.oninput = () => { set(Number(r.value)); out.textContent = `${r.value}${unit}`; paint(); saveSettings(); };
+  r.onchange = () => preview?.();
+  paint();
+  return el('div', { class: 'rng' }, r, out);
+}
+function section(t: string) { return el('h3', { class: 'ssec' }, t); }
+
+/* ---------- 画面 ---------- */
+function render(dir = 0) {
+  $('#setTitle').textContent = TITLE[page];
+  $('#setBack').classList.toggle('root', page === 'root');
+  const ab = document.getElementById('accBox'); if (ab) $('#accSrc').append(ab);   // 名前・色・引き継ぎの部品は消さずに戻しておく
+  const host = $('#setPages'), body = el('div', { class: 'spage' + (dir > 0 ? ' fwd' : dir < 0 ? ' bwd' : '') });
+  host.textContent = ''; host.append(body);
+  const P: Record<Page, () => void> = {
+    root: () => {
+      const g = el('div', { class: 'scat' });
+      for (const c of CATS) g.append(el('button', { class: 'ccard', onclick: () => go(c.p) }, svg(c.icon), el('b', {}, c.t), el('small', {}, c.d), el('i', { class: 'arr' }, '›')));
+      body.append(g);
+    },
+    gfx: () => {
+      const G = settings.gfx, custom = () => { G.preset = 'custom'; };
+      body.append(
+        row('画質プリセット', 'まとめて切り替え。動きが重いときは「低」に', seg([['high', '高'], ['mid', '中'], ['low', '低'], ['custom', 'カスタム']] as const, () => G.preset, v => { G.preset = v; if (v !== 'custom') Object.assign(G, PRESETS[v]); })),
+        section('詳細'),
+        row('エフェクトの量', '爆発の火花・噴射の光の粒', seg([[0, 'オフ'], [1, '少'], [2, '中'], [3, '多']], () => G.particles, v => { G.particles = v; custom(); })),
+        row('背景', '「シンプル」は星雲と遠くの惑星を省いて軽くする', seg([['full', 'きれい'], ['simple', 'シンプル']] as const, () => G.bg, v => { G.bg = v; custom(); })),
+        row('フレームレート', '30にすると電池の減りが少ない', seg([[60, '60fps'], [30, '30fps']] as const, () => G.fps, v => { G.fps = v; custom(); })),
+        row('画面の揺れ', '近くの爆発で画面が揺れる', toggle(() => G.shake, v => { G.shake = v; custom(); })),
+        row('画面の縁を暗くする', '映画のような周辺の陰り', toggle(() => G.vignette, v => { G.vignette = v; })),
+        row('プレイヤー名の表示', '他の機体の上に名前を出す', toggle(() => G.names, v => { G.names = v; })),
+      );
+    },
+    snd: () => {
+      const A = settings.snd, t = () => sfx('ui_ok');
+      body.append(
+        row('全体の音量', null, slider(0, 100, 5, () => A.master, v => { A.master = v; }, '', t)),
+        row('BGM', null, slider(0, 100, 5, () => A.bgm, v => { A.bgm = v; })),
+        row('効果音', '射撃・爆発・エンジンなど', slider(0, 100, 5, () => A.sfx, v => { A.sfx = v; }, '', () => sfx('shot_laser'))),
+        row('画面の操作音', 'ボタン・メニューの音', slider(0, 100, 5, () => A.ui, v => { A.ui = v; }, '', () => sfx('ui_click'))),
+        section('その他'),
+        row('消音', 'すべての音を止める', toggle(() => A.mute, v => { A.mute = v; })),
+        row('BGMを流す', 'オフにするとBGMを読み込まない（通信量の節約）', toggle(() => A.music, v => { A.music = v; })),
+        row('裏にいるときは音を止める', 'ほかのアプリに切り替えたとき', toggle(() => A.bgPause, v => { A.bgPause = v; })),
+        row('振動', '被弾したときに振動（対応する端末のみ）', toggle(() => A.vibrate, v => { A.vibrate = v; })),
+        row('試しに鳴らす', null, el('div', { class: 'btns' }, ...([['射撃', 'shot_laser'], ['爆発', 'boom_l'], ['発見', 'discover']] as const).map(([l, s]) => el('button', { onclick: () => sfx(s) }, l)))),
+      );
+    },
+    ctl: () => {
+      body.append(el('div', { class: 'stabs' },
+        el('button', { class: ctlTab === 'kb' ? 'on' : '', onclick: () => { ctlTab = 'kb'; render(); } }, 'キーボード・マウス'),
+        el('button', { class: ctlTab === 'touch' ? 'on' : '', onclick: () => { ctlTab = 'touch'; render(); } }, 'タッチ（スマホ・タブレット）')));
+      if (ctlTab === 'kb') {
+        body.append(row('照準', null, el('span', { class: 'fixk' }, 'マウス')), row('武器1', null, el('span', { class: 'fixk' }, '左クリック')));
+        for (const a of Object.keys(DEFAULT_KEYS) as Action[]) {
+          const on = listening === a;
+          body.append(row(ACTION_JA[a], null, el('button', { class: 'keyb' + (on ? ' wait' : ''), onclick: () => { listening = on ? null : a; render(); } }, on ? 'キーを押してください（Escでやめる）' : keyName(settings.keys[a]))));
+        }
+        body.append(el('p', { class: 'note' }, '矢印キーでも移動できます。ほかの操作と同じキーを選ぶと、入れ替わります。'),
+          el('div', { class: 'btns' }, el('button', { onclick: () => { settings.keys = { ...DEFAULT_KEYS }; saveSettings(); sfx('ui_ok'); render(); } }, 'キー配置を初期設定に戻す')));
+      } else {
+        const T = settings.touch;
+        body.append(
+          el('button', { class: 'pri big', onclick: () => { closeSettings(); openLayoutEditor(() => openSettings('ctl')); } }, 'ボタン配置を編集する（位置・大きさ）'),
+          row('ボタンの不透明度', '低くすると後ろが見やすい', slider(30, 100, 5, () => Math.round(T.opacity * 100), v => { T.opacity = v / 100; }, '%')),
+          row('移動スティック', '「触った所」は左半分のどこを触っても出る', seg([['float', '触った所に出る'], ['fixed', '決まった位置']] as const, () => (T.stickFloat ? 'float' : 'fixed'), v => { T.stickFloat = v === 'float'; })),
+          row('自動で狙う', '武器ボタンを押すだけで近くの敵を狙う（引っぱると手動）', toggle(() => T.autoAim, v => { T.autoAim = v; })),
+          el('div', { class: 'btns' }, el('button', { onclick: () => { resetSettings('touch'); sfx('ui_ok'); render(); } }, 'タッチ操作を初期設定に戻す')),
+        );
+      }
+    },
+    hud: () => {
+      const H = settings.hud;
+      body.append(
+        row('HUDの大きさ', '左上の機体情報・右上のボタン', slider(70, 130, 5, () => H.scale, v => { H.scale = v; }, '%')),
+        row('レーダーの大きさ', null, slider(70, 150, 5, () => H.radar, v => { H.radar = v; }, '%')),
+        row('通信の遅れ（ms）を表示', null, toggle(() => H.ping, v => { H.ping = v; })),
+        row('座標を表示', null, toggle(() => H.coords, v => { H.coords = v; })),
+        row('撃墜・お知らせの流れる表示', '右上に流れる文字', toggle(() => H.feed, v => { H.feed = v; })),
+        el('div', { class: 'btns' }, el('button', { onclick: () => { resetSettings('hud'); sfx('ui_ok'); render(); } }, '画面表示を初期設定に戻す')),
+      );
+    },
+    acc: () => {
+      body.append($('#accBox'));   // 名前・色・引き継ぎ（main.ts が使う部品をそのまま使う）
+      $('#setGoWrap').classList.toggle('hide', hooks.inGame());
+    },
+    help: () => {
+      const k = (a: Action) => el('kbd', {}, keyName(settings.keys[a]));
+      body.append(
+        section('遊び方'),
+        el('p', {}, '「持ち物」で装備・弾薬・燃料を整えて出撃。ダンジョンで素材や部品を集めて拠点まで持ち帰り、物資保管倉庫にしまいます。ハザード（赤い場所）では他のプレイヤーに襲われ、撃墜されると戦利品・物資保管庫の中身を全部落とします（メモリーバンクの中身は守られます）。'),
+        el('p', {}, '拠点には施設が分かれて並んでいます。円の中に入ると、その施設を使えます：物資保管倉庫・アウトフィッター（機体の組み合わせ・燃料）・ファブリケーター（製作）・トレーディングポスト（売買）・コロシアム（対戦）。'),
+        section('キーボード・マウス'),
+        el('p', { class: 'keys' }, k('up'), k('left'), k('down'), k('right'), ' 移動　マウス 照準　左クリック 武器1　右クリック/', k('weapon2'), ' 武器2　', k('weapon3'), ' 武器3　', k('boost'), ' ブースト　',
+          k('interact'), ' 入る・開ける　', k('inventory'), ' 持ち物　', k('facility'), ' 施設　', k('map'), ' マップ　', k('chat'), ' チャット'),
+        section('タッチ'),
+        el('p', {}, '左側をなぞって移動。右下の武器ボタンを押すと近くの敵を自動で狙って撃ち、押したまま引っぱるとその方向を狙えます。ボタンの位置と大きさは「操作」→「ボタン配置を編集する」で変えられます。'),
+      );
+    },
+    other: () => {
+      body.append(
+        row('お知らせ', null, el('button', { onclick: () => { closeSettings(); hooks.news(); } }, '開く')),
+        row('すべての設定を初期設定に戻す', 'グラフィック・サウンド・操作・画面表示（口座は消えません）', el('button', { class: 'danger', onclick: (e: MouseEvent) => {
+          const b = e.currentTarget as HTMLButtonElement;
+          if (b.dataset.sure) { resetSettings(); sfx('ui_ok'); render(); } else { b.dataset.sure = '1'; b.textContent = 'もう一度押すと戻します'; sfx('ui_error'); }
+        } }, '初期設定に戻す')),
+        row('バージョン', null, el('span', { class: 'fixk' }, 'STARFORGE v1.9')),
+      );
+    },
+  };
+  P[page]();
+}

@@ -1,0 +1,22 @@
+{
+ "hazard": {
+  "samples": 3386880,
+  "sr": 44100,
+  "bpm": 100
+ },
+ "safe": {
+  "samples": 4233600,
+  "sr": 44100,
+  "bpm": 80
+ },
+ "combat": {
+  "samples": 3386880,
+  "sr": 44100,
+  "bpm": 100
+ },
+ "dungeon": {
+  "samples": 3386880,
+  "sr": 44100,
+  "bpm": 100
+ }
+}

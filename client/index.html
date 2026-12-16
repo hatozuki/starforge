@@ -92,7 +92,7 @@ html.rot body{position:fixed;top:0;left:0;transform-origin:0 0}
 .eqring{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px;padding-bottom:16px}
 .eqcol{display:grid;gap:18px}
 .shipbox{display:flex;flex-direction:column;justify-content:center}
-.fuel{position:relative;height:20px;border-radius:5px;background:#16233a;overflow:hidden}.fuel i{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,#c98a2a,#ffb547)}.fuel span{position:relative;font-size:11px;padding:0 6px;line-height:20px;text-shadow:0 1px 2px #000}
+.fuel{position:relative;height:20px;border-radius:5px;background:#16233a;overflow:hidden}.fuel i{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,#c98a2a,#ffb547)}.fuel span{position:absolute;inset:0;display:flex;align-items:center;font-size:11px;line-height:1;padding:0 6px;white-space:nowrap;overflow:hidden;text-shadow:0 1px 2px #000}
 .tank .sub{margin-top:4px}
 #chestBody{display:grid;grid-template-columns:1.15fr 1fr;gap:10px}
 .cside{display:flex;flex-direction:column;gap:8px;min-height:0}.crow{display:grid;grid-template-columns:auto 1fr;gap:8px;align-items:start}.crow .pbx{flex:none}
@@ -287,15 +287,15 @@ body.touch #hudB{left:auto;transform:none;right:calc(18px + var(--sar));bottom:c
 .atk img{width:62%;height:62%;pointer-events:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.6))}.atk svg{width:28px;height:28px;fill:#7fd4ff}
 .atk small{position:absolute;bottom:-14px;left:50%;transform:translateX(-50%);font-size:10px;color:#e6eef8;white-space:nowrap;text-shadow:0 1px 3px #000;pointer-events:none}
 .atk .cd{position:absolute;inset:-2px;border-radius:50%;pointer-events:none;background:conic-gradient(rgba(0,0,0,.55) var(--cd,0%),transparent 0)}
-.atk.main{right:0;bottom:6px;width:92px;height:92px;border-color:rgba(255,181,71,.8);background:radial-gradient(circle at 50% 40%,rgba(80,52,16,.85),rgba(20,14,6,.85))}
-#atk1{right:104px;bottom:0}#atk2{right:88px;bottom:78px}.atk.boost{right:14px;bottom:116px;width:58px;height:58px}
-.atk.on{transform:scale(.93);border-color:#fff;box-shadow:0 0 0 4px rgba(255,255,255,.15)}.atk.boost.on{background:rgba(79,179,255,.35)}
+.atk.main{border-color:rgba(255,181,71,.8);background:radial-gradient(circle at 50% 40%,rgba(80,52,16,.85),rgba(20,14,6,.85))}
+
+.atk.on{border-color:#fff;box-shadow:0 0 0 4px rgba(255,255,255,.15)}.atk.boost.on{background:rgba(79,179,255,.35)}
 #aimRing{position:fixed;width:150px;height:150px;margin:-75px 0 0 -75px;border-radius:50%;border:2px dashed rgba(255,181,71,.6);pointer-events:none;z-index:5}
 #aimRing i{position:absolute;left:50%;top:50%;width:30px;height:30px;margin:-15px;border-radius:50%;background:rgba(255,181,71,.55)}
 .stick.rest{opacity:.45}
 body.touch #hudL #wpn,body.touch #hudL #pos{display:none}
 body.phone .mi{width:40px;height:40px}body.phone .mi svg{width:19px;height:19px}
-body.phone #tact{transform:scale(.86);transform-origin:100% 100%}
+
 body.phone #hudB{bottom:calc(178px + var(--sab))}
 body.phone .fabgrid{grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px}body.phone .fabcard{padding:6px;gap:4px}body.phone .fbtn button{min-height:30px}
 body.phone .fabhead{grid-template-columns:36px 1fr}body.phone .fabhead img{width:36px;height:36px}body.phone .fabcats button{min-height:28px;font-size:12px;padding:0 10px}
@@ -317,7 +317,7 @@ body.phone .chips3{gap:4px;padding:3px}body.phone .chips3 em{display:none}body.p
 body.phone .grid,body.phone .grid.big{grid-template-columns:repeat(auto-fill,minmax(34px,1fr));gap:3px}
 body.phone .cell{border-radius:5px}body.phone .cell>b{font-size:10px}
 body.phone .grid.tank2{grid-template-columns:repeat(auto-fill,34px)}
-body.phone .tank .sub{font-size:10px;margin:0}body.phone .fuel{height:14px}body.phone .fuel span{line-height:14px;font-size:10px}
+body.phone .tank .sub{font-size:10px;margin:0}body.phone .fuel{height:16px}body.phone .fuel span{font-size:10px}
 body.phone .boxbtn{min-height:30px;margin-top:4px;font-size:12px}
 body.phone #chestBody{grid-template-columns:1fr 1.25fr;gap:6px;overflow:hidden}
 body.phone .cside{overflow:hidden;gap:4px}body.phone .crow{gap:4px}
@@ -468,24 +468,22 @@ details{margin-top:12px;color:var(--mut);font-size:13px}summary{cursor:pointer;c
   <button class="ico gear" aria-label="設定" data-open="settings">⚙</button>
   <button class="ico bell" id="bellBtn" aria-label="お知らせ">🔔</button>
 </div>
-<div id="settings" class="modal hide"><div class="box">
-  <h2>設定 <button data-close="settings">閉じる</button></h2>
-  <label class="lbl" for="name">パイロット名</label>
-  <input id="name" maxlength="12" placeholder="例：ノヴァ" autocomplete="off">
-  <div class="lbl">機体カラー</div>
-  <div class="sw" id="sw"></div>
-  <div style="margin-top:14px"><button id="setGo" class="pri" style="width:100%;min-height:44px">決定して出撃 ▷</button></div>
-  <h3>口座の引き継ぎ</h3>
-  <p class="note">PCとスマホで同じ口座を使うときに使います。</p>
-  <div id="codeIssue" class="hide"><button id="codeBtn">この口座の引き継ぎコードを発行</button><p class="code" id="codeOut"></p></div>
-  <input id="codeIn" maxlength="8" placeholder="別の端末で発行したコード（8文字）" autocomplete="off" style="text-transform:uppercase;letter-spacing:.15em">
-  <p class="note">コードを入れてから ▷ を押すと、その口座に切り替わります。</p>
-  <details><summary>遊び方と操作</summary>
-    <p><b>遊び方</b>：「持ち物」で装備・弾薬・燃料を整えて出撃。ダンジョンで素材や部品を集めて拠点まで持ち帰り、「倉庫」にしまいます。ハザードでは他のプレイヤーに襲われ、撃墜されると戦利品・物資保管庫の中身を全部落とします（メモリーバンクの中身は守られる）。</p>
-    <p><b>PC</b>：<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>移動　マウス照準　左クリック 機銃　右クリック/<kbd>Q</kbd> サブ武器　<kbd>Space</kbd> 補助装備　<kbd>Shift</kbd> ブースト　<kbd>F</kbd> 入る・開ける　<kbd>E</kbd> 持ち物　<kbd>C</kbd> 拠点の施設　<kbd>M</kbd> マップ　<kbd>Enter</kbd> チャット</p>
-    <p><b>スマホ（横向き）</b>：左側をなぞって移動、右側をなぞって照準と射撃。右のボタンでサブ武器・補助装備・ブースト。</p>
-  </details>
-</div></div>
+<div id="settings" class="setp hide" role="dialog" aria-label="設定">
+  <div class="sethead"><button id="setBack" aria-label="戻る">‹</button><h2 id="setTitle">設定</h2><button id="setClose" aria-label="閉じる">✕</button></div>
+  <div id="setPages"></div>
+  <div id="accSrc" class="hide"><div id="accBox">
+    <label class="lbl" for="name">パイロット名</label>
+    <input id="name" maxlength="12" placeholder="例：ノヴァ" autocomplete="off">
+    <div class="lbl">機体カラー</div>
+    <div class="sw" id="sw"></div>
+    <div id="setGoWrap" style="margin-top:14px"><button id="setGo" class="pri" style="width:100%;min-height:44px">決定して出撃 ▷</button></div>
+    <h3 class="ssec">口座の引き継ぎ</h3>
+    <p class="note">PCとスマホで同じ口座を使うときに使います。</p>
+    <div id="codeIssue" class="hide"><button id="codeBtn">この口座の引き継ぎコードを発行</button><p class="code" id="codeOut"></p></div>
+    <input id="codeIn" maxlength="8" placeholder="別の端末で発行したコード（8文字）" autocomplete="off" style="text-transform:uppercase;letter-spacing:.15em">
+    <p class="note">コードを入れてから「出撃」を押すと、その口座に切り替わります。</p>
+  </div></div>
+</div>
 <div id="news" class="modal hide"><div class="box">
   <h2>お知らせ <button data-close="news">閉じる</button></h2>
   <div id="newsBody"></div>
@@ -590,6 +588,83 @@ body.phone #radarSweep{width:96px}
 #playBtn::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.55) 50%,transparent 70%);transform:translateX(-120%);animation:shine 3.2s ease-in-out infinite}
 @keyframes shine{60%,100%{transform:translateX(120%)}}
 .ico{border-radius:3px;background:rgba(6,18,36,.75);border:1px solid var(--cy2)}
+</style>
+
+<style>
+/* ================= 設定画面（一覧 → 各画面へ移る） ================= */
+.setp{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;
+  background:radial-gradient(ellipse at 85% 0%,rgba(40,60,150,.3),transparent 55%),linear-gradient(rgba(79,214,255,.035) 1px,transparent 1px) 0 0/40px 40px,linear-gradient(90deg,rgba(79,214,255,.035) 1px,transparent 1px) 0 0/40px 40px,linear-gradient(180deg,#030812,#060d1e);
+  padding:calc(6px + var(--sat)) calc(12px + var(--sar)) calc(8px + var(--sab)) calc(12px + var(--sal));user-select:none}
+.sethead{display:flex;align-items:center;gap:10px;flex:none;padding-bottom:8px;border-bottom:1px solid var(--line);position:relative}
+.sethead::after{content:"";position:absolute;left:0;bottom:-1px;width:140px;height:2px;background:var(--cy);box-shadow:0 0 8px var(--cy)}
+.sethead h2{margin:0;flex:1;font-family:"Orbitron","Noto Sans JP",sans-serif;font-size:18px;letter-spacing:.08em}
+#setBack,#setClose{width:44px;height:40px;min-height:0;padding:0;font-size:22px;line-height:1}
+#setBack.root{visibility:hidden}
+#setPages{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding:12px 2px 20px}
+.spage{max-width:860px;margin:0 auto}
+.spage.fwd{animation:sIn .22s ease-out}.spage.bwd{animation:sBack .22s ease-out}
+@keyframes sIn{from{opacity:0;transform:translateX(40px)}}@keyframes sBack{from{opacity:0;transform:translateX(-40px)}}
+.scat{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.ccard{position:relative;display:grid;grid-template-columns:44px 1fr 18px;grid-template-rows:auto auto;column-gap:12px;align-items:center;text-align:left;padding:14px 14px;min-height:78px;clip-path:var(--cut);border-radius:0;
+  background:linear-gradient(135deg,rgba(20,46,78,.9),rgba(6,14,28,.9));border:1px solid var(--line)}
+.ccard svg{grid-row:1/3;width:34px;height:34px;fill:none;stroke:var(--cy);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 6px rgba(79,214,255,.5))}
+.ccard b{font-size:16px;letter-spacing:.04em}.ccard small{grid-column:2;color:var(--mut);font-size:12px;line-height:1.3}
+.ccard .arr{grid-row:1/3;grid-column:3;font-style:normal;font-size:24px;color:var(--cy)}
+.ccard:hover{border-color:var(--cy)}
+.srow{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:10px 12px;border-bottom:1px solid rgba(79,214,255,.1);min-height:56px}
+.srow:hover{background:rgba(79,214,255,.04)}
+.sl{display:flex;flex-direction:column;min-width:0;flex:1}.sl b{font-size:14px;font-weight:700}.sl small{color:var(--mut);font-size:11.5px;line-height:1.35}
+.sc{flex:none;display:flex;align-items:center;max-width:62%}
+.ssec{margin:16px 0 4px;font-size:13px;color:var(--cy);letter-spacing:.12em;border-left:3px solid var(--cy);padding-left:8px}
+.tg{position:relative;width:58px;height:30px;min-height:0;padding:0;border-radius:15px!important;background:#0b1a2e;border:1px solid rgba(79,214,255,.35)}
+.tg i{position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#58708e;transition:left .15s,background .15s}
+.tg.on{background:linear-gradient(90deg,rgba(79,214,255,.45),rgba(79,214,255,.25));border-color:var(--cy)}.tg.on i{left:31px;background:#e6faff;box-shadow:0 0 10px var(--cy)}
+.seg{display:flex;flex-wrap:wrap;gap:0;border:1px solid rgba(79,214,255,.35)}
+.seg button{border:0;border-radius:0;min-height:34px;padding:4px 12px;background:transparent;color:var(--mut);font-weight:700;font-size:13px}
+.seg button+button{border-left:1px solid rgba(79,214,255,.2)}
+.seg button.on{background:linear-gradient(180deg,rgba(79,214,255,.4),rgba(79,214,255,.18));color:#fff;text-shadow:0 0 6px rgba(79,214,255,.8)}
+.rng{display:flex;align-items:center;gap:10px}.rv{min-width:44px;text-align:right;font-family:"Orbitron",sans-serif;font-size:12px;color:var(--cy)}
+.rng input,#lePanel input{-webkit-appearance:none;appearance:none;width:min(240px,34vw);height:6px;padding:0;min-height:0;border:0;border-radius:3px;
+  background:linear-gradient(90deg,var(--cy) var(--p,50%),rgba(79,214,255,.15) var(--p,50%))}
+.rng input::-webkit-slider-thumb,#lePanel input::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:#e6faff;border:3px solid var(--cy);box-shadow:0 0 10px var(--cy)}
+.rng input::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:#e6faff;border:3px solid var(--cy)}
+.btns{display:flex;flex-wrap:wrap;gap:8px;padding:10px 12px}
+.stabs{display:flex;gap:0;margin-bottom:6px;border-bottom:1px solid var(--line)}
+.stabs button{border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:var(--mut);font-weight:700}
+.stabs button.on{color:#fff;border-bottom-color:var(--cy);background:linear-gradient(180deg,transparent,rgba(79,214,255,.15))}
+.keyb{min-width:110px;font-family:"Orbitron","Noto Sans JP",sans-serif;font-size:13px;letter-spacing:.04em}
+.keyb.wait{border-color:#ffb547;color:#ffd27a;animation:hazP 1s infinite;font-family:inherit}
+.fixk{color:var(--mut);font-size:13px;font-family:"Orbitron","Noto Sans JP",sans-serif}
+button.big{width:100%;min-height:52px;margin:6px 0 10px;font-size:15px}
+button.danger{border-color:rgba(255,93,93,.6);color:#ffb3b3}
+#accBox{padding:4px 12px}.spage p{font-size:13.5px;line-height:1.7;color:#c8d8ec;padding:0 12px}.spage p.keys kbd{margin:0 2px}
+body.phone .scat{grid-template-columns:repeat(4,1fr);gap:8px}
+body.phone .ccard{grid-template-columns:1fr;grid-template-rows:auto auto auto;justify-items:center;text-align:center;min-height:0;padding:10px 6px;row-gap:2px}
+body.phone .ccard svg{grid-row:auto;width:28px;height:28px}body.phone .ccard small{grid-column:1;font-size:10px}body.phone .ccard .arr{display:none}body.phone .ccard b{font-size:14px}
+body.phone .srow{min-height:46px;padding:6px 8px}body.phone .sl small{font-size:10px}body.phone .seg button{padding:2px 9px;font-size:12px;min-height:30px}
+body.phone .sethead h2{font-size:15px}body.phone #setPages{padding-top:6px}
+/* ================= タッチ操作のボタン（位置と大きさは設定で変えられる） ================= */
+#tact{right:0!important;bottom:0!important;left:0;top:0;width:auto!important;height:auto!important;transform:none!important}
+.atk{left:0;top:0;transform:translate(-50%,-50%) scale(var(--s,1));opacity:var(--ctlop,.9)}
+.atk.main{width:92px;height:92px}.atk.boost{width:58px;height:58px}
+.atk.on{transform:translate(-50%,-50%) scale(calc(var(--s,1) * .93))}
+.stick{transform:scale(var(--s,1));opacity:var(--ctlop,.9)}.stick.rest{opacity:calc(var(--ctlop,.9) * .5)}
+body.touch #hudB{right:auto!important;bottom:auto!important;transform:translate(-50%,-50%) scale(var(--s,1))!important;align-items:center!important}
+#hudL,#feed,#menuIcons{zoom:var(--hudz,1)}#radar,#radarSweep{zoom:var(--radz,1)}
+/* 配置の編集 */
+#layEd{position:fixed;inset:0;z-index:50;background:rgba(2,6,14,.55);pointer-events:none}
+#layEd .lebar,#layEd .lepanel{pointer-events:auto}
+.lebar{position:absolute;top:calc(8px + var(--sat));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:6px 10px;background:rgba(4,12,26,.95);border:1px solid var(--cy2);clip-path:var(--cut);white-space:nowrap}
+.lebar b{font-family:"Orbitron","Noto Sans JP",sans-serif;font-size:13px}.lehint{color:var(--mut);font-size:11px}
+.lepanel{position:absolute;top:calc(62px + var(--sat));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:8px 12px;background:rgba(4,12,26,.95);border:1px solid var(--cy2);clip-path:var(--cut);white-space:nowrap}
+body.layedit #tact,body.layedit .stick,body.layedit #hudB{z-index:52}
+body.layedit .stick,body.layedit [data-ctl]{pointer-events:auto!important;cursor:grab;opacity:1!important}
+body.layedit [data-ctl].lesel{outline:2px dashed #ffb547;outline-offset:6px}
+body.layedit #hudB{display:flex!important}
+body.phone .lehint{display:none}
+body.layedit [data-ctl]::after{content:attr(data-label);position:absolute;left:50%;top:calc(100% + 4px);transform:translateX(-50%);white-space:nowrap;font-size:11px;font-weight:700;color:#ffd27a;text-shadow:0 1px 3px #000;pointer-events:none}
+body.layedit .stick::after{top:calc(100% + 4px)}
+.sl b{font-size:15px}.sl small{font-size:12.5px}
 </style>
 <script type="module" src="./main.ts"></script>
 </body>

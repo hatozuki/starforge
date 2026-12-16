@@ -191,12 +191,14 @@ export class Backdrop {
   layers: { ts: Phaser.GameObjects.TileSprite; f: number }[] = [];
   nebC: Phaser.GameObjects.TileSprite; nebW: Phaser.GameObjects.TileSprite; haz = 0;
   bodies: { img: Phaser.GameObjects.Image; wx: number; wy: number; f: number; s: number }[] = [];
-  lastW = 0; lastH = 0; lastZ = 0;
+  lastW = 0; lastH = 0; lastZ = 0; simple = false; dust?: Phaser.GameObjects.TileSprite;
+  /** 背景を軽くする（星雲・塵・遠くの天体を出さない） */
+  setSimple(v: boolean) { this.simple = v; this.nebC.setVisible(!v); this.dust?.setVisible(!v); for (const b of this.bodies) b.img.setVisible(false); }
   /** lite: スマホでは手前の塵の層を省いて描画を軽くする */
   constructor(scene: Phaser.Scene, anchors: { x: number; y: number }[], lite = false) {
     const ts = (k: string, f: number, d: number) => { const t = scene.add.tileSprite(0, 0, 8, 8, k).setScrollFactor(0).setDepth(d); this.layers.push({ ts: t, f }); return t; };
     this.nebC = ts('nebC', 0.03, -30); this.nebW = ts('nebW', 0.03, -29).setAlpha(0);
-    ts('stars0', 0.06, -28); ts('stars1', 0.14, -26); if (!lite) ts('dust', 0.9, -20).setAlpha(0.8);
+    ts('stars0', 0.06, -28); ts('stars1', 0.14, -26); if (!lite) this.dust = ts('dust', 0.9, -20).setAlpha(0.8);
     // 拠点の近くには大きな天体を置く（遠景なのでほとんど動かない）
     const body = (k: string, wx: number, wy: number, f: number, s: number, d: number, add = false) => {
       const img = scene.add.image(0, 0, k).setScrollFactor(0).setDepth(d); if (add) img.setBlendMode(Phaser.BlendModes.ADD); this.bodies.push({ img, wx, wy, f, s }); };
@@ -214,7 +216,8 @@ export class Backdrop {
     }
     for (const { ts, f } of this.layers) ts.setTilePosition(cx * f * z, cy * f * z);
     this.haz += ((hazard ? 1 : 0) - this.haz) * Math.min(1, dt * 1.5);
-    this.nebW.setAlpha(this.haz * 0.95).setVisible(this.haz > 0.01); this.nebC.setAlpha(0.95 - this.haz * 0.6);
+    this.nebW.setAlpha(this.haz * 0.95).setVisible(this.haz > 0.01 && !this.simple); this.nebC.setAlpha(0.95 - this.haz * 0.6);
+    if (this.simple) return;
     for (const b of this.bodies) {
       const x = W / 2 + (b.wx - cx) * b.f, y = H / 2 + (b.wy - cy) * b.f, r = 400 * b.s;
       const vis = inSpace && Math.abs(x - W / 2) < W / z / 2 + r && Math.abs(y - H / 2) < H / z / 2 + r;
@@ -227,6 +230,8 @@ export class Backdrop {
 export class Fx {
   sparks: Phaser.GameObjects.Particles.ParticleEmitter; smoke: Phaser.GameObjects.Particles.ParticleEmitter; shards: Phaser.GameObjects.Particles.ParticleEmitter;
   trails = new Map<number, Phaser.GameObjects.Particles.ParticleEmitter>();
+  /** level: 0=オフ 1=少 2=中 3=多。shake: 画面を揺らすか */
+  level = 3; shake = true; private tick = 0;
   constructor(public scene: Phaser.Scene) {
     this.smoke = scene.add.particles(0, 0, 'smoke', { lifespan: { min: 700, max: 1300 }, speed: { min: 10, max: 70 }, scale: { start: 0.5, end: 1.8 }, alpha: { start: 0.45, end: 0 }, rotate: { min: 0, max: 360 }, emitting: false }).setDepth(7);
     this.shards = scene.add.particles(0, 0, 'shard', { lifespan: { min: 500, max: 1100 }, speed: { min: 80, max: 340 }, scale: { start: 1.4, end: 0.4 }, alpha: { start: 1, end: 0 }, rotate: { start: 0, end: 720 }, emitting: false }).setDepth(8);
@@ -235,6 +240,7 @@ export class Fx {
   }
   /** 機体の噴射の軌跡（色ごとに1つの発生器を使い回す） */
   trail(x: number, y: number, col: number, n = 1, big = false) {
+    if (this.level === 0 || (this.level === 1 && (this.tick++ & 1))) return;
     let e = this.trails.get(col);
     if (!e) { e = this.scene.add.particles(0, 0, 'glow', { lifespan: 420, speed: { min: 2, max: 18 }, scale: { start: 0.34, end: 0 }, alpha: { start: 0.75, end: 0 }, tint: col, blendMode: 'ADD', emitting: false }).setDepth(3); this.trails.set(col, e); }
     e.emitParticleAt(x, y, big ? n * 2 : n);
@@ -243,12 +249,13 @@ export class Fx {
     const s = this.scene, add = Phaser.BlendModes.ADD;
     const fl = s.add.image(x, y, 'glow').setBlendMode(add).setTint(0xffc890).setScale(size * 1.3).setAlpha(0.85).setDepth(9);
     s.tweens.add({ targets: fl, scale: size * 3, alpha: 0, duration: 240, ease: 'Quad.easeOut', onComplete: () => fl.destroy() });
-    if (size >= 0.6) {
+    const L = [0, 0.4, 0.7, 1][this.level];
+    if (size >= 0.6 && this.level > 0) {
       const rg = s.add.image(x, y, 'ring').setBlendMode(add).setTint(0xffc88a).setScale(0.2 * size).setDepth(9);
       s.tweens.add({ targets: rg, scale: 2.4 * size, alpha: 0, duration: 480, ease: 'Cubic.easeOut', onComplete: () => rg.destroy() });
-      this.smoke.explode(Math.round(6 * size), x, y); this.shards.explode(Math.round(8 * size), x, y);
+      if (this.level >= 2) { this.smoke.explode(Math.round(6 * size * L), x, y); this.shards.explode(Math.round(8 * size * L), x, y); }
     }
-    this.sparks.explode(Math.round(size >= 0.6 ? 22 * size : 6), x, y);
-    if (near && size >= 0.6) s.cameras.main.shake(size > 1.2 ? 260 : 140, size > 1.2 ? 0.008 : 0.004);
+    if (L) this.sparks.explode(Math.round((size >= 0.6 ? 22 * size : 6) * L), x, y);
+    if (near && size >= 0.6 && this.shake) s.cameras.main.shake(size > 1.2 ? 260 : 140, size > 1.2 ? 0.008 : 0.004);
   }
 }

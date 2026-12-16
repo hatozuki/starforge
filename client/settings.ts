@@ -1,0 +1,71 @@
+/** 設定の中身（端末に保存）。変えたら onSettings に登録した処理が呼ばれる */
+export type Action = 'up' | 'down' | 'left' | 'right' | 'weapon2' | 'weapon3' | 'boost' | 'interact' | 'facility' | 'inventory' | 'map' | 'chat';
+export type Ctl = 'stick' | 'atk0' | 'atk1' | 'atk2' | 'boost' | 'act';
+export interface Place { x: number; y: number; s: number }
+export interface Settings {
+  gfx: { preset: 'high' | 'mid' | 'low' | 'custom'; particles: number; bg: 'full' | 'simple'; shake: boolean; fps: 30 | 60; vignette: boolean; names: boolean };
+  snd: { master: number; bgm: number; sfx: number; ui: number; mute: boolean; bgPause: boolean; music: boolean; vibrate: boolean };
+  keys: Record<Action, string>;
+  touch: { layout: Record<Ctl, Place>; opacity: number; autoAim: boolean; stickFloat: boolean };
+  hud: { scale: number; radar: number; ping: boolean; coords: boolean; feed: boolean };
+}
+export const ACTION_JA: Record<Action, string> = {
+  up: '前（上）へ移動', down: '後ろ（下）へ移動', left: '左へ移動', right: '右へ移動', weapon2: '武器2（右クリックでも）', weapon3: '武器3', boost: 'ブースト',
+  interact: '入る・開ける・調べる', facility: '拠点の施設を開く', inventory: '持ち物', map: '星図（マップ）', chat: 'チャット',
+};
+export const CTL_JA: Record<Ctl, string> = { stick: '移動スティック', atk0: '武器1', atk1: '武器2', atk2: '武器3', boost: 'ブースト', act: '調べる・施設' };
+export const DEFAULT_KEYS: Record<Action, string> = {
+  up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', weapon2: 'KeyQ', weapon3: 'Space', boost: 'ShiftLeft',
+  interact: 'KeyF', facility: 'KeyC', inventory: 'KeyE', map: 'KeyM', chat: 'Enter',
+};
+/** 画面の横・縦に対する位置（0〜1）と大きさ（1 = 標準） */
+export const DEFAULT_LAYOUT: Record<Ctl, Place> = {
+  stick: { x: 0.13, y: 0.72, s: 1 }, atk0: { x: 0.925, y: 0.83, s: 1 }, atk1: { x: 0.81, y: 0.88, s: 1 },
+  atk2: { x: 0.835, y: 0.68, s: 1 }, boost: { x: 0.94, y: 0.6, s: 1 }, act: { x: 0.86, y: 0.4, s: 1 },
+};
+export const PRESETS = {
+  high: { particles: 3, bg: 'full', shake: true, fps: 60 },
+  mid: { particles: 2, bg: 'full', shake: true, fps: 60 },
+  low: { particles: 1, bg: 'simple', shake: false, fps: 30 },
+} as const;
+const touchDev = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+function defaults(): Settings {
+  return {
+    gfx: { preset: touchDev ? 'mid' : 'high', ...PRESETS[touchDev ? 'mid' : 'high'], vignette: true, names: true } as Settings['gfx'],
+    snd: { master: 80, bgm: 60, sfx: 80, ui: 60, mute: false, bgPause: true, music: true, vibrate: true },
+    keys: { ...DEFAULT_KEYS },
+    touch: { layout: JSON.parse(JSON.stringify(DEFAULT_LAYOUT)), opacity: 0.9, autoAim: true, stickFloat: true },
+    hud: { scale: 100, radar: 100, ping: true, coords: true, feed: true },
+  };
+}
+function load(): Settings {
+  const d = defaults();
+  try {
+    const s = JSON.parse(localStorage.getItem('sf_settings') || '{}');
+    for (const k of Object.keys(d) as (keyof Settings)[]) if (s[k] && typeof s[k] === 'object') Object.assign(d[k], s[k]);
+    d.keys = { ...DEFAULT_KEYS, ...d.keys }; d.touch.layout = { ...JSON.parse(JSON.stringify(DEFAULT_LAYOUT)), ...d.touch.layout };
+  } catch { /* 壊れていたら初期値 */ }
+  return d;
+}
+export const settings: Settings = load();
+const subs: (() => void)[] = [];
+export const onSettings = (f: () => void) => { subs.push(f); };
+export function saveSettings() {
+  try { localStorage.setItem('sf_settings', JSON.stringify(settings)); } catch { /* 保存できなくても動く */ }
+  for (const f of subs) f();
+}
+export function resetSettings(part?: keyof Settings) {
+  const d = defaults();
+  if (part) (settings as any)[part] = d[part]; else Object.assign(settings, d);
+  saveSettings();
+}
+/** キーの表示名 */
+export function keyName(code: string) {
+  const m: Record<string, string> = { Space: 'Space', ShiftLeft: '左Shift', ShiftRight: '右Shift', ControlLeft: '左Ctrl', ControlRight: '右Ctrl', AltLeft: '左Alt', AltRight: '右Alt',
+    Enter: 'Enter', Tab: 'Tab', Backspace: 'BS', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', CapsLock: 'Caps', Escape: 'Esc' };
+  if (m[code]) return m[code];
+  if (code.startsWith('Key')) return code.slice(3);
+  if (code.startsWith('Digit')) return code.slice(5);
+  if (code.startsWith('Numpad')) return 'テンキー' + code.slice(6);
+  return code;
+}

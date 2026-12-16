@@ -340,6 +340,7 @@ assert.ok(B.x > bx + 50, '再接続後、番号1からの操作が受け付け�
   assert.equal(item('laser_mk1~9~zz'), undefined); assert.equal(item('ore_iron~1~ab'), undefined); ok('おかしなキーのアイテムは存在しない扱い');
   const two = { atkC: rollKey('laser_mk1', rnd, 0, 1), atkL: rollKey('laser_mk1', rnd, 0, 3) } as any;
   assert.equal(weaponGroups(two).length, 1); ok('同じ武器なら個体値が違ってもボタンは1つ');
+  assert.deepEqual(weaponGroups({ atkC: 'laser_mk1', atkL: 'laser_mk2', atkR: 'missile_launcher' } as any).map(g => g.slots.length), [2, 1]); ok('レーザーとレーザー Mk2 は同じボタン');
   // 製作で決まる
   if (!A.alive) run(16); A.combat = 0; wipe(A); (store as any).tx(() => { (store as any).add(A.acc, 'alloy', 'storage', 5, 'test'); (store as any).add(A.acc, 'circuit', 'storage', 2, 'test'); });
   stn(A, { t: 'st', k: 'craft', def: 'minigun', n: 1 }); const made = Object.keys(store.get(A.acc, 'storage')).find(d => baseOf(d) === 'minigun')!;

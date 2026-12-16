@@ -14,7 +14,8 @@
     "test": "tsx tests/rules.test.ts",
     "bots": "tsx tools/bots.ts",
     "sim": "tsx tools/sim.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "audio": "python3 tools/audio/music.py && python3 tools/audio/sfx.py"
   },
   "dependencies": {
     "@fontsource/orbitron": "^5.3.1",

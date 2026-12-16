@@ -28,11 +28,14 @@ export const FRAME = { hp: 120, equipKg: 9, speed: 230, turn: 8, cargoKg: 25, ca
 /** アウトフィッターに保存できる機体のセットの数 */
 export const LOADOUT_SLOTS = 10;
 /** 攻撃枠を武器の種類ごとにまとめる。同じ武器は1つのボタンで一緒に撃つ（ボタンは最大3つ） */
+/** ボタンをまとめる単位。レーザー系は1つにまとめる */
+export const weaponFamily = (d: string) => { const b = baseOf(d); return b === 'laser_mk2' ? 'laser_mk1' : b; };
 export function weaponGroups(eq: Equip): { def: string; slots: Slot[] }[] {
   const out: { def: string; slots: Slot[] }[] = [];
   for (const s of ['atkC', 'atkL', 'atkR'] as Slot[]) {
     const d = eq[s]; if (!d) continue;
-    const g = out.find(o => baseOf(o.def) === baseOf(d)); if (g) g.slots.push(s); else out.push({ def: d, slots: [s] });   // 同じ武器なら個体値が違っても1つのボタン
+    // 同じ武器なら個体値が違っても1つのボタン。レーザーとレーザー Mk2 も同じボタン（撃つ弾はそれぞれの枠の武器のもの）
+    const g = out.find(o => weaponFamily(o.def) === weaponFamily(d)); if (g) g.slots.push(s); else out.push({ def: d, slots: [s] });
   }
   return out;
 }
