@@ -17,7 +17,7 @@ export interface CStation {
   def?: string; slot?: string; n?: number; price?: number; id?: number; mode?: '1v1' | '2v2'; from?: string; to?: string; name?: string;
 }
 export interface CChat { t: 'chat'; m: string; }
-export interface CPing { t: 'ping'; c: number; }
+export interface CPing { t: 'ping'; c: number; lag?: number }
 /** ランキングを見る・報酬を受け取る */
 export interface CRank { t: 'rank' }
 export interface CClaim { t: 'claim'; id: number }
@@ -52,7 +52,8 @@ export type GameEvent =
   | { k: 'guard'; x: number; y: number; d: number; id: number }
   | { k: 'msg'; m: string }
   | { k: 'chat'; n: string; m: string };
-export interface SSnap { t: 'snap'; k: number; ack: number; you: YouState; e: Ent[]; g: number[]; ev: GameEvent[]; }
+/** you は前回から変わった所だけ（毎回あるのは位置など）。e も変わった実体だけで、x は見えなくなった実体 */
+export interface SSnap { t: 'snap'; k: number; ack: number; you: YouState; e: Ent[]; g?: number[]; x?: number[]; ev?: GameEvent[]; }
 export interface SMarket { t: 'market'; list: { id: number; name: string; def: string; qty: number; price: number; mine: boolean }[]; }
 export interface SToast { t: 'toast'; m: string; ok: boolean; }
 export interface RankRow { acc: number; name: string; color: string; rating: number; kills: number; deaths: number; dmg: number }

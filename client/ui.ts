@@ -273,5 +273,10 @@ export function setupChat() {
     if (e.key === 'Enter') { if (input.value.trim()) S.send({ t: 'chat', m: input.value }); input.value = ''; input.blur(); $('#chat').classList.add('hide'); }
     if (e.key === 'Escape') { input.blur(); $('#chat').classList.add('hide'); }
   };
+  // 入力をやめたら（ほかの所を押した・キーボードを閉じた）チャット欄も閉じる
+  input.onblur = () => setTimeout(() => { if (document.activeElement !== input) $('#chat').classList.add('hide'); }, 120);
 }
-export function openChat() { $('#chat').classList.remove('hide'); ($('#chatIn') as HTMLInputElement).focus(); }
+export function openChat() {
+  if (!$('#chat').classList.contains('hide')) { ($('#chatIn') as HTMLInputElement).blur(); return; }   // もう一度押すと閉じる
+  $('#chat').classList.remove('hide'); ($('#chatIn') as HTMLInputElement).focus();
+}

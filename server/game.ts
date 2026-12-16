@@ -14,6 +14,10 @@ import type { RankRow, STop } from '../shared/protocol';
 /** busy: 回線が詰まっている（まだ送れていないデータが多い）。そのときは古くなる画面更新を送らずに待つ */
 export interface Conn { send(m: ServerMsg): void; close(): void; busy?(): boolean; }
 
+/** 自分の状態のうち、あまり変わらない物（変わった時だけ送る） */
+const SLOW_YOU = ['wcd', 'cargo', 'ammo', 'safeHold', 'near', 'fac', 'safe', 'docked', 'alive', 'rs', 'inv', 'cb', 'stun', 'ar', 'hp'];
+/** 敵の位置を覚えておくtick数（約0.5秒。ラグの補正はここまで） */
+const HIST = 16;
 /** 入力が途切れたとき、その機体の計算を待つ最大tick数（200ミリ秒） */
 const HOLD_TICKS = 6;
 export interface Player extends ShipState {
@@ -21,13 +25,15 @@ export interface Player extends ShipState {
   hp: number; inv: number; alive: boolean; rs: number; wcd: Record<string, number>; flareCd: number; stun: number;
   cargo: Cargo; ammo: Cargo; safe: Cargo; equip: Equip; st: ShipStats; home: number; docked: boolean; fac: FacKind | ''; openBox: number; fuelLoad: number;
   inputs: Input[]; last: Input; ack: number; combat: number; conn: Conn | null; dcAt: number; ev: GameEvent[];
-  knownB: Set<number>; knownP: Set<number>; team: number; saveT: number; chatT: number; warnT: number; lastHitBy: number; credit: number; starve: number; token?: string;
+  knownB: Set<number>; knownP: Set<number>; team: number; saveT: number; chatT: number; warnT: number; lastHitBy: number; credit: number; starve: number; token?: string; lagMs?: number;
+  /** 前回その人に送った中身（変わっていない物は送らない） */ sentE?: Map<number, string>; sentY?: Record<string, string>; snapN?: number;
 }
-interface Bullet { kind: 2; id: number; x: number; y: number; vx: number; vy: number; life: number; owner: number; fromPlayer: boolean; dmg: number; team: number; }
+/** lag = 撃った人の画面の遅れ（tick）。敵には、その人の画面に見えていた位置でも当たる（ラグの補正） */
+interface Bullet { kind: 2; id: number; x: number; y: number; vx: number; vy: number; life: number; owner: number; fromPlayer: boolean; dmg: number; team: number; lag?: number; }
 interface Mine { kind: 5; id: number; x: number; y: number; owner: number; arm: number; life: number; dmg: number; r: number; team: number; }
 interface Missile { kind: 6; id: number; x: number; y: number; vx: number; vy: number; a: number; life: number; owner: number; dmg: number; team: number; }
 /** t = 敵の種類（shared/enemies.ts の番号）、gr = 使っている装備のレアリティ(0〜4)、cds = 攻撃ごとの待ち時間 */
-interface Enemy { kind: 3; id: number; x: number; y: number; vx: number; vy: number; a: number; hp: number; max: number; cds: number[]; t: number; gr: number; sp: number; blink: number; shielded: boolean; spin: number; lvl: number; hx: number; hy: number; phase: number; stun: number; dungeon?: Dungeon; }
+interface Enemy { kind: 3; id: number; x: number; y: number; vx: number; vy: number; a: number; hp: number; max: number; cds: number[]; t: number; gr: number; sp: number; blink: number; shielded: boolean; spin: number; lvl: number; hx: number; hy: number; phase: number; stun: number; dungeon?: Dungeon; tr?: Float32Array; }
 /** roll = 敵の落とし物。部品は拾った瞬間にレアリティと個体値が決まる（値が大きいほど良い物が出やすい） */
 interface Wreck { kind: 4; id: number; x: number; y: number; cargo: Cargo; expire: number; noPick?: number; noPickUntil?: number; roll?: number; }
 interface Chest { kind: 7; id: number; x: number; y: number; opened: boolean; loot: Cargo; }
@@ -93,7 +99,7 @@ export class World {
       // 同じ口座で別の端末から入ったら、前の端末は切る（自動でつなぎ直して取り合いにならないよう、理由を伝える）
       if (p.conn && p.conn !== conn) { p.conn.send({ t: 'err', m: 'ほかの端末で同じ口座にログインしたため、この端末は切断しました。こちらで続けるには「出撃」を押してください。' }); p.conn.close(); }
       // ack=0: 画面を開き直すと入力の通し番号が1から始まるので、受け取り済みの番号も戻す（戻さないと操作が全部捨てられる）
-      Object.assign(p, { conn, dcAt: 0, name, color, inputs: [], last: { ...IDLE, a: p.a }, ack: 0, knownB: new Set(), knownP: new Set(), credit: 1, starve: 0 });
+      Object.assign(p, { conn, dcAt: 0, name, color, inputs: [], last: { ...IDLE, a: p.a }, ack: 0, knownB: new Set(), knownP: new Set(), credit: 1, starve: 0, sentE: new Map(), sentY: {} });
     } else {
       const row = this.store.account(acc.id);
       p = {
@@ -178,7 +184,7 @@ export class World {
     if (!p.room.players.size) p.room.emptySince = Date.now();
     room.players.add(p); p.room = room;
     Object.assign(p, { x, y, vx: 0, vy: 0, docked: false, fac: '', openBox: 0, inv: 3 });   // 部屋に入った直後は3秒無敵
-    p.knownB = new Set(); p.knownP = new Set();
+    p.knownB = new Set(); p.knownP = new Set(); p.sentE = new Map(); p.sentY = {};
     this.sendRoom(p);
   }
   private spawnAtHome(p: Player) {
@@ -550,7 +556,7 @@ export class World {
     const t = ENEMY_INDEX.get(type) ?? 0, T = ENEMY_TYPES[t], gr = rollRarity(R, lvl * 0.15 + luck * 0.8);
     const id = this.id(), hp = Math.round(T.hp * LEVEL.hp(lvl) * GEAR.hp(gr));
     room.enemies.set(id, { kind: 3, id, x, y, vx: 0, vy: 0, a: R() * 6, hp, max: hp, cds: T.attacks.map(() => 0.8 + R() * 1.6), t, gr, sp: T.speed * (0.9 + R() * 0.2),
-      blink: 3 + R() * 3, shielded: false, spin: R() * 6, lvl, hx: x, hy: y, phase: R() * 6, stun: 0, dungeon: d });
+      blink: 3 + R() * 3, shielded: false, spin: R() * 6, lvl, hx: x, hy: y, phase: R() * 6, stun: 0, dungeon: d, tr: new Float32Array(HIST * 2) });
   }
 
   // ======================= 1 tick =======================
@@ -567,7 +573,8 @@ export class World {
     this.wakeSpace(now);
     for (const room of [...this.rooms.values()]) try {
       if (this.tick % 15 === 0) for (const e of room.enemies.values()) e.shielded = false;
-      for (const e of room.enemies.values()) this.stepEnemy(room, e);
+      const hk = (this.tick % HIST) * 2;
+      for (const e of room.enemies.values()) { this.stepEnemy(room, e); if (e.tr) { e.tr[hk] = e.x; e.tr[hk + 1] = e.y; } }   // 過去の位置を覚えておく（ラグの補正用）
       this.stepMissiles(room); this.stepMines(room); this.stepBullets(room);
       for (const w of room.wrecks.values()) if (w.expire < now) room.wrecks.delete(w.id);
       if (room.match && (now > room.match.endAt || room.match.score.some(s => s >= room.match!.goal))) this.endMatch(room);
@@ -594,7 +601,7 @@ export class World {
     if (st.kind === 'bullet') {
       const base = st.aim && Number.isFinite(i.a) ? i.a : p.a;
       const a = base + (R() - 0.5) * 2 * (st.spread ?? 0), ca = Math.cos(a), sa = Math.sin(a), sp = st.speed ?? 900;
-      room.bullets.push({ kind: 2, id: this.id(), x: ox + ca * 6, y: oy + sa * 6, vx: ca * sp + p.vx * 0.3, vy: sa * sp + p.vy * 0.3, life: st.life ?? 0.9, owner: p.id, fromPlayer: true, dmg: st.dmg ?? 8, team: p.team });
+      room.bullets.push({ kind: 2, id: this.id(), x: ox + ca * 6, y: oy + sa * 6, vx: ca * sp + p.vx * 0.3, vy: sa * sp + p.vy * 0.3, life: st.life ?? 0.9, owner: p.id, fromPlayer: true, dmg: st.dmg ?? 8, team: p.team, lag: Math.min(HIST - 1, Math.round(((p.lagMs ?? 0) / 1000) * TICK_HZ)) });
     } else if (st.kind === 'missile') {
       const id = this.id(); room.missiles.set(id, { kind: 6, id, x: ox, y: oy, vx: c * (st.speed ?? 430), vy: s * (st.speed ?? 430), a: p.a, life: st.life ?? 2.6, owner: p.id, dmg: st.dmg ?? 28, team: p.team });
     } else if (st.kind === 'mine') {
@@ -879,6 +886,8 @@ export class World {
     this.pings = { t: 'pings' as const, list: [...by.values()] };
   }
   pings: ServerMsg | null = null; onlineDirty = false;
+  /** 画面の遅れ（通信の片道＋表示の遅れ、ミリ秒）。弾が敵に当たったかの補正に使う */
+  setLag(p: Player, ms: unknown) { const v = Number(ms); if (Number.isFinite(v)) p.lagMs = Math.max(0, Math.min(500, v)); }
   /** 参加者の一覧（入った・出た・5秒ごと）。ログアウトしたら位置の共有からも外す */
   private sendOnline() {
     const was = this.onlineDirty; this.onlineDirty = false;
@@ -950,7 +959,7 @@ export class World {
         }
         if (dead && b.life > 0) this.near(room, b, { k: 'hit', x: Math.round(b.x), y: Math.round(b.y) });
       }
-      if (!dead) for (const e of room.grid.near(b.x, b.y, 60)) {
+      if (!dead) for (const e of room.grid.near(b.x, b.y, 60 + (b.lag ?? 0) * 14)) {
         if (e.id === b.owner) continue;
         if (e.kind === 1) {
           if (!e.alive || d2(b, e) > (SHIP.radius + BULLET_RADIUS) ** 2) continue;
@@ -959,7 +968,13 @@ export class World {
           this.near(room, b, { k: 'hit', x: Math.round(b.x), y: Math.round(b.y) }); dead = true; break;
         }
         if (e.kind === 3 && b.fromPlayer) {
-          if (d2(b, e) > (ENEMY_TYPES[e.t].r + BULLET_RADIUS) ** 2) continue;
+          const R2 = (ENEMY_TYPES[e.t].r + BULLET_RADIUS) ** 2;
+          let hit = d2(b, e) <= R2;
+          if (!hit && b.lag && e.tr) {      // 撃った人の画面では、敵はまだ少し前の位置にいた → そこでも当たりにする
+            const k = (((this.tick - b.lag) % HIST) + HIST) % HIST * 2, hx = e.tr[k], hy = e.tr[k + 1];
+            if (hx || hy) hit = (b.x - hx) ** 2 + (b.y - hy) ** 2 <= R2;
+          }
+          if (!hit) continue;
           this.hurtEnemy(room, e, b.dmg); this.near(room, b, { k: 'hit', x: Math.round(b.x), y: Math.round(b.y) }); dead = true; break;
         }
       }
@@ -1069,7 +1084,20 @@ export class World {
           cargo: p.cargo, ammo: p.ammo, safeHold: p.safe, near: this.nearHint(p), fac: p.fac,
           ar: m ? { s0: m.score[0], s1: m.score[1], left: Math.max(0, Math.round((m.endAt - Date.now()) / 1000)), goal: m.goal } : undefined,
         };
-        p.conn.send({ t: 'snap', k: this.tick, ack: p.ack, you, e, g, ev: p.ev.splice(0) });
+        // 通信を軽くする: 前回と同じ実体・同じ値は送らない（画面側は前回の値を使い続ける）
+        const sentE = (p.sentE ??= new Map()), out: Ent[] = [], vis = new Set<number>();
+        for (const en of e) {
+          if (en[1] === 2) { out.push(en); continue; }
+          const id = en[0] as number, js = JSON.stringify(en); vis.add(id);
+          if (sentE.get(id) !== js) { sentE.set(id, js); out.push(en); }
+        }
+        const x: number[] = []; for (const id of sentE.keys()) if (!vis.has(id)) { sentE.delete(id); x.push(id); }
+        const sentY = (p.sentY ??= {}), yo = you as any;
+        if ((p.snapN = (p.snapN ?? 0) + 1) % 45 === 0) for (const k in sentY) delete sentY[k];   // 3秒ごとに全部送り直す（念のため）
+        for (const k of SLOW_YOU) { const js = JSON.stringify(yo[k] ?? null); if (sentY[k] === js) delete yo[k]; else { sentY[k] = js; if (yo[k] === undefined) yo[k] = null; } }
+        const msg: any = { t: 'snap', k: this.tick, ack: p.ack, you, e: out };
+        if (g.length) msg.g = g; if (x.length) msg.x = x; if (p.ev.length) msg.ev = p.ev.splice(0);
+        p.conn.send(msg);
       }
     }
   }

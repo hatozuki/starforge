@@ -108,6 +108,8 @@ wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
     const now = performance.now(), dt = (now - lastT) / 1000; lastT = now;
     inTok = Math.min(120, inTok + dt * 45); otherTok = Math.min(40, otherTok + dt * 12);
     let m: any; try { m = JSON.parse(String(raw)); } catch { return; }
+    // 操作は [0, 通し番号, 左右×100, 上下×100, 向き×1000, 武器, ブースト] の短い形でも受け取る
+    if (Array.isArray(m) && m[0] === 0 && m.length === 7) m = { t: 'in', s: m[1], mx: m[2] / 100, my: m[3] / 100, a: m[4] / 1000, w: m[5], b: m[6] };
     if (!m || typeof m !== 'object') return;
     if (m.t === 'in') { if (--inTok < 0) return; } else if (--otherTok < 0) return;
     if (!m || typeof m !== 'object') return;
@@ -162,7 +164,7 @@ wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
       else if (m.t === 'rank') world.sendRank(player);
       else if (m.t === 'acct') void acct(m);
       else if (m.t === 'claim') world.claim(player, Number(m.id));
-      else if (m.t === 'ping') conn.send({ t: 'pong', c: Number(m.c) || 0, s: Date.now() });
+      else if (m.t === 'ping') { world.setLag(player, m.lag); conn.send({ t: 'pong', c: Number(m.c) || 0, s: Date.now() }); }
     } catch (e) { if (!(e instanceof Refuse)) console.error('message', m.t, m.k, e); }
   });
   ws.on('close', () => {

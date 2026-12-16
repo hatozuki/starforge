@@ -1,7 +1,7 @@
 // 星図（全体マップ）。ドラッグで移動、ホイール・ピンチ・ボタンで拡大縮小、タップで場所の情報 → 目的地にする。
 // 拠点・発見したダンジョン（種類ごとの形）・自分の保管箱・目的地までの線と距離を描く。
 import { WORLD_SIZE } from '../shared/constants';
-import { DUNGEONS, DUNGEON_LABEL, STATIONS, type DungeonKind } from '../shared/world';
+import { DUNGEONS, DUNGEON_LABEL, FACILITIES, FAC_COLOR, FAC_DESC, FAC_LABEL, STATIONS, type DungeonKind } from '../shared/world';
 import { shipStats } from '../shared/defs';
 import { S, el } from './state';
 
@@ -107,6 +107,17 @@ function paint(m: Me) {
     g.fillStyle = '#5be37d'; g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill(); g.strokeStyle = '#0a1a10'; g.lineWidth = 2; g.stroke();
     g.font = 'bold 12px sans-serif'; g.textAlign = 'center'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.7)'; const nm = s.name.split(' ').pop() ?? s.name; g.strokeText(nm, x, y - 11); g.fillStyle = '#bff5cf'; g.fillText(nm, x, y - 11);
   }
+  // セーフティエリアの施設（近づいて拡大すると見える）。どこで何ができるか
+  if (filters.station) for (const f of FACILITIES) {
+    const [x, y] = W2S(f.x, f.y); if (x < -60 || y < -60 || x > w + 60 || y > h + 60) continue;
+    const rr = f.r * cam.sc, col = '#' + FAC_COLOR[f.kind].toString(16).padStart(6, '0');
+    if (rr < 2.5) continue;
+    g.fillStyle = col + '33'; g.strokeStyle = col; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, Math.max(4, rr), 0, 7); g.fill(); g.stroke();
+    if (rr > 5) {
+      const lb = FAC_LABEL[f.kind]; g.font = `bold ${rr > 16 ? 12 : 10}px sans-serif`; g.textAlign = 'center'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.8)';
+      g.strokeText(lb, x, y + Math.max(4, rr) + 13); g.fillStyle = col; g.fillText(lb, x, y + Math.max(4, rr) + 13);
+    }
+  }
   // ダンジョン（種類ごとの形と色。入った所は白い輪、攻略した所は金の✓）
   if (filters.dungeon) for (const d of DUNGEONS) {
     const f = S.found.get(d.id); if (!f || (!filters.cleared && f.c)) continue;
@@ -189,6 +200,7 @@ function pickAt(px: number, py: number): Sel {
   if (filters.station) for (const s of STATIONS) { const q = (s.x - x) ** 2 + (s.y - y) ** 2; if (q < bd) { bd = q; best = { x: s.x, y: s.y, title: s.name, sub: 'セーフティエリア。ドック・倉庫・アウトフィッター・ファブリケーター・トレーディングポスト・コロシアムがある', color: '#5be37d', kind: 'station' }; } }
   if (filters.box) for (const [id, bx, by, n, left] of S.prof.boxes ?? []) { const q = (bx - x) ** 2 + (by - y) ** 2; if (q < bd) { bd = q; best = { x: bx, y: by, title: `保管箱 #${id}`, sub: `自分の保管箱（${n}/15マス）。ほかの人には残骸に見える`, extra: left >= 0 ? `⚠ 攻撃されて偽装が解けた。あと${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}でだれでも開けられる` : undefined, color: left >= 0 ? '#ff5d5d' : '#ffb547', kind: 'box' }; } }
   if (filters.dungeon) for (const d of DUNGEONS) { const f = S.found.get(d.id); if (!f || (!filters.cleared && f.c)) continue; const q = (d.x - x) ** 2 + (d.y - y) ** 2; if (q < bd) { bd = q; best = { x: d.x, y: d.y, title: `${DUNGEON_LABEL[d.kind]} Lv${d.level}`, sub: f.c ? `攻略済み（${f.c}回）` : f.e ? '入ったことがある' : '発見済み（まだ入っていない）', color: KIND_COLOR[d.kind], kind: d.kind }; } }
+  if (filters.station) for (const f of FACILITIES) { const q = (f.x - x) ** 2 + (f.y - y) ** 2; if (q < Math.max(bd, (f.r * 1.1) ** 2) && f.r * cam.sc > 2.5) { bd = q; best = { x: f.x, y: f.y, title: FAC_LABEL[f.kind], sub: `${FAC_DESC[f.kind]}。円の中に入ると使えます`, color: '#' + FAC_COLOR[f.kind].toString(16).padStart(6, '0'), kind: 'point' }; } }
   if (S.top && S.top.acc !== S.myAcc) { const q = (S.top.x - x) ** 2 + (S.top.y - y) ** 2; if (q < bd) { bd = q; best = { x: S.top.x, y: S.top.y, title: `👑 ランキング1位 ${S.top.name}`, sub: `強さ ${S.top.rating}pt。1位の位置はいつでも全員に見えます。倒すと多くのポイントがもらえます`, color: '#ffd36a', kind: 'point' }; } }
   if (filters.players) for (const [acc, name, color, hist] of S.pings) {
     if (acc === S.myAcc || !hist.length) continue;

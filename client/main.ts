@@ -164,21 +164,21 @@ addEventListener('online', () => { if (wantOnline) reconnectNow(); });
 // サーバーからは1秒に15回届くはず。4秒以上何も来なければ止まっているとみなす
 setInterval(() => { if (wantOnline && ws?.readyState === 1 && document.visibilityState === 'visible' && performance.now() - lastMsgAt > 4000) reconnectNow(); }, 1000);
 S.send = (m: object) => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); };
-setInterval(() => S.send({ t: 'ping', c: performance.now() }), 2000);
+setInterval(() => S.send({ t: 'ping', c: performance.now(), lag: Math.round(pingMs / 2 + interpDelay * 1000) }), 2000);
 
 let lastEquip = '';
 function onMsg(m: ServerMsg) {
   switch (m.t) {
     case 'welcome':
       S.myId = m.id; S.name = m.name; S.color = m.color; S.myAcc = m.acc ?? 0; store.set('sf_token', m.token); store.set('sf_name', m.name); store.set('sf_color', m.color); myName = m.name; myColor = m.color; renderAccount(); $<HTMLInputElement>('#name').value = m.name;
-      pending.length = 0; snaps.length = 0; havePred = false; clockOff = NaN;
+      pending.length = 0; snaps.length = 0; havePred = false; clockOff = NaN; entState.clear(); S.you = null;
       $('#login').classList.add('hide'); $('#titleIcons').classList.add('hide'); $('#netmsg').textContent = ''; $('#codeIssue').classList.remove('hide');
       for (const id of ['#hudL', '#radar', '#radarSweep', '#feed', '#hudB', '#menuIcons']) $(id).classList.remove('hide');
       if (TOUCH) setupTouch();
       startGame(); break;
     case 'room':
       S.layout = m.layout; S.dungeon = m.dungeon ?? 0; S.team = m.team ?? 0;
-      pending.length = 0; snaps.length = 0; havePred = false; clockOff = NaN; clearBullets(); sfx('warp');
+      pending.length = 0; snaps.length = 0; havePred = false; clockOff = NaN; clearBullets(); sfx('warp'); entState.clear();
       scene?.buildRoom(); closeMenu();
       break;
     case 'prof': {
@@ -232,7 +232,7 @@ function onSnap(s: SSnap) {
   if (s.you.fac !== lastFac) { if (chestOpen() && !chestIsBox()) closeChest(); closeMenu(); }   // 施設を出たらその施設の画面は閉じる
   lastFac = s.you.fac;
   if (chestIsBox() && !s.you.near.startsWith('box:')) closeChest();                              // 保管箱から離れたら閉じる
-  S.you = s.you;
+  S.you = { ...(S.you ?? {}), ...s.you } as typeof s.you;   // 変わった所だけ届く
   Object.assign(me, { x: s.you.x, y: s.you.y, vx: s.you.vx, vy: s.you.vy, en: s.you.en, fuel: s.you.fuel, a: s.you.a });
   while (pending.length && pending[0].s <= s.ack) pending.shift();
   if (s.you.alive) { const env = moveEnv(); for (const i of pending) stepShip(me, i, DT, env); }
@@ -247,7 +247,7 @@ function onSnap(s: SSnap) {
     clockOff += (sample - clockOff) * (sample > clockOff ? 0.5 : 0.01);
     jitter += (Math.min(0.5, clockOff - sample) - jitter) * 0.08;
   }
-  const ents = new Map<number, Ent>();
+  for (const id of s.x ?? []) entState.delete(id);   // 見えなくなった物
   for (const e of s.e) {
     const id = e[0] as number;
     if (e[1] === 2) {
@@ -257,13 +257,16 @@ function onSnap(s: SSnap) {
       }
     } else {
       if (e[1] === 1 && e.length > 9) pmeta.set(id, { color: String(e[10]), name: String(e[11]) });
-      ents.set(id, e);
+      entState.set(id, e);
     }
   }
-  for (const id of s.g) { bullets.get(id)?.spr?.destroy(); bullets.delete(id); }
+  for (const id of s.g ?? []) { bullets.get(id)?.spr?.destroy(); bullets.delete(id); }
+  const ents = new Map(entState);   // 変わっていない物は前回のまま
   snaps.push({ time: t, ents }); if (snaps.length > 12) snaps.shift();
-  events.push(...s.ev);
+  if (s.ev) events.push(...s.ev);
 }
+/** いま見えている実体（サーバーは変わった物だけ送ってくるので、ここに積み重ねる） */
+const entState = new Map<number, Ent>();
 const estServerTime = () => performance.now() / 1000 + (Number.isNaN(clockOff) ? 0 : clockOff);
 /** 他の機体を表示する遅れ。回線が安定していれば短く（約0.09秒）、揺れていれば長く（最大0.35秒）してカクつきを防ぐ */
 const targetDelay = () => Math.min(0.35, Math.max(0.09, SNAP_EVERY / TICK_HZ + jitter * 2.2 + 0.02));
@@ -376,7 +379,7 @@ setInterval(() => {                         // 1秒に30回、入力を作って
       if (shot) sfx(shot, { rate: 0.94 + Math.random() * 0.12, vol: 0.8 });
     });
   }
-  S.send({ t: 'in', ...i });
+  S.send([0, i.s, Math.round(i.mx * 100), Math.round(i.my * 100), Math.round(i.a * 1000), i.w, i.b]);   // 操作は数字の並びで送る（約半分の大きさ）
 }, 1000 / TICK_HZ);
 
 /** スマホの操作（ブロスタ・原神ふう）
@@ -446,7 +449,15 @@ function autoAim(): number | null {
     if (v.t !== 3 && v.t !== 1) continue;
     if (v.t === 1 && S.layout.kind === 'space' && (safeAt(v.spr.x, v.spr.y) || safeAt(me.x, me.y))) continue;
     if (!v.spr.visible) continue;
-    const q = (v.spr.x - me.x) ** 2 + (v.spr.y - me.y) ** 2; if (q < bd) { bd = q; best = Math.atan2(v.spr.y - me.y, v.spr.x - me.x); }
+    // 動いている相手は、弾が届くまでに進む分だけ先を狙う（プレイヤーは画面の遅れの分も）
+    const o = v as View & { lx?: number; ly?: number; lt?: number; vx?: number; vy?: number }, now = performance.now();
+    if (o.lt && now - o.lt > 1) { const k = Math.min(1, (now - o.lt) / 120); o.vx = (o.vx ?? 0) * (1 - k) + ((v.spr.x - o.lx!) / ((now - o.lt) / 1000)) * k; o.vy = (o.vy ?? 0) * (1 - k) + ((v.spr.y - o.ly!) / ((now - o.lt) / 1000)) * k; }
+    o.lx = v.spr.x; o.ly = v.spr.y; o.lt = now;
+    const q = (v.spr.x - me.x) ** 2 + (v.spr.y - me.y) ** 2;
+    if (q < bd) {
+      const ahead = Math.sqrt(q) / 900 + (v.t === 1 ? interpDelay + pingMs / 2000 : 0), vx = Math.max(-500, Math.min(500, o.vx ?? 0)), vy = Math.max(-500, Math.min(500, o.vy ?? 0));
+      bd = q; best = Math.atan2(v.spr.y + vy * ahead - me.y, v.spr.x + vx * ahead - me.x);
+    }
   }
   return best;
 }
