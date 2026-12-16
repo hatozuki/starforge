@@ -356,6 +356,7 @@ export class World {
     });
     p.cargo = cargo; p.safe = safe; this.recalc(p);
     const from = (['cargo', 'safe'] as const).filter(l => Object.keys(used[l]).length).map(l => l === 'cargo' ? '戦利品・物資保管庫' : 'メモリーバンク');
+    p.conn?.send({ t: 'made', items: outs.length ? outs.map(k => [k, 1] as [string, number]) : [[r.out, r.n * times]], dest: dest as 'storage' | 'cargo' });
     this.toast(p, `製作: ${itemName(r.out)}×${r.n * times}` + (outs.length ? `（${outs.map(k => RARITY[item(k)?.rarity ?? 0]).join('・')}）` : '')
       + `${dest === 'cargo' ? '　→ 倉庫がいっぱいなので戦利品・物資保管庫へ' : '　→ 物資保管倉庫へ'}${from.length ? `（${from.join('・')}の材料も使った）` : ''}`);
   }

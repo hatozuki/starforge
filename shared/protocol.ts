@@ -50,9 +50,11 @@ export type GameEvent =
 export interface SSnap { t: 'snap'; k: number; ack: number; you: YouState; e: Ent[]; g: number[]; ev: GameEvent[]; }
 export interface SMarket { t: 'market'; list: { id: number; name: string; def: string; qty: number; price: number; mine: boolean }[]; }
 export interface SToast { t: 'toast'; m: string; ok: boolean; }
+/** 製作でできた物（画面で演出して見せる）。items: [アイテム, 個数] */
+export interface SMade { t: 'made'; items: [string, number][]; dest: 'storage' | 'cargo' }
 export interface SCode { t: 'code'; code: string; exp: number; }
 /** 発見済みのダンジョン一覧: [id, 入ったことがある(0/1), 攻略した回数] */
 export interface SMap { t: 'map'; found: [number, number, number][]; }
 export interface SPong { t: 'pong'; c: number; s: number; }
 export interface SErr { t: 'err'; m: string; }
-export type ServerMsg = SWelcome | SRoom | SProf | SBox | SSnap | SMarket | SToast | SCode | SMap | SPong | SErr;
+export type ServerMsg = SWelcome | SRoom | SProf | SBox | SSnap | SMarket | SToast | SMade | SCode | SMap | SPong | SErr;

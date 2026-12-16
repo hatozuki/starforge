@@ -1,5 +1,6 @@
 // 格納庫（出撃準備）・製作・ショップ・取引所・コロシアム・飛行中の積荷パネル・チャット・お知らせ
 import { type Cargo, rarityOdds, CHEST_SLOTS, FUEL_KG, KIND_JA, LOADOUT_SLOTS, RARITY, RARITY_COLOR, SLOTS, SLOT_JA, STAT_JA, item, ITEMS, RECIPES, SHOP_ALWAYS, dailyShop, fuelKg, isAmmo, itemName, shipStats, shopPrice } from '../shared/defs';
+import { clearPick, paint, setupPick } from './pick';
 import { S, el } from './state';
 import { icon } from './icons';
 import { shipPanel } from './inv';
@@ -163,7 +164,7 @@ export function openMenu(fac: string, t?: string) {
   if (tab === 'market') st('market');
   renderMenu();
 }
-export function closeMenu() { $('#menu').classList.add('hide'); closeSheet(); }
+export function closeMenu() { $('#menu').classList.add('hide'); closeSheet(); clearPick(); }
 
 export function renderMenu() {
   if (!menuOpen()) return;
@@ -228,7 +229,7 @@ function renderShipTab(body: HTMLElement) {
     list.append(el('div', { class: 'setrow' + (on ? ' on' : '') }, el('b', {}, String(i + 1)),
       el('div', {}, el('div', {}, name, on ? el('span', { class: 'badge' }, '乗っている機体') : null, !on && !parts.length ? el('span', { class: 'note' }, '　（空）') : null), icons),
       el('div', { class: 'acts2' },
-        on ? el('span', { class: 'onmark' }, '搭乗中') : btn('乗り換える', () => st('loadSet', { n: i }), 'pri'),
+        on ? el('span', { class: 'onmark' }, '搭乗中') : btn(document.body.classList.contains('phone') ? '乗る' : '乗り換える', () => st('loadSet', { n: i }), 'pri'),
         btn('名前', () => namePrompt(name, nm => st('nameSet', { n: i, name: nm }), `セット${i + 1}の名前`)))));
     // スマホは名前を長押しで変える
     const row = list.lastElementChild as HTMLElement; let tm = 0;
@@ -245,6 +246,7 @@ function renderShipTab(body: HTMLElement) {
   right.append(el('section', { class: 'hp' }, el('div', { class: 'phd' }, el('span', {}, '燃料の補給量')),
     el('div', { class: 'pbx' }, el('p', { class: 'note' }, `貯蔵タンク（${s.tankCap}kg）は弾薬と燃料で分け合います。満タンは${FUEL_KG}kg。`), el('div', { class: 'fuelset' }, lbl, fuel))));
   body.append(left, right);
+  setupPick($('#menu'), renderMenu); paint();   // 装備の付け替えも、持ち物欄と同じ操作
 }
 /** 名前を入れる小さな画面 */
 function namePrompt(def: string, done: (name: string) => void, sub: string) {

@@ -171,7 +171,7 @@ function render(dir = 0) {
           const b = e.currentTarget as HTMLButtonElement;
           if (b.dataset.sure) { resetSettings(); sfx('ui_ok'); render(); } else { b.dataset.sure = '1'; b.textContent = 'もう一度押すと戻します'; sfx('ui_error'); }
         } }, '初期設定に戻す')),
-        row('バージョン', null, el('span', { class: 'fixk' }, 'STARFORGE v1.9')),
+        row('バージョン', null, el('span', { class: 'fixk' }, 'STARFORGE v1.10')),
       );
     },
   };

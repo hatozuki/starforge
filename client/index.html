@@ -357,7 +357,8 @@ body.phone .outfit{padding:4px!important}
 body.phone .diag .slotw .cell.eq{width:8.75cqw;height:8.75cqw}
 </style>
 <div id="hudL" class="hud hide"><div class="p">
-  <div class="row"><span id="zone" class="zone safe">セーフティ</span><span><span id="cr" style="color:var(--acc)"></span>　<span id="ping">--ms</span></span></div>
+  <div class="zrow"><span id="zone" class="zone safe">セーフティ</span></div>
+  <div class="row"><span id="cr" style="color:var(--acc)"></span><span id="ping">--ms</span></div>
   <div id="combat"></div>
   <div class="lbl2">HP<div class="bar"><i id="hp" style="background:#5be37d;width:100%"></i></div></div>
   <div class="lbl2">ブースト<div class="bar"><i id="en" style="background:#4fb3ff;width:100%"></i></div></div>
@@ -398,11 +399,11 @@ body.phone .diag .slotw .cell.eq{width:8.75cqw;height:8.75cqw}
   <div id="menuBody"></div>
 </div>
 <div id="inv" class="ovl hide" role="dialog" aria-label="持ち物">
-  <div class="mhead"><b class="ttl">持ち物</b><span class="note">機体の中身。部品の付け替えはどこでもできます</span><button id="invClose" class="launch">閉じる</button></div>
+  <div class="mhead"><b class="ttl">持ち物</b><span class="note">アイテムを選んで → 移す先を押す（2回押すと全部）。長押しで詳細</span><button id="invClose" class="launch">閉じる</button></div>
   <div id="invBody" class="hangar"></div>
 </div>
 <div id="chest" class="ovl hide" role="dialog" aria-label="拠点の倉庫">
-  <div class="mhead"><b class="ttl" id="chestTitle">物資保管倉庫</b><span class="note">タップで全部移す・長押しで数を選ぶ</span><button id="chestClose" class="launch">閉じる</button></div>
+  <div class="mhead"><b class="ttl" id="chestTitle">物資保管倉庫</b><span class="note">アイテムを選んで → 移す先を押す（2回押すと全部）。長押しで詳細</span><button id="chestClose" class="launch">閉じる</button></div>
   <div id="chestBody"></div>
 </div>
 <div id="mapView" class="hide" role="dialog" aria-label="マップ">
@@ -651,6 +652,10 @@ body.phone .sethead h2{font-size:15px}body.phone #setPages{padding-top:6px}
 .stick{transform:scale(var(--s,1));opacity:var(--ctlop,.9)}.stick.rest{opacity:calc(var(--ctlop,.9) * .5)}
 body.touch #hudB{right:auto!important;bottom:auto!important;transform:translate(-50%,-50%) scale(var(--s,1))!important;align-items:center!important}
 #hudL,#feed,#menuIcons{zoom:var(--hudz,1)}#radar,#radarSweep{zoom:var(--radz,1)}
+/* 文字の見切れ・変な改行を防ぐ */
+.zrow{display:flex;margin-bottom:3px}.zrow .zone{max-width:100%;overflow:visible;text-overflow:clip}
+#hudB button,#hudB .prompt{white-space:nowrap;word-break:keep-all}
+.phd span:first-child,.sub,.pbody h3,.mhead .ttl,button{word-break:keep-all;overflow-wrap:anywhere}
 /* 配置の編集 */
 #layEd{position:fixed;inset:0;z-index:50;background:rgba(2,6,14,.55);pointer-events:none}
 #layEd .lebar,#layEd .lepanel{pointer-events:auto}
@@ -665,6 +670,64 @@ body.phone .lehint{display:none}
 body.layedit [data-ctl]::after{content:attr(data-label);position:absolute;left:50%;top:calc(100% + 4px);transform:translateX(-50%);white-space:nowrap;font-size:11px;font-weight:700;color:#ffd27a;text-shadow:0 1px 3px #000;pointer-events:none}
 body.layedit .stick::after{top:calc(100% + 4px)}
 .sl b{font-size:15px}.sl small{font-size:12.5px}
+</style>
+
+<style>
+/* ================= 製作の結果（レアリティの演出） ================= */
+#reveal{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;overflow:hidden;--rc:#8fb4d8;
+  background:radial-gradient(circle at 50% 45%,color-mix(in srgb,var(--rc) 28%,transparent),rgba(2,4,10,.94) 62%);animation:rvBg .4s ease-out}
+#reveal.hide{display:none}
+@keyframes rvBg{from{opacity:0}}
+#reveal .rays{position:absolute;left:50%;top:45%;width:180vmax;height:180vmax;margin:-90vmax 0 0 -90vmax;pointer-events:none;opacity:.0;
+  background:repeating-conic-gradient(from 0deg,color-mix(in srgb,var(--rc) 40%,transparent) 0 6deg,transparent 6deg 18deg);
+  -webkit-mask:radial-gradient(circle,#000 0,transparent 45%);mask:radial-gradient(circle,#000 0,transparent 45%);animation:rvRays 14s linear infinite,rvIn .6s .2s forwards}
+#reveal.tier0 .rays{display:none}#reveal.tier1 .rays{--o:.35}#reveal.tier2 .rays{--o:.55}#reveal.tier3 .rays{--o:.8}#reveal.tier4 .rays{--o:1;animation-duration:8s,.6s}
+@keyframes rvRays{to{transform:rotate(360deg)}}@keyframes rvIn{to{opacity:var(--o,.5)}}
+#reveal .burst{position:absolute;left:50%;top:45%;pointer-events:none}
+#reveal .burst i{position:absolute;width:6px;height:6px;border-radius:50%;background:var(--rc);box-shadow:0 0 10px var(--rc),0 0 20px var(--rc);opacity:0;
+  animation:rvSpark var(--t) var(--delay) ease-out forwards}
+@keyframes rvSpark{0%{opacity:1;transform:rotate(var(--a)) translateX(0) scale(1.4)}100%{opacity:0;transform:rotate(var(--a)) translateX(var(--d)) scale(.3)}}
+.rcard{position:relative;width:min(420px,calc(var(--vw) * 92));max-height:calc(var(--vh) * 92);overflow-y:auto;padding:16px 18px 14px;text-align:center;clip-path:var(--cut);
+  background:linear-gradient(160deg,rgba(14,30,54,.97),rgba(4,9,20,.97));border:2px solid var(--rc);box-shadow:inset 0 0 40px color-mix(in srgb,var(--rc) 25%,transparent);
+  animation:rvCard .55s cubic-bezier(.2,1.4,.4,1) both}
+@keyframes rvCard{0%{opacity:0;transform:perspective(800px) rotateY(80deg) scale(.6)}100%{opacity:1;transform:none}}
+#reveal.tier4 .rcard{animation:rvCard .7s cubic-bezier(.2,1.4,.4,1) both,rvGold 2s 1s ease-in-out infinite}
+@keyframes rvGold{50%{box-shadow:inset 0 0 60px rgba(255,181,71,.4),0 0 40px rgba(255,181,71,.5)}}
+.rtop{display:flex;justify-content:space-between;font-family:"Orbitron",sans-serif;font-size:11px;letter-spacing:.3em;color:var(--rc)}
+.rico{width:110px;height:110px;margin:6px auto 4px;display:grid;place-items:center;border-radius:50%;
+  background:radial-gradient(circle,color-mix(in srgb,var(--rc) 45%,transparent),transparent 70%);animation:rvPop .6s .25s both}
+.rico img{width:84px;height:84px;filter:drop-shadow(0 0 12px var(--rc))}
+@keyframes rvPop{0%{transform:scale(0)}70%{transform:scale(1.15)}100%{transform:scale(1)}}
+.rcard h2{margin:4px 0;font-size:20px;letter-spacing:.04em;word-break:keep-all}
+.rbadge{display:inline-block;padding:2px 18px;font-weight:800;letter-spacing:.2em;color:#061018;background:var(--rc);clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%);animation:rvPop .5s .45s both}
+.rbadge.mat{background:#55606c;color:#e8f0fa}
+.rscore{margin:8px 0 2px;display:flex;align-items:baseline;justify-content:center;gap:6px}.rscore span{font-size:12px;color:var(--mut)}
+.rscore b{font-family:"Orbitron",sans-serif;font-size:34px;color:var(--rc);text-shadow:0 0 14px var(--rc)}.rscore small{color:var(--mut)}
+.rinfo{text-align:left;margin-top:6px}.rinfo .irow{display:none}
+.racts{display:flex;gap:8px;justify-content:center;margin-top:10px}.racts button{min-width:120px;min-height:42px}
+.rdest{font-size:11px;color:var(--mut);margin:8px 0 0}
+body.phone .rcard{padding:8px 12px;width:min(760px,calc(var(--vw) * 94));display:grid;grid-template-columns:200px 1fr;grid-template-areas:'top top' 'l info' 'l acts' 'l dest';column-gap:14px;text-align:left}
+body.phone .rtop{grid-area:top}body.phone .rl{grid-area:l;text-align:center;align-self:center}body.phone .rinfo{grid-area:info;margin:0}body.phone .racts{grid-area:acts;justify-content:flex-start;margin-top:4px;align-self:start}body.phone .rdest{grid-area:dest;margin-top:4px}
+body.phone .rinfo .note{display:none}body.phone .rinfo .iplace{margin:2px 0;font-size:12px}body.phone .rinfo .istats{font-size:12px}body.phone .rico{width:76px;height:76px}body.phone .rico img{width:58px;height:58px}body.phone .rcard h2{font-size:16px}body.phone .rscore b{font-size:26px}
+/* ================= アイテムの移動（選ぶ → 移動先を押す。ダブルタップで全部） ================= */
+.cell.sel{outline:2px solid #ffd27a!important;outline-offset:1px;animation:selP 1s ease-in-out infinite;z-index:1}
+@keyframes selP{50%{box-shadow:0 0 16px rgba(255,210,122,.8),inset 0 0 12px rgba(255,210,122,.4)}}
+.picking .dropok{outline:2px dashed rgba(79,214,255,.75);outline-offset:-2px;background-color:rgba(79,214,255,.07)!important;cursor:copy}
+.picking .dropok .cell:not(.full){border-color:rgba(79,214,255,.6)}
+.picking .cell.eq.dropok{outline-offset:2px}
+.picking .dropno{opacity:.45}
+#pickbar{position:absolute;left:50%;top:calc(4px + var(--sat));transform:translateX(-50%);z-index:5;display:flex;align-items:center;gap:8px;padding:6px 8px 6px 10px;max-width:calc(100% - 16px);
+  background:rgba(4,12,26,.97);border:1px solid #ffd27a;clip-path:var(--cut);box-shadow:0 0 24px rgba(0,0,0,.6);white-space:nowrap}
+#pickbar img{width:30px;height:30px}#pickbar b{font-size:14px}#pickbar .ph{font-size:11px;color:#ffd27a;overflow:hidden;text-overflow:ellipsis}
+#pickbar button{min-height:34px;padding:4px 10px}
+body.phone #pickbar{top:2px;gap:5px;padding:3px 6px}body.phone #pickbar .ph{display:none}body.phone #pickbar b{font-size:12px}body.phone #pickbar button{min-height:30px;padding:2px 8px;font-size:12px}
+.picking .mhead .note{visibility:hidden}
+.phd{gap:6px}.phd>span:first-child{white-space:nowrap;flex:none}.phd .kgbar{min-width:0;text-align:right}
+body.touch :is(.ovl,#menu,.setp,#sheet,.modal,#reveal),body.touch :is(.ovl,#menu,.setp,#sheet,.modal,#reveal) *{touch-action:none!important}
+.qpop .qrow{display:flex;align-items:center;gap:10px;justify-content:center;margin:10px 0}
+.qpop .qrow input{flex:1;max-width:280px}.qpop .qn{font-family:"Orbitron",sans-serif;font-size:26px;min-width:64px;text-align:center;color:#ffd27a}
+.qpop .qq{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}.qpop .qq button{min-width:64px}
+.qpop .qmove{font-size:13px;color:var(--mut);text-align:center}
 </style>
 <script type="module" src="./main.ts"></script>
 </body>

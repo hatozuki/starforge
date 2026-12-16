@@ -16,6 +16,8 @@ import { Backdrop, FONT, FONT_HEAD, Fx, makeFxTextures } from './fx';
 import { keyName, settings, onSettings } from './settings';
 import { engine as engineSnd, setCombat, setListener, setScene, sfx, unlockAudio, vibrate, type Sfx } from './audio';
 import { closeSettings, openSettings, settingsOpen, setupSettings } from './setui';
+import { showMade } from './reveal';
+import { setupTouchScroll } from './scroll';
 import { applyLayout, layoutEditing, setupLayout, stickRest } from './layout';
 import { ENEMY_TYPES } from '../shared/enemies';
 import { RARITY, RARITY_COLOR } from '../shared/defs';
@@ -82,6 +84,7 @@ document.addEventListener('click', e => {
 for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => unlockAudio(), true);
 document.addEventListener('click', e => { const b = (e.target as HTMLElement).closest('button'); if (b && !b.closest('#settings,#tact,#layEd,#menuTabs')) sfx('ui_click'); }, true);
 setupLayout(() => rotated);
+if (TOUCH) setupTouchScroll(toApp);   // スマホのスクロールは自前で（画面を回していても指どおりに動く）
 setupSettings({ inGame: () => !!game, news: () => { renderNews(); $('#news').classList.remove('hide'); } });
 setScene('safe');
 let transferCode = '';
@@ -176,7 +179,9 @@ function onMsg(m: ServerMsg) {
       break;
     case 'snap': onSnap(m); break;
     case 'market': S.market = m.list; renderMenu(); break;
-    case 'toast': feed(m.m, m.ok ? 'ok' : 'bad'); sfx(m.ok ? (m.m.includes('クレジット') ? 'coin' : m.m.startsWith('製作') ? 'craft' : 'ui_ok') : 'ui_error'); break;
+    case 'made': showMade(m.items, m.dest); break;
+    case 'toast': feed(m.m, m.ok ? 'ok' : 'bad'); if (!m.m.startsWith('製作')) sfx(m.ok ? (m.m.includes('クレジット') ? 'coin' : 'ui_ok') : 'ui_error');   // 製作は演出の方で鳴らす
+      break;
     case 'code': S.code = m; $('#codeOut').textContent = `${m.code}（${new Date(m.exp).toLocaleTimeString()}まで・1回限り）`; break;
     case 'map': S.found = new Map(m.found.map(([id, e, c]) => [id, { e, c }])); drawMap(); break;
     case 'pong': pingMs = Math.round(performance.now() - m.c); break;
