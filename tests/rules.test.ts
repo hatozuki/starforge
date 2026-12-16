@@ -4,7 +4,7 @@ import { rmSync } from 'node:fs';
 import { Store } from '../server/db';
 import { World, type Player } from '../server/game';
 import { STATIONS, DUNGEONS, FACILITIES, propsInCell, propsNear, type FacKind } from '../shared/world';
-import { ratingGain } from '../shared/rank';
+import { ratingGain, rewardFor } from '../shared/rank';
 import { COMBAT_FLAG_SEC } from '../shared/constants';
 import { ENEMY_TYPES, ROSTER } from '../shared/enemies';
 import { dungeonLayout } from '../shared/rooms';
@@ -439,6 +439,26 @@ assert.equal((await import('../server/rules.json', { with: { type: 'json' } })).
   for (const v of junk) w.input(A, { t: 'in', s: v, mx: v, my: v, a: v, w: v, b: v });
   for (let i = 0; i < 3; i++) w.step();
   assert.equal(bad, 0); assert.ok(Number.isFinite(A.x) && Number.isFinite(A.y)); ok('でたらめな値のメッセージを送られても、例外で止まらず位置も壊れない'); }
+// --- 更新（再起動）やログアウトのあとも、装備・持ち物はそのまま ---
+{ const k = 'barrier~3~zz9', l = 'laser_mk2~4~ab1';
+  (store as any).db.prepare("DELETE FROM items WHERE account_id=? AND loc IN ('equip:defL','equip:atkC')").run(A.acc);
+  (store as any).tx(() => { (store as any).add(A.acc, k, 'equip:defL', 1, 'test'); (store as any).add(A.acc, l, 'equip:atkC', 1, 'test'); (store as any).add(A.acc, 'alloy', 'cargo', 7, 'test'); (store as any).add(A.acc, 'circuit', 'safe', 2, 'test'); });
+  const buf = store.serialize(); buf[18] = 1; buf[19] = 1;           // テストのDBはWAL方式なので、本番（メモリ上）と同じ形に直す
+  const s3 = new Store(buf);                                         // 更新で再起動したときと同じ（保存した中身から作り直す）
+  const eq = s3.equip(A.acc), cg = s3.get(A.acc, 'cargo'), sf = s3.get(A.acc, 'safe');
+  assert.equal(eq.defL, k); assert.equal(eq.atkC, l); assert.ok((cg.alloy ?? 0) >= 7); assert.ok((sf.circuit ?? 0) >= 2); s3.close();
+  ok('サーバーを更新（再起動）しても、レアリティつきの装備・保管庫・メモリーバンクの中身はそのまま');
+  const tokA = 'TESTTOK-' + A.acc; (store as any).db.prepare('UPDATE accounts SET token_hash=? WHERE id=?').run(Store.hash(tokA), A.acc); const W2 = w as any;
+  w.disconnect(A, A.conn!); W2.remove(A);
+  const A2 = w.join(conn('a'), tokA, undefined, A.name, A.color, 'frame');
+  assert.equal(A2.equip.defL, k); assert.ok((A2.cargo.alloy ?? 0) >= 7); assert.ok((A2.safe.circuit ?? 0) >= 2);
+  ok('ログアウトして入り直しても、装備と持ち物はログアウトしたときのまま');
+  W2.remove(A2); w.join(conn('a'), tokA, undefined, A.name, A.color, 'frame'); }
+// --- 報酬は参加人数で変わる ---
+{ const two1 = rewardFor(1, 2), two2 = rewardFor(2, 2), big1 = rewardFor(1, 25), big2 = rewardFor(2, 25), big25 = rewardFor(25, 25);
+  assert.equal(two1.part, 0); assert.ok(two1.credits < big1.credits); assert.equal(big1.part, 4); assert.equal(big2.part, 3);
+  assert.ok((two2.part ?? 0) <= 0 && two2.credits < two1.credits); assert.equal(big25.part, undefined);
+  assert.ok(rewardFor(1, 12).part! <= 3 && rewardFor(1, 7).part! <= 2); ok('ランキング報酬は参加人数で変わる（2人だけの週はレジェンダリーをもらえない）'); }
 // --- 週間ランキング: 格上を倒すと多くもらえ、週が変わると報酬が届いてリセット ---
 { const W = w as any;
   for (const p of [A, B]) { p.alive = true; p.hp = p.st.hp; p.inv = 0; p.inputs = []; }

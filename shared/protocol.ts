@@ -55,7 +55,7 @@ export interface SMarket { t: 'market'; list: { id: number; name: string; def: s
 export interface SToast { t: 'toast'; m: string; ok: boolean; }
 export interface RankRow { acc: number; name: string; color: string; rating: number; kills: number; deaths: number; dmg: number }
 /** 週間ランキング。list は上位50人、me は自分（順位外なら rank 0） */
-export interface SRank { t: 'rank'; week: string; endsAt: number; list: RankRow[]; me: RankRow & { rank: number }; rewards: { id: number; week: string; rank: number; credits: number; items: Record<string, number> }[]; last: { week: string; list: RankRow[] } }
+export interface SRank { t: 'rank'; week: string; endsAt: number; list: RankRow[]; players: number; me: RankRow & { rank: number }; rewards: { id: number; week: string; rank: number; credits: number; items: Record<string, number> }[]; last: { week: string; list: RankRow[] } }
 /** 1分ごとのプレイヤーの位置（1時間ぶん）。[アカウント, 名前, 色, [[x, y, 場所, 何分前]...]] */
 export interface SPings { t: 'pings'; list: [number, string, string, [number, number, string, number][]][] }
 /** ランキング1位の今の位置（いつでも見える）。いなければ null */

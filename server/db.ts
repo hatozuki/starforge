@@ -75,7 +75,10 @@ export class Store {
       if (to) { taken.add(r.account_id + ':' + to); this.db.prepare('UPDATE items SET loc=? WHERE id=?').run('equip:' + to, r.id); }
       else this.db.prepare("UPDATE items SET loc='storage' WHERE id=?").run(r.id);
     }
-    this.db.prepare("UPDATE items SET loc='storage' WHERE loc LIKE 'equip%' AND def NOT IN (" + Object.keys(ITEMS).filter(d => ITEMS[d].part).map(d => `'${d}'`).join(',') + ')').run();
+    // 部品でない物が装備の枠に入っていたら倉庫へ。レアリティつきの部品（"barrier~3~xx" など）は元の部品で判定する
+    // （以前は名前がそのまま一致しない部品を全部倉庫へ戻していたため、更新のたびに装備が外れていた）
+    for (const r of this.db.prepare("SELECT id, def FROM items WHERE loc LIKE 'equip%'").all() as { id: number; def: string }[])
+      if (!ITEMS[r.def.split('~')[0]]?.part) this.db.prepare("UPDATE items SET loc='storage' WHERE id=?").run(r.id);
   }
   static hash(s: string) { return createHash('sha256').update(s).digest('hex'); }
   tx<T>(fn: () => T): T { return this.db.transaction(fn)(); }
@@ -340,7 +343,7 @@ export class Store {
   /* ---------- 位置の記録（1分ごと） ---------- */
   logPos(rows: { acc: number; x: number; y: number; place: string }[], at: number) {
     const st = this.db.prepare('INSERT OR REPLACE INTO pos_log(account_id,at,x,y,place) VALUES(?,?,?,?,?)');
-    this.tx(() => { for (const r of rows) st.run(r.acc, at, r.x, r.y, r.place); this.db.prepare('DELETE FROM pos_log WHERE at<?').run(at - 60 * 60_000); });
+    this.tx(() => { for (const r of rows) st.run(r.acc, at, r.x, r.y, r.place); this.db.prepare('DELETE FROM pos_log WHERE at<?').run(at - 5 * 60_000); });
   }
   /** 最近の位置（1時間以内）。プレイヤーごとに新しい順 */
   recentPos(since: number) {

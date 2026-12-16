@@ -572,7 +572,7 @@ export class World {
       if (room.kind === 'dungeon' && !room.players.size && now - room.emptySince > 60_000) this.rooms.delete(room.key);
     } catch (e) { console.error('room', room.key, e); }
     if (this.tick % SNAP_EVERY === 0) this.sendSnapshots();
-    if (this.tick % (TICK_HZ * 2) === 0) this.sendTop();
+    if (this.tick % TICK_HZ === 0) this.sendTop();
     if (this.tick % (TICK_HZ * 60) === 0) this.everyMinute();
   }
 
@@ -669,7 +669,7 @@ export class World {
     }
     if (room === this.space && this.tick % 15 === 0) this.discoverNear(p);
     // 位置とHPを10秒ごとに保存
-    if ((p.saveT -= DT) <= 0) { p.saveT = 10; this.store.savePos(p.acc, room === this.space ? p.x : null, room === this.space ? p.y : null, p.hp, p.fuel); }
+    if ((p.saveT -= DT) <= 0) { p.saveT = 10; this.savePos(p); }
   }
   /** 積荷に入るだけ入れて、入らなかった分を返す */
   private loot(p: Player, c: Cargo, roll?: number): Cargo {
@@ -848,7 +848,7 @@ export class World {
       this.flushDmg();
       const list = this.store.rankList(prev).filter(participated);
       this.store.tx(() => list.forEach((r, i) => {
-        const rw = rewardFor(i + 1), items = { ...rw.items };
+        const rw = rewardFor(i + 1, list.length), items = { ...rw.items };
         if (rw.part !== undefined) { const k = rollKey(DROP_PARTS[Math.floor(R() * DROP_PARTS.length)], R, 0, rw.part); items[k] = (items[k] ?? 0) + 1; }
         this.store.addReward(r.acc, prev, i + 1, rw.credits, items);
       }));
@@ -867,9 +867,9 @@ export class World {
   }
   private buildPings(now: number) {
     const by = new Map<number, [number, string, string, [number, number, string, number][]]>();
-    for (const r of this.store.recentPos(now - 60 * 60_000)) {
+    for (const r of this.store.recentPos(Math.floor(now / 60_000) * 60_000 - 2 * 60_000)) {   // 今と2つ前まで（3回分）
       let e = by.get(r.acc); if (!e) { e = [r.acc, r.name, r.color, []]; by.set(r.acc, e); }
-      if (e[3].length < 60) e[3].push([Math.round(r.x), Math.round(r.y), r.place, Math.round((now - r.at) / 60_000)]);
+      if (e[3].length < 3) e[3].push([Math.round(r.x), Math.round(r.y), r.place, Math.round((now - r.at) / 60_000)]);
     }
     this.pings = { t: 'pings' as const, list: [...by.values()] };
   }
@@ -890,7 +890,7 @@ export class World {
     this.flushDmg();
     const all = this.store.rankList(this.week), i = all.findIndex(r => r.acc === p.acc), me = i >= 0 ? all[i] : { acc: p.acc, name: p.name, color: p.color, ...this.store.rankOf(this.week, p.acc) };
     const prevWeek = weekKey(weekEnd() - 8 * 86400_000);
-    p.conn?.send({ t: 'rank', week: this.week, endsAt: weekEnd(), list: all.slice(0, 50), me: { ...me, rank: i + 1 }, rewards: this.store.rewardsOf(p.acc),
+    p.conn?.send({ t: 'rank', week: this.week, endsAt: weekEnd(), list: all.slice(0, 50), players: all.filter(participated).length, me: { ...me, rank: i + 1 }, rewards: this.store.rewardsOf(p.acc),
       last: { week: prevWeek, list: this.store.rankList(prevWeek, 10).filter(participated) } });
   }
   claim(p: Player, id: number) {
@@ -1001,7 +1001,7 @@ export class World {
   private broadcastRoom(room: Room, ev: GameEvent) { for (const p of room.players) p.ev.push(ev); }
   private broadcast(ev: GameEvent) { for (const p of this.players.values()) p.ev.push(ev); }
   private remove(p: Player) {
-    this.store.savePos(p.acc, p.room === this.space && p.alive ? p.x : null, p.room === this.space && p.alive ? p.y : null, p.hp, p.fuel);
+    this.savePos(p);
     p.room.players.delete(p); if (!p.room.players.size) p.room.emptySince = Date.now();
     this.players.delete(p.id); this.byAccount.delete(p.acc);
     this.broadcast({ k: 'msg', m: `${p.name} が離脱しました` });
@@ -1059,7 +1059,13 @@ export class World {
     }
   }
   /** 終了前に全員の位置とHPを保存 */
-  saveAll() { for (const p of this.players.values()) this.store.savePos(p.acc, p.room === this.space && p.alive ? p.x : null, p.room === this.space && p.alive ? p.y : null, p.hp, p.fuel); }
+  saveAll() { for (const p of this.players.values()) this.savePos(p); }
+  /** 今の位置を保存（ダンジョンの中なら、そのダンジョンの入口の横。撃墜中・コロシアムは拠点から） */
+  private savePos(p: Player) {
+    const d = p.room.dungeon, alive = p.alive && p.hp > 0;
+    const x = !alive ? null : p.room === this.space ? p.x : d ? d.x + 90 : null, y = !alive ? null : p.room === this.space ? p.y : d ? d.y : null;
+    this.store.savePos(p.acc, x, y, alive ? p.hp : 0, p.fuel);
+  }
   stats() {
     let enemies = 0; for (const r of this.rooms.values()) enemies += r.enemies.size;
     return { tick: this.tick, players: this.players.size, rooms: this.rooms.size, enemies, awakeSectors: this.sectorSeen.size };

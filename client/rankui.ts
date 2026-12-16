@@ -2,7 +2,7 @@
  * 週間ランキングの画面（今週の順位・先週の結果・報酬）
  */
 import { RARITY, RARITY_COLOR, item, itemName } from '../shared/defs';
-import { REWARDS, RATING_START, ratingGain } from '../shared/rank';
+import { RATING_START, RARITY_JA_MAX, TIERS, ratingGain, rewardFor, scaleFor, tierOf } from '../shared/rank';
 import type { RankRow } from '../shared/protocol';
 import { icon } from './icons';
 import { S, el } from './state';
@@ -74,10 +74,22 @@ export function renderRank() {
       el('div', { class: 'rrh' }, el('b', {}, `${w.week} の週　${w.rank}位の報酬`), el('button', { class: 'pri', onclick: () => S.send({ t: 'claim', id: w.id }) }, '受け取る')),
       el('p', { class: 'note' }, `${w.credits} クレジット ＋ アイテム（物資保管倉庫へ）`), itemsEl(w.items)));
     else body.append(el('p', { class: 'note' }, '受け取っていない報酬はありません。'));
-    body.append(el('h3', { class: 'ssec' }, '毎週の報酬（月曜0時の順位で配られます）'));
+    const n = Math.max(1, R.players), sc = scaleFor(n);
+    body.append(el('h3', { class: 'ssec' }, `今週の報酬（いまの参加者 ${R.players}人の場合。月曜0時の順位で配られます）`),
+      el('p', { class: 'note' }, `報酬は参加者の人数で変わります。いまは量が ${Math.round(sc.mul * 100)}%、部品は最高で${RARITY_JA_MAX(sc.maxPart)}まで（参加者が20人以上で最大）。`));
     const tb = el('div', { class: 'rtable' });
-    for (const r of REWARDS) tb.append(el('div', { class: 'rrew' }, el('div', { class: 'rrh' }, el('b', {}, r.label), el('span', { class: 'rp' }, `${r.credits} cr`)),
-      itemsEl(r.items), r.part !== undefined ? el('p', { class: 'note', style: `color:${RARITY_COLOR[r.part]}` }, `＋ 部品1つ（${RARITY[r.part]}確定）`) : null));
-    body.append(tb, el('p', { class: 'note' }, 'その週にハザードかダンジョンで1回でも対人戦をした人がもらえます。'));
+    const myTier = R.me.rank ? tierOf(R.me.rank, n) : -1;
+    TIERS.forEach((t, i) => {
+      // その段の最初の順位で計算して見せる
+      const first = i === 0 ? 1 : Math.max(2, Math.ceil(n * (TIERS[i - 1].top || 0)) + 1), rw = rewardFor(first, n);
+      if (i > 0 && (first > n || tierOf(first, n) !== i)) return;     // 人数が少なくてこの段がない
+      const lastRank = i === 0 ? 1 : i === TIERS.length - 1 ? n : Math.ceil(n * t.top);
+      tb.append(el('div', { class: 'rrew' + (i === myTier ? ' mine' : '') }, el('div', { class: 'rrh' }, el('b', {}, `${t.label}${first === lastRank ? `（${first}位）` : `（${first}〜${lastRank}位）`}`), el('span', { class: 'rp' }, `${rw.credits} cr`)),
+        itemsEl(rw.items), rw.part !== undefined ? el('p', { class: 'note', style: `color:${RARITY_COLOR[rw.part]}` }, `＋ 部品1つ（${RARITY[rw.part]}確定）`) : null,
+        i === myTier ? el('p', { class: 'note', style: 'color:#ffb547' }, 'いまのあなたの順位') : null));
+    });
+    const guide = el('div', { class: 'rguide' }, el('b', {}, '参加者の人数と報酬の大きさ'),
+      ...([[1, '1〜2人'], [3, '3〜5人'], [6, '6〜9人'], [10, '10〜19人'], [20, '20人以上']] as const).map(([k, l]) => { const g = scaleFor(k); return el('span', { class: g.mul === sc.mul ? 'on' : '' }, `${l}：量${Math.round(g.mul * 100)}%・部品は最高${RARITY_JA_MAX(g.maxPart)}`); }));
+    body.append(tb, guide, el('p', { class: 'note' }, 'その週にハザードかダンジョンで1回でも対人戦をした人がもらえます。順位の段は人数に対する割合で決まります（1位・上位10%・上位30%・上位60%・それ以外）。'));
   }
 }

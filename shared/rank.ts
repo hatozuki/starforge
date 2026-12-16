@@ -21,15 +21,38 @@ export function weekKey(t = Date.now()) {
 /** その週が終わる時刻（次の月曜0時 日本時間） */
 export function weekEnd(t = Date.now()) { return Date.parse(weekKey(t) + 'T00:00:00Z') - JST + 7 * DAY; }
 
-export interface Reward { from: number; to: number; label: string; credits: number; items: Record<string, number>; part?: number }
-/** 順位ごとの報酬。part = その順位でもらえる部品のレアリティ（0コモン〜4レジェンダリー） */
-export const REWARDS: Reward[] = [
-  { from: 1, to: 1, label: '1位', credits: 5000, items: { core_chip: 5, alloy: 20, circuit: 10 }, part: 4 },
-  { from: 2, to: 3, label: '2〜3位', credits: 3000, items: { core_chip: 3, alloy: 12, circuit: 6 }, part: 3 },
-  { from: 4, to: 10, label: '4〜10位', credits: 1500, items: { core_chip: 1, alloy: 8, circuit: 4 }, part: 2 },
-  { from: 11, to: 30, label: '11〜30位', credits: 700, items: { alloy: 5, circuit: 2 }, part: 1 },
-  { from: 31, to: 1e9, label: '31位〜（参加賞）', credits: 200, items: { alloy: 2 } },
+export interface Reward { label: string; credits: number; items: Record<string, number>; part?: number }
+/** 順位の段（人数に対する割合で決める）。part = もらえる部品のレアリティ（0コモン〜4レジェンダリー） */
+export const TIERS: (Reward & { top: number })[] = [
+  { top: 0, label: '1位', credits: 5000, items: { core_chip: 5, alloy: 20, circuit: 10 }, part: 4 },
+  { top: 0.1, label: '上位10%', credits: 3000, items: { core_chip: 3, alloy: 12, circuit: 6 }, part: 3 },
+  { top: 0.3, label: '上位30%', credits: 1500, items: { core_chip: 1, alloy: 8, circuit: 4 }, part: 2 },
+  { top: 0.6, label: '上位60%', credits: 700, items: { alloy: 5, circuit: 2 }, part: 1 },
+  { top: 1, label: 'それ以外（参加賞）', credits: 200, items: { alloy: 2 } },
 ];
-export const rewardFor = (rank: number) => REWARDS.find(r => rank >= r.from && rank <= r.to)!;
+/**
+ * 参加人数で報酬の大きさを変える（2人しかいない週に2人とも最強の部品をもらえないように）
+ * mul = 量の倍率、maxPart = もらえる部品の最高レアリティ
+ */
+export function scaleFor(n: number) {
+  if (n >= 20) return { mul: 1, maxPart: 4 };
+  if (n >= 10) return { mul: 0.8, maxPart: 3 };
+  if (n >= 6) return { mul: 0.6, maxPart: 2 };
+  if (n >= 3) return { mul: 0.4, maxPart: 1 };
+  return { mul: 0.2, maxPart: 0 };
+}
+export const RARITY_JA_MAX = (r: number) => ['コモン', 'アンコモン', 'レア', 'エピック', 'レジェンダリー'][r];
+/** 段の番号（0=1位 … 4=参加賞） */
+export function tierOf(rank: number, n: number) {
+  if (rank === 1) return 0;
+  for (let i = 1; i < TIERS.length; i++) if (rank <= Math.ceil(n * TIERS[i].top)) return i;
+  return TIERS.length - 1;
+}
+/** rank位（参加者 n 人）の報酬 */
+export function rewardFor(rank: number, n: number): Reward {
+  const T = TIERS[tierOf(rank, n)], S = scaleFor(n), items: Record<string, number> = {};
+  for (const [d, q] of Object.entries(T.items)) items[d] = Math.max(1, Math.round(q * S.mul));
+  return { label: T.label, credits: Math.round((T.credits * S.mul) / 10) * 10, items, part: T.part === undefined ? undefined : Math.min(T.part, S.maxPart) };
+}
 /** 報酬をもらえる条件: その週にハザードかダンジョンで1回でも対人戦をした（倒した・倒された・ダメージを与えた） */
 export const participated = (s: { kills: number; deaths: number; dmg: number }) => s.kills > 0 || s.deaths > 0 || s.dmg > 0;

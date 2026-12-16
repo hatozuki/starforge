@@ -125,7 +125,7 @@ function paint(m: Me) {
   }
   // ほかのプレイヤー（1分ごとの位置。古いほど薄い線でたどれる）
   if (filters.players) for (const [acc, name, color, hist] of S.pings) {
-    if (acc === S.myAcc || !hist.length) continue;
+    if (acc === S.myAcc || acc === S.top?.acc || !hist.length) continue;   // 1位は王冠で今の位置だけ出す
     const col = COLOR_HEX[color] ?? '#7fd4ff', ageNow = hist[0][3] + Math.floor((Date.now() - S.pingsAt) / 60_000);
     g.strokeStyle = col; g.lineWidth = 1.5;
     for (let i = hist.length - 1; i > 0; i--) {
