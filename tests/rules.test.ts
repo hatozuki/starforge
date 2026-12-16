@@ -45,7 +45,16 @@ assert.deepEqual(B.safe, { circuit: 2 }); ok('安全保持欄の中身は失わ�
 assert.ok(A.combat > COMBAT_FLAG_SEC - 1); ok('攻撃側は「戦闘中」になった');
 
 place(A, wreck.x, wreck.y); hold(A); w.step();
-assert.equal(A.cargo.ore_iron, 7); assert.equal(store.get(A.acc, 'cargo').ore_iron, 7); ok('残骸から回収し、その場でDBに保存');
+assert.equal(A.cargo.ore_iron, undefined); ok('ドロップ品は通っただけでは拾わない（開いて回収する）');
+assert.equal((w as any).nearHint(A), `drop:${wreck.id}`); ok('近くのドロップ品を「開ける」が出る');
+{ const sent: any[] = []; const c0 = A.conn; A.conn = { send: (m: any) => sent.push(m) } as any;
+  w.act(A, { t: 'act', k: 'openDrop', id: wreck.id }); const dm = sent.find(m => m.t === 'drop');
+  assert.equal(dm.id, wreck.id); assert.equal(dm.items.ore_iron, 7); ok('ドロップ品を開くと中身が見える');
+  w.act(A, { t: 'act', k: 'move', def: 'ore_iron', from: 'drop', to: 'cargo', n: 3 });
+  assert.equal(A.cargo.ore_iron, 3); assert.equal(wreck.cargo.ore_iron, 4); ok('ドロップ品から選んだ物を、選んだ数だけ回収できる');
+  w.act(A, { t: 'act', k: 'takeAll', id: wreck.id });
+  A.conn = c0;
+  assert.equal(A.cargo.ore_iron, 7); assert.equal(store.get(A.acc, 'cargo').ore_iron, 7); ok('「すべて回収」で残りを回収し、その場でDBに保存'); }
 
 // --- メモリーバンク（安全保持欄、kgで上限） ---
 w.act(A, { t: 'act', k: 'protect', def: 'core_chip' });
@@ -370,8 +379,9 @@ assert.ok(B.x > bx + 50, '再接続後、番号1からの操作が受け付け�
   // 敵の落とし物は拾ったときに決まる
   wipe(A); place(A, st.x + 9000, st.y + 6000); w.space.enemies.clear();
   (w as any).dropWreck(w.space, A.x + 20, A.y, { barrier: 2, scrap: 3 }, 300, 3); hold(A); w.step();
+  { const dw = [...w.space.wrecks.values()].find(x => x.cargo.scrap === 3)!; w.act(A, { t: 'act', k: 'takeAll', id: dw.id }); }
   const got = Object.keys(A.cargo).filter(d => baseOf(d) === 'barrier'); assert.equal(got.length >= 1, true); assert.ok(got.every(d => d.includes('~'))); assert.equal(A.cargo.scrap, 3);
-  ok('敵が落とした部品は、拾ったときにレアリティと個体値が決まる'); wipe(A); }
+  ok('敵が落とした部品は、開けたときにレアリティと個体値が決まる'); wipe(A); }
 
 // --- 敵とダンジョンの種類 ---
 { const kinds = new Set<string>(), styles = new Set<string>(); let bad = 0;
@@ -429,6 +439,14 @@ assert.equal((await import('../server/rules.json', { with: { type: 'json' } })).
   const before = A.ack; for (let i = 0; i < 12; i++) w.input(A, { s: seq++, mx: 1, my: 0, a: 0, w: 0, b: 0 });
   const xb = A.x, yb = A.y; void before; w.step(); assert.ok(Math.hypot(A.x - xb, A.y - yb) <= Math.hypot(A.vx, A.vy) * (1 / 30) * 1.5 + 1, '入力を多く送ると速く動けてしまう'); ok('入力を一度にたくさん送っても、1tickに進むのは1つ分だけ（速くならない）');
   A.inputs = []; }
+// --- 1分動かないと放置中として無敵 ---
+{ A.alive = true; A.hp = A.st.hp; A.stun = 0; A.inv = 0; A.inputs = []; place(A, st.x + 9000, st.y + 9000); A.idle = 0;
+  for (let i = 0; i < 59 * 30; i++) { hold(A, { a: 0.5 }); w.step(); A.inputs = []; }
+  const h0 = A.hp; (w as any).hurtPlayer(w.space, A, 10, null); assert.ok(A.hp < h0, '1分たつ前に無敵になった'); ok('動かないで59秒はまだ無敵ではない');
+  for (let i = 0; i < 2 * 30; i++) { hold(A, { a: 0.5 }); w.step(); A.inputs = []; }
+  const h1 = A.hp; (w as any).hurtPlayer(w.space, A, 10, null); assert.equal(A.hp, h1); ok('1分動かないと放置中として無敵（向きを変えるだけでは解けない）');
+  hold(A, { mx: 1 }); w.step(); A.inputs = []; (w as any).hurtPlayer(w.space, A, 10, null); assert.ok(A.hp < h1); ok('動くと放置中が解けて、またダメージを受ける');
+  A.hp = A.st.hp; }
 // --- おかしなメッセージでも例外でサーバーが止まらない（Refuse 以外の例外を出さない） ---
 { const junk: any[] = [null, undefined, 1e309, -1, 'x'.repeat(500), {}, [], NaN, true];
   let bad = 0;

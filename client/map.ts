@@ -7,7 +7,7 @@ import { S, el } from './state';
 
 const $ = (s: string) => document.querySelector(s) as HTMLElement;
 /** 機体カラーの色 */
-const COLOR_HEX: Record<string, string> = { red: '#ff5d5d', blue: '#4fb3ff', green: '#5be37d', yellow: '#ffcf3f', purple: '#c77dff', pink: '#ff8fd0', cyan: '#3fe0d0', orange: '#ff9a3c' };
+export const COLOR_HEX: Record<string, string> = { red: '#ff5d5d', blue: '#4fb3ff', green: '#5be37d', yellow: '#ffcf3f', purple: '#c77dff', pink: '#ff8fd0', cyan: '#3fe0d0', orange: '#ff9a3c' };
 export const KIND_COLOR: Record<string, string> = { planet: '#5f9fff', station: '#b8c4d4', military: '#ff6b5b', mining: '#e0b060', research: '#b38cff', derelict: '#8a909a' };
 /** 画面に出す座標（ゲーム内の値の1/100。宇宙は 0〜2000） */
 export const coord = (x: number, y: number) => `${Math.round(x / 100)}, ${Math.round(y / 100)}`;

@@ -150,13 +150,15 @@ function pickPart(slot: Slot) {
 
 /* =========================== 物資保管倉庫・ハザードの保管箱（チェスト） =========================== */
 /** どちらを開いているか: 'storage' = 拠点の物資保管倉庫(10マス)、'box' = ハザードに置いた自分の保管箱(15マス) */
-let chestMode: 'storage' | 'box' = 'storage';
-export function openChest(mode: 'storage' | 'box' = 'storage') { chestMode = mode; closeInv(); clearPick(); $('#chest').classList.remove('hide'); renderChest(); }
+let chestMode: 'storage' | 'box' | 'drop' = 'storage';
+export function openChest(mode: 'storage' | 'box' | 'drop' = 'storage') { chestMode = mode; closeInv(); clearPick(); $('#chest').classList.remove('hide'); renderChest(); }
 export function closeChest() { $('#chest').classList.add('hide'); closeSheet(); clearPick(); }
 export const chestIsBox = () => chestOpen() && chestMode === 'box';
+export const chestIsDrop = () => chestOpen() && chestMode === 'drop';
 export function renderChest() {
   if (!chestOpen()) return;
   const y = S.you, P = S.prof; if (!y) return;
+  if (chestMode === 'drop') return renderDrop();
   const isBox = chestMode === 'box';
   if (isBox && !S.box) return closeChest();
   const others = isBox && !S.box!.mine;          // ほかの人のチェスト（偽装が解けた保管箱）は持っていくだけ
@@ -177,4 +179,22 @@ export function renderChest() {
     : [el('button', { class: 'pri', onclick: () => st('depositAll') }, '保管庫の中身を全部しまう'), el('button', { onclick: () => st('restock') }, '弾薬を補充')];
   body.append(el('div', { class: 'cside' }, chest), el('div', { class: 'cside' }, el('div', { class: 'crow' }, tank, bank), hold, el('div', { class: 'cbtns' }, ...btns)));
   setupPick($('#chest'), renderChest, l => !(others && l === loc)); paint();
+}
+/** ドロップ品（敵の落とし物・撃墜された機体の積荷）: 中身を見て、選んだ物を回収する */
+function renderDrop() {
+  const y = S.you, P = S.prof, d = S.drop; if (!y) return;
+  if (!d) return closeChest();
+  const s = shipStats(P.equip);
+  $('#chestTitle').textContent = 'ドロップ品';
+  const body = $('#chestBody'); body.textContent = '';
+  const n = slotsUsed(d.items);
+  const drop = el('section', { class: 'hp grow' }, el('div', { class: 'phd' }, el('span', {}, 'ドロップ品（回収するだけ。空になると消えます）'), el('span', { class: 'kgbar' }, `${n}種類`)),
+    zone('drop', grid(d.items, Math.max(6, n), 'drop', 'big')),
+    el('p', { class: 'note' }, 'アイテムを選んで、移したい場所（戦利品・物資保管庫など）を押すと回収できます。'));
+  const tank = el('section', { class: 'hp' }, head('貯蔵タンク', kg(y.ammo) + fuelKg(P.fuelLoad), s.tankCap), zone('ammo', grid(y.ammo, s.tankSlots, 'ammo', 'tank2')));
+  const bank = el('section', { class: 'hp' }, head('メモリーバンク', kg(y.safeHold), s.bankCap, [slotsUsed(y.safeHold), s.bankSlots]), zone('safe', grid(y.safeHold, s.bankSlots, 'safe')));
+  const hold = el('section', { class: 'hp grow' }, head('戦利品・物資保管庫', kg(y.cargo), s.cargoCap, [slotsUsed(y.cargo), s.cargoSlots]), zone('cargo', grid(y.cargo, s.cargoSlots, 'cargo')));
+  const btns = [el('button', { class: 'pri', onclick: () => act('takeAll', { id: d.id }) }, 'すべて回収（戦利品・物資保管庫へ）')];
+  body.append(el('div', { class: 'cside' }, drop), el('div', { class: 'cside' }, el('div', { class: 'crow' }, tank, bank), hold, el('div', { class: 'cbtns' }, ...btns)));
+  setupPick($('#chest'), renderChest, l => l !== 'drop'); paint();
 }

@@ -473,6 +473,7 @@ body.phone .diag .slotw .cell.eq{width:8.75cqw;height:8.75cqw}
 kbd{background:#0b1730;border:1px solid var(--line);border-radius:4px;padding:0 5px;font-size:12px}
 details{margin-top:12px;color:var(--mut);font-size:13px}summary{cursor:pointer;color:var(--ink)}
 </style>
+<div id="afkBadge" class="hide" role="status">💤 放置中：無敵（動くと解除）</div>
 <div id="login">
   <div class="hero" aria-hidden="true"><i class="planet"></i><img src="assets/ships/frame_blue_256.png" alt=""><b class="thrust"></b></div>
   <div><p class="kicker">DEEP SPACE PvPvE / SECTOR HELIOS</p><h1 id="logo">STARFORGE</h1><p id="tagline">宇宙を探索し、戦利品を持ち帰れ。帰り道こそ最も危険だ。</p><div id="lstatus" role="status"></div></div>
@@ -819,6 +820,8 @@ body.phone .rrow{grid-template-columns:38px minmax(0,1fr) 56px 36px 36px 42px 62
 #accBox .swap{display:none;margin-top:14px;text-align:center;font-size:12.5px}#accBox .swap a{color:var(--cy,#7fd4ff);cursor:pointer;text-decoration:underline}
 #accBox[data-mode=login] #acctLogin .swap,#accBox[data-mode=reg] #acctReg .swap{display:block}#acctBtns{margin:6px 0 4px}#acctBtns button{flex:1;min-height:42px}
 #titleAcct.in #tLogin,#titleAcct.in #tReg{display:none}
+#afkBadge{position:fixed;left:50%;top:calc(var(--sat,0px) + 64px);transform:translateX(-50%);z-index:30;padding:6px 14px;border-radius:999px;background:rgba(10,24,44,.82);border:1px solid rgba(127,212,255,.5);color:#bfe9ff;font-size:13px;font-weight:700;letter-spacing:.05em;pointer-events:none;box-shadow:0 0 14px rgba(79,214,255,.25)}
+body.phone #afkBadge{font-size:11px;top:calc(var(--sat,0px) + 44px)}
 #titleAcct{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;align-items:center;margin-top:14px;width:min(420px,calc(var(--vw) * 80))}
 #titleAcct button{flex:1;min-height:44px;font-weight:700;letter-spacing:.08em}#titleAcct .note{width:100%;text-align:center;margin:0;font-size:12px}
 body.phone #titleAcct{margin-top:8px;gap:8px}body.phone #titleAcct button{min-height:36px}body.phone #titleAcct .note{font-size:10.5px}

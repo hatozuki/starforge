@@ -11,8 +11,8 @@ import { S, el } from './state';
 import { closeSheet, itemInfo, sheet } from './ui';
 import { sfx } from './audio';
 
-export type Loc = 'cargo' | 'safe' | 'ammo' | 'storage' | 'box' | 'equip';
-export const LOC_JA: Record<Loc, string> = { cargo: '戦利品・物資保管庫', safe: 'メモリーバンク', ammo: '貯蔵タンク', storage: '物資保管倉庫', box: '保管箱', equip: '装備' };
+export type Loc = 'cargo' | 'safe' | 'ammo' | 'storage' | 'box' | 'drop' | 'equip';
+export const LOC_JA: Record<Loc, string> = { cargo: '戦利品・物資保管庫', safe: 'メモリーバンク', ammo: '貯蔵タンク', storage: '物資保管倉庫', box: '保管箱', drop: 'ドロップ品', equip: '装備' };
 interface Sel { def: string; loc: Loc; slot?: Slot }
 let sel: Sel | null = null, root: HTMLElement | null = null, rerender = () => {};
 let lastTap = { key: '', t: 0 }, pendingTap = 0, infoHidden = '';
@@ -32,7 +32,7 @@ export const picking = () => !!sel;
 function amount(def: string, loc: Loc, slot?: Slot) {
   const y = S.you; if (!y) return 0;
   if (loc === 'equip') return slot && S.prof.equip[slot] === def ? 1 : 0;
-  const c = loc === 'cargo' ? y.cargo : loc === 'safe' ? y.safeHold : loc === 'ammo' ? y.ammo : loc === 'storage' ? S.prof.storage : S.box?.items ?? {};
+  const c = loc === 'cargo' ? y.cargo : loc === 'safe' ? y.safeHold : loc === 'ammo' ? y.ammo : loc === 'storage' ? S.prof.storage : loc === 'drop' ? S.drop?.items ?? {} : S.box?.items ?? {};
   return c[def] ?? 0;
 }
 function accepts(loc: Loc, slot?: Slot) {

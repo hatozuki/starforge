@@ -8,7 +8,7 @@ import { DUNGEONS, DUNGEON_LABEL, FACILITIES, FAC_COLOR, FAC_DESC, FAC_LABEL, PC
 import { DIR_SLOT, baseOf, item, itemName, kg, shipStats, weaponGroups } from '../shared/defs';
 import type { Ent, GameEvent, SSnap, ServerMsg } from '../shared/protocol';
 import { S, el } from './state';
-import { KIND_COLOR, closeMap, coord, drawMap, mapOpen, openMap, setupMap } from './map';
+import { COLOR_HEX, KIND_COLOR, closeMap, coord, drawMap, mapOpen, openMap, setupMap } from './map';
 import { closeMenu, closeSheet, feed, hasUnread, menuOpen, openChat, openMenu, renderMenu, renderNews, setupChat } from './ui';
 import { icon } from './icons';
 import { makeEnemyTextures } from './enemyArt';
@@ -25,7 +25,7 @@ import { setupTouchScroll } from './scroll';
 import { applyLayout, layoutEditing, setupLayout, stickRest } from './layout';
 import { ENEMY_TYPES } from '../shared/enemies';
 import { RARITY, RARITY_COLOR } from '../shared/defs';
-import { chestIsBox, chestOpen, closeChest, closeInv, invOpen, openChest, openInv, renderChest, renderInv } from './inv';
+import { chestIsBox, chestIsDrop, chestOpen, closeChest, closeInv, invOpen, openChest, openInv, renderChest, renderInv } from './inv';
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T;
 const store = {
@@ -185,6 +185,10 @@ function onMsg(m: ServerMsg) {
       const eq = JSON.stringify(m.equip); if (lastEquip && eq !== lastEquip) sfx('equip'); lastEquip = eq;
       S.prof = m; renderMenu(); renderInv(); renderChest(); drawMap(); break;
     }
+    case 'drop':   // ドロップ品の中身
+      if (m.id) { S.drop = { id: m.id, items: m.items }; if (!chestIsDrop()) openChest('drop'); else renderChest(); }
+      else { S.drop = null; if (chestIsDrop()) closeChest(); }
+      break;
     case 'box':
       if (m.id) { S.box = { id: m.id, items: m.items, mine: !!m.mine }; if (!chestIsBox()) openChest('box'); else renderChest(); }
       else { S.box = null; if (chestIsBox()) closeChest(); }
@@ -232,9 +236,10 @@ function onSnap(s: SSnap) {
   const before = { x: me.x, y: me.y }, prevAlive = S.you?.alive;
   // サーバーは変わった所だけ送ってくるので、前回の状態に重ねてから使う（届いた値だけを見ると、無い所が「なし」に見えてしまう）
   const y = { ...(S.you ?? {}), ...s.you } as typeof s.you; S.you = y;
-  if (y.fac !== lastFac) { if (chestOpen() && !chestIsBox()) closeChest(); closeMenu(); }   // 施設を出たらその施設の画面は閉じる
+  if (y.fac !== lastFac) { if (chestOpen() && !chestIsBox() && !chestIsDrop()) closeChest(); closeMenu(); }   // 施設を出たらその施設の画面は閉じる
   lastFac = y.fac;
-  if (chestIsBox() && !y.near.startsWith('box:')) closeChest();                              // 保管箱から離れたら閉じる
+  if (chestIsBox() && !y.near.startsWith('box:')) closeChest();
+  if (chestIsDrop() && y.near !== `drop:${S.drop?.id}`) closeChest();                           // ドロップ品から離れたら閉じる                              // 保管箱から離れたら閉じる
   Object.assign(me, { x: y.x, y: y.y, vx: y.vx, vy: y.vy, en: y.en, fuel: y.fuel, a: y.a });
   while (pending.length && pending[0].s <= s.ack) pending.shift();
   if (y.alive) { const env = moveEnv(); for (const i of pending) stepShip(me, i, DT, env); }
@@ -304,11 +309,12 @@ function interact() {
   const n = S.you?.near ?? ''; if (!n) return;
   const [k, id] = n.split(':');
   if (k === 'box') { if (chestIsBox()) closeChest(); else S.send({ t: 'act', k: 'openBox', id: Number(id) }); return; }
+  if (k === 'drop') { if (chestIsDrop()) closeChest(); else S.send({ t: 'act', k: 'openDrop', id: Number(id) }); return; }
   S.send({ t: 'act', k, id: id ? Number(id) : undefined });
 }
 /** いま立っている拠点の施設を開く（施設ごとに別の場所） */
 function toggleFacility() {
-  if (menuOpen() || (chestOpen() && !chestIsBox())) { closeMenu(); closeChest(); sfx('ui_close'); return; }
+  if (menuOpen() || (chestOpen() && !chestIsBox() && !chestIsDrop())) { closeMenu(); closeChest(); sfx('ui_close'); return; }
   const f = S.you?.fac as FacKind | '';
   if (!f || f === 'dock') { feed('拠点の各施設（物資保管倉庫・アウトフィッター・ファブリケーター・トレーディングポスト・コロシアム）の円の中で使えます', 'bad'); return; }
   closeInv(); closeChest();
@@ -701,8 +707,11 @@ class Space extends Phaser.Scene {
       if (type === 5) v.spr.setAlpha(0.5 + 0.5 * Math.sin(performance.now() / 150));
       if (type === 1) {
         const mv = Math.hypot((eb[2] as number) - (ea[2] as number), (eb[3] as number) - (ea[3] as number)) > 1;
-        if (mv) this.fx.trail(x - Math.cos(v.spr.rotation) * 26, yy - Math.sin(v.spr.rotation) * 26, HEX[pmeta.get(id)?.color ?? 'blue'] ?? 0x7fd4ff, 1, !!eb[6]);
-        v.flame!.setVisible(mv).setTexture(eb[6] ? 'flameB' : 'flame').setPosition(x - Math.cos(v.spr.rotation) * 22, yy - Math.sin(v.spr.rotation) * 22).setRotation(v.spr.rotation);
+        const boost = eb[6] === 1, idle = eb[6] === 2;   // 2 = 放置中（無敵）
+        if (mv) this.fx.trail(x - Math.cos(v.spr.rotation) * 26, yy - Math.sin(v.spr.rotation) * 26, HEX[pmeta.get(id)?.color ?? 'blue'] ?? 0x7fd4ff, 1, boost);
+        v.spr.setAlpha(idle ? 0.55 : 1);
+        v.label!.setText((pmeta.get(id)?.name ?? '') + (idle ? '  [放置中・無敵]' : ''));
+        v.flame!.setVisible(mv).setTexture(boost ? 'flameB' : 'flame').setPosition(x - Math.cos(v.spr.rotation) * 22, yy - Math.sin(v.spr.rotation) * 22).setRotation(v.spr.rotation);
         const team = eb[8] as number;
         v.label!.setPosition(x, yy - 46).setScale(1 / cam.zoom).setColor(team ? (team === S.team ? '#7fd4ff' : '#ff8a8a') : '#ffffff');
         drawBarrier(v.ring!, x, yy, v.spr.rotation, Number(eb[7]) || 0);
@@ -820,12 +829,14 @@ setInterval(() => {
     (btn.querySelector('small') as HTMLElement).textContent = `${it.name.replace('追跡', '')}${g.slots.length > 1 ? '×' + g.slots.length : ''}${st2.ammo ? ` ${y.ammo[st2.ammo] ?? 0}` : ''}`;
     (btn.querySelector('.cd') as HTMLElement).style.setProperty('--cd', cdMax >= 1 && cd > 0 ? `${Math.round((cd / cdMax) * 100)}%` : '0%');
   }
+  $('#afkBadge').classList.toggle('hide', !y.afk || !y.alive);   // 1分動いていないと放置中（無敵）
   // 近くの「調べる」
   const n = y.near, ab = $('#actBtn');
   if (!layoutEditing()) ab.classList.toggle('hide', !n);
   if (n.startsWith('enter:')) { const d = DUNGEONS.find(x => x.id === Number(n.slice(6))); ab.textContent = `${d ? DUNGEON_LABEL[d.kind] : ''}に入る${TOUCH ? '' : `（${keyName(settings.keys.interact)}）`}`; }
   else if (n === 'exit') ab.textContent = `宇宙へ出る${TOUCH ? '' : `（${keyName(settings.keys.interact)}）`}`;
   else if (n.startsWith('open:')) ab.textContent = `宝箱を開ける${TOUCH ? '' : `（${keyName(settings.keys.interact)}）`}`;
+  else if (n.startsWith('drop:')) ab.textContent = `ドロップ品を開ける${TOUCH ? '' : `（${keyName(settings.keys.interact)}）`}`;
   else if (n.startsWith('box:')) ab.textContent = `チェストを開ける${TOUCH ? '' : `（${keyName(settings.keys.interact)}）`}`;
   const fb = $('#facBtn'), fk = y.fac as FacKind | '';
   fb.classList.toggle('hide', !fk || fk === 'dock');
@@ -875,6 +886,42 @@ setInterval(() => {
     const [px, py] = pt(e[2] as number, e[3] as number);
     rc.fillStyle = e[1] === 1 ? (e[8] && e[8] === S.team ? '#7fd4ff' : '#ffcf3f') : e[1] === 7 ? '#ffd36a' : '#ff5d5d';
     rc.beginPath(); rc.arc(px, py, e[1] === 3 && e[6] === 3 ? 7 : 4, 0, 7); rc.fill();
+  }
+  // ほかのプレイヤーの1分ごとの位置（ミニマップの範囲内だけ。星図と同じく2つ前まで線でたどる）
+  if (S.layout.kind === 'space') {
+    const inR = (px: number, py: number) => Math.hypot(px - R, py - R) < R - 4;
+    for (const [acc, , color, hist] of S.pings) {
+      if (acc === S.myAcc || acc === S.top?.acc || !hist.length) continue;
+      const col = COLOR_HEX[color] ?? '#7fd4ff';
+      rc.strokeStyle = col; rc.lineWidth = 1.2;
+      for (let i = hist.length - 1; i > 0; i--) {
+        if (hist[i][2] === 'dungeon' || hist[i - 1][2] === 'dungeon') continue;
+        const [ax, ay] = pt(hist[i][0], hist[i][1]), [bx, by] = pt(hist[i - 1][0], hist[i - 1][1]);
+        if (!inR(ax, ay) && !inR(bx, by)) continue;
+        rc.globalAlpha = 0.5; rc.beginPath(); rc.moveTo(ax, ay); rc.lineTo(bx, by); rc.stroke();
+      }
+      rc.globalAlpha = 1;
+      if (hist[0][2] === 'dungeon') continue;
+      const [x, yy] = pt(hist[0][0], hist[0][1]); if (!inR(x, yy)) continue;
+      rc.fillStyle = col; rc.beginPath(); rc.moveTo(x, yy - 5); rc.lineTo(x + 4.5, yy); rc.lineTo(x, yy + 5); rc.lineTo(x - 4.5, yy); rc.closePath(); rc.fill();
+      rc.strokeStyle = '#000'; rc.lineWidth = 1; rc.stroke();
+    }
+    // ランキング1位: 範囲内なら王冠、範囲外ならミニマップの端に方向を出す（1秒ごとに最新の位置）
+    if (S.top && S.top.acc !== S.myAcc && S.top.place !== 'dungeon') {
+      let [x, yy] = pt(S.top.x, S.top.y); const out = !inR(x, yy), t = performance.now() / 300;
+      const ang = Math.atan2(yy - R, x - R);
+      if (out) { x = R + Math.cos(ang) * (R - 12); yy = R + Math.sin(ang) * (R - 12); }
+      rc.save(); rc.translate(x, yy);
+      if (out) {   // 端の矢印
+        rc.rotate(ang); rc.fillStyle = '#ffd36a'; rc.beginPath(); rc.moveTo(9, 0); rc.lineTo(-5, -7); rc.lineTo(-2, 0); rc.lineTo(-5, 7); rc.closePath(); rc.fill();
+        rc.strokeStyle = '#3a2600'; rc.lineWidth = 1.2; rc.stroke(); rc.rotate(-ang);
+        rc.font = 'bold 10px sans-serif'; rc.textAlign = 'center'; rc.fillStyle = '#ffd36a'; rc.fillText('👑', -Math.cos(ang) * 14, -Math.sin(ang) * 14 + 4);
+      } else {
+        rc.strokeStyle = `rgba(255,211,106,${0.5 + 0.4 * Math.sin(t)})`; rc.lineWidth = 1.5; rc.beginPath(); rc.arc(0, 0, 9 + 2 * Math.sin(t), 0, 7); rc.stroke();
+        rc.fillStyle = '#ffd36a'; rc.beginPath(); rc.moveTo(-6, 3); rc.lineTo(-6, -4); rc.lineTo(-3, -1); rc.lineTo(0, -6); rc.lineTo(3, -1); rc.lineTo(6, -4); rc.lineTo(6, 3); rc.closePath(); rc.fill();
+      }
+      rc.restore();
+    }
   }
   rc.fillStyle = '#fff'; rc.beginPath(); rc.arc(R, R, 5, 0, 7); rc.fill(); rc.restore();
 }, 200);

@@ -10,7 +10,7 @@ export interface CAcct { t: 'acct'; k: 'status' | 'register' | 'passwd' | 'logou
 export interface CInput { t: 'in'; s: number; mx: number; my: number; a: number; w: number; b: 0 | 1; }
 /** その場での行動: ダンジョンに入る/出る、宝箱を開ける、積荷を安全保持欄へ出し入れ */
 /** その場での行動。equip/unequip/move/drop は持ち物欄の操作（どこでも。倉庫が関わる move は拠点の中だけ） */
-export interface CAct { t: 'act'; k: 'enter' | 'exit' | 'open' | 'protect' | 'unprotect' | 'equip' | 'unequip' | 'move' | 'drop' | 'placeBox' | 'openBox' | 'packBox'; id?: number; def?: string; slot?: string; from?: string; to?: string; n?: number; }
+export interface CAct { t: 'act'; k: 'enter' | 'exit' | 'open' | 'protect' | 'unprotect' | 'equip' | 'unequip' | 'move' | 'drop' | 'placeBox' | 'openBox' | 'packBox' | 'openDrop' | 'takeAll'; id?: number; def?: string; slot?: string; from?: string; to?: string; n?: number; }
 /** 拠点での操作（入庫できる場所にいるときだけ） */
 export interface CStation {
   t: 'st'; k: 'equip' | 'unequip' | 'craft' | 'sell' | 'buy' | 'list' | 'buyl' | 'cancel' | 'market' | 'queue' | 'unqueue' | 'code' | 'move' | 'fuel' | 'depositAll' | 'restock' | 'loadSet' | 'nameSet';
@@ -30,10 +30,12 @@ export interface SRoom { t: 'room'; layout: RoomLayout; dungeon?: number; team?:
 /** boxes = 自分の保管箱 [id, x, y, 中身の数, 偽装が解けていれば回収可能になるまでの秒(なければ-1)] */
 export interface SProf { t: 'prof'; credits: number; storage: Cargo; equip: Equip; wins: number; losses: number; queued: string; fuelLoad: number; boxes: [number, number, number, number, number][]; shopDay: number; /** アウトフィッターの機体のセット（部品ごとしまってある。今乗っているセットは activeSet） */ sets: { i: number; name: string; equip: Equip }[]; activeSet: number; }
 /** 開いている保管箱の中身（id=0 で閉じた） */
+/** 開いているドロップ品（残骸）の中身。id=0 で閉じる */
+export interface SDrop { t: 'drop'; id: number; items: Cargo; }
 export interface SBox { t: 'box'; id: number; items: Cargo; /** 自分の保管箱か（ほかの人のチェストは持っていくだけ） */ mine?: 0 | 1; }
 export interface YouState {
   x: number; y: number; vx: number; vy: number; a: number; en: number; fuel: number; hp: number;
-  alive: 0 | 1; rs: number; safe: 0 | 1; docked: 0 | 1; inv: number; cb: number; stun: number; /** 武器ボタンごとの残りの待ち時間(秒) */ wcd: number[];
+  alive: 0 | 1; rs: number; safe: 0 | 1; docked: 0 | 1; /** 放置中で無敵 */ afk?: 0 | 1; inv: number; cb: number; stun: number; /** 武器ボタンごとの残りの待ち時間(秒) */ wcd: number[];
   cargo: Cargo; ammo: Cargo; safeHold: Cargo; near: string; /** いる施設（拠点の中） */ fac: string; ar?: { s0: number; s1: number; left: number; goal: number };
 }
 /** 実体: [id, 種類, x, y, ...種類ごとの値]
@@ -74,4 +76,4 @@ export interface SCode { t: 'code'; code: string; exp: number; }
 export interface SMap { t: 'map'; found: [number, number, number][]; }
 export interface SPong { t: 'pong'; c: number; s: number; }
 export interface SErr { t: 'err'; m: string; }
-export type ServerMsg = SWelcome | SRoom | SProf | SBox | SSnap | SMarket | SToast | SMade | SRank | SPings | STop | SOnline | SAcct | SCode | SMap | SPong | SErr;
+export type ServerMsg = SWelcome | SRoom | SProf | SBox | SDrop | SSnap | SMarket | SToast | SMade | SRank | SPings | STop | SOnline | SAcct | SCode | SMap | SPong | SErr;
