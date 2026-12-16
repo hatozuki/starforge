@@ -387,7 +387,7 @@ assert.ok(B.x > bx + 50, '再接続後、番号1からの操作が受け付け�
   // 敵の落とし物は拾ったときに決まる
   wipe(A); place(A, st.x + 9000, st.y + 6000); w.space.enemies.clear();
   (w as any).dropWreck(w.space, A.x + 20, A.y, { barrier: 2, scrap: 3 }, 300, 3); hold(A); w.step();
-  { const dw = [...w.space.wrecks.values()].find(x => x.cargo.scrap === 3)!; w.act(A, { t: 'act', k: 'takeAll', id: dw.id }); }
+  { const dw = [...w.space.wrecks.values()].find(x => x.cargo.scrap === 3 && x.cargo.barrier === 2)!; w.act(A, { t: 'act', k: 'takeAll', id: dw.id }); }
   const got = Object.keys(A.cargo).filter(d => baseOf(d) === 'barrier'); assert.equal(got.length >= 1, true); assert.ok(got.every(d => d.includes('~'))); assert.equal(A.cargo.scrap, 3);
   ok('敵が落とした部品は、開けたときにレアリティと個体値が決まる'); wipe(A); }
 
