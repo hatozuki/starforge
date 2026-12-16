@@ -4,6 +4,7 @@ import { rmSync } from 'node:fs';
 import { Store } from '../server/db';
 import { World, type Player } from '../server/game';
 import { STATIONS, DUNGEONS, FACILITIES, propsInCell, propsNear, type FacKind } from '../shared/world';
+import { ratingGain } from '../shared/rank';
 import { COMBAT_FLAG_SEC } from '../shared/constants';
 import { ENEMY_TYPES, ROSTER } from '../shared/enemies';
 import { dungeonLayout } from '../shared/rooms';
@@ -438,4 +439,27 @@ assert.equal((await import('../server/rules.json', { with: { type: 'json' } })).
   for (const v of junk) w.input(A, { t: 'in', s: v, mx: v, my: v, a: v, w: v, b: v });
   for (let i = 0; i < 3; i++) w.step();
   assert.equal(bad, 0); assert.ok(Number.isFinite(A.x) && Number.isFinite(A.y)); ok('でたらめな値のメッセージを送られても、例外で止まらず位置も壊れない'); }
+// --- 週間ランキング: 格上を倒すと多くもらえ、週が変わると報酬が届いてリセット ---
+{ const W = w as any;
+  for (const p of [A, B]) { p.alive = true; p.hp = p.st.hp; p.inv = 0; p.inputs = []; }
+  place(A, st.x + 9000, st.y + 9000); place(B, st.x + 9050, st.y + 9000);
+  const wk = W.week, a0 = store.rankOf(wk, A.acc), b0 = store.rankOf(wk, B.acc);
+  W.hurtPlayer(w.space, A, 99999, B);                               // B が A を倒す
+  let ra = store.rankOf(wk, A.acc), rb = store.rankOf(wk, B.acc);
+  assert.equal(rb.kills, b0.kills + 1); assert.equal(ra.deaths, a0.deaths + 1); assert.equal(rb.rating - b0.rating, a0.rating - ra.rating); assert.equal(rb.rating - b0.rating, ratingGain(b0.rating, a0.rating));
+  assert.equal(W.top1.acc, B.acc); ok('ハザードで倒すとキル数と強さ（レーティング）が増え、倒された側は同じだけ減る');
+  A.alive = true; A.hp = A.st.hp; A.inv = 0; B.alive = true; B.hp = B.st.hp; B.inv = 0;
+  store.rankUpdate(wk, A.acc, { rating: 1000 }); store.rankUpdate(wk, B.acc, { rating: 1200 }); const a1 = 1000;
+  W.hurtPlayer(w.space, B, 99999, A);                               // 下位の A が上位の B を倒す → 同じ点どうしの20点より多い
+  ra = store.rankOf(wk, A.acc); rb = store.rankOf(wk, B.acc);
+  assert.ok(ra.rating - a1 > 20 && 1200 - rb.rating > 20, `格上を倒したのに ${ra.rating - a1}点`); ok('下位が上位を倒すと普通より多くもらえ、上位は多く減る');
+  const before = store.rewardsOf(A.acc).length;
+  W.weekCheck(Date.now() + 8 * 86400_000);
+  assert.notEqual(W.week, wk); assert.equal(store.rankOf(W.week, A.acc).kills, 0);
+  const rw = store.rewardsOf(A.acc); assert.equal(rw.length, before + 1); assert.ok(rw.at(-1)!.credits > 0 && Object.keys(rw.at(-1)!.items).length > 0);
+  ok('週が変わると記録が0からになり、先週の順位に応じた報酬が届く');
+  wipe(A); const cr = store.account(A.acc).credits as number; w.claim(A, rw.at(-1)!.id);
+  assert.equal(store.account(A.acc).credits, cr + rw.at(-1)!.credits); assert.equal(store.rewardsOf(A.acc).length, before); ok('報酬を受け取るとクレジットと物資保管倉庫にアイテムが入る');
+  B.alive = true; W.everyMinute(); assert.ok((W.pings.list as any[]).some((e: any) => e[0] === B.acc)); ok('1分ごとにプレイヤーの位置を記録して配る');
+  W.week = wk; W.weekCheck = () => {}; }
 store.close(); console.log('すべて合格');

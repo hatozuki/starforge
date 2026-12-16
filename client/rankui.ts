@@ -1,0 +1,83 @@
+/**
+ * 週間ランキングの画面（今週の順位・先週の結果・報酬）
+ */
+import { RARITY, RARITY_COLOR, item, itemName } from '../shared/defs';
+import { REWARDS, RATING_START, ratingGain } from '../shared/rank';
+import type { RankRow } from '../shared/protocol';
+import { icon } from './icons';
+import { S, el } from './state';
+import { sfx } from './audio';
+
+const $ = (s: string) => document.querySelector(s) as HTMLElement;
+const HEX: Record<string, string> = { red: '#ff5d5d', blue: '#4fb3ff', green: '#5be37d', yellow: '#ffcf3f', purple: '#c77dff', pink: '#ff8fd0', cyan: '#3fe0d0', orange: '#ff9a3c' };
+let tab: 'now' | 'last' | 'reward' = 'now', timer = 0;
+export const rankOpen = () => !$('#rank').classList.contains('hide');
+
+export function setupRank() {
+  $('#rankBtn').onclick = () => (rankOpen() ? closeRank() : openRank());
+  $('#rankClose').onclick = closeRank;
+}
+export function openRank() {
+  $('#rank').classList.remove('hide'); sfx('ui_open');
+  S.send({ t: 'rank' }); renderRank();
+  clearInterval(timer); timer = window.setInterval(() => { if (rankOpen()) S.send({ t: 'rank' }); }, 15_000);
+}
+export function closeRank() { $('#rank').classList.add('hide'); clearInterval(timer); sfx('ui_close'); }
+
+const left = (t: number) => { const s = Math.max(0, t - Date.now()) / 1000, d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60); return d ? `${d}日${h}時間` : h ? `${h}時間${m}分` : `${m}分`; };
+const kd = (r: RankRow) => (r.deaths ? (r.kills / r.deaths).toFixed(2) : r.kills ? '∞' : '—');
+function rowEl(r: RankRow, rank: number) {
+  const mine = r.acc === S.myAcc;
+  return el('div', { class: 'rrow' + (mine ? ' me' : '') + (rank <= 3 ? ` m${rank}` : '') },
+    el('span', { class: 'rk' }, rank <= 3 ? ['', '🥇', '🥈', '🥉'][rank] : String(rank)),
+    el('span', { class: 'rn' }, el('i', { style: `background:${HEX[r.color] ?? '#7fd4ff'}` }), r.name, rank === 1 ? el('em', {}, '位置公開中') : null),
+    el('b', { class: 'rp' }, String(Math.round(r.rating))), el('span', {}, String(r.kills)), el('span', {}, String(r.deaths)), el('span', { class: 'rkd' }, kd(r)), el('span', { class: 'rd' }, String(Math.round(r.dmg))));
+}
+const head = () => el('div', { class: 'rrow rhd' }, el('span', { class: 'rk' }, '順位'), el('span', { class: 'rn' }, 'パイロット'), el('b', { class: 'rp' }, '強さ'), el('span', {}, 'キル'), el('span', {}, 'デス'), el('span', { class: 'rkd' }, 'K/D'), el('span', { class: 'rd' }, '与ダメージ'));
+function itemsEl(items: Record<string, number>) {
+  return el('div', { class: 'ritems' }, ...Object.entries(items).map(([d, n]) => {
+    const r = item(d)?.rarity;
+    return el('span', { class: 'ritem', style: r !== undefined ? `border-color:${RARITY_COLOR[r]}` : undefined, title: itemName(d) },
+      el('img', { src: icon(d, itemName(d)), alt: '' }), `${itemName(d)}${r !== undefined ? `［${RARITY[r]}］` : ''}${n > 1 ? ` ×${n}` : ''}`);
+  }));
+}
+
+export function renderRank() {
+  if (!rankOpen()) return;
+  const R = S.rank, body = $('#rankBody'); body.textContent = '';
+  $('#rankLeft').textContent = R ? `リセットまで ${left(R.endsAt)}` : '';
+  const tabs = el('div', { class: 'stabs' }, ...([['now', '今週の順位'], ['last', '先週の結果'], ['reward', `報酬${R?.rewards.length ? `（${R.rewards.length}）` : ''}`]] as const)
+    .map(([k, l]) => el('button', { class: tab === k ? 'on' : '', onclick: () => { tab = k; renderRank(); } }, l)));
+  body.append(tabs);
+  if (!R) { body.append(el('p', { class: 'note' }, '読み込み中…')); return; }
+  if (tab === 'now') {
+    const m = R.me;
+    body.append(el('div', { class: 'rme' },
+      el('div', {}, el('small', {}, 'あなたの順位'), el('b', { class: 'big' }, m.rank ? `${m.rank}位` : '圏外')),
+      el('div', {}, el('small', {}, '強さ'), el('b', {}, String(Math.round(m.rating)))),
+      el('div', {}, el('small', {}, 'キル / デス'), el('b', {}, `${m.kills} / ${m.deaths}`)),
+      el('div', {}, el('small', {}, '与ダメージ'), el('b', {}, String(Math.round(m.dmg))))),
+      el('p', { class: 'note' }, `ハザードエリアとダンジョンでの対人戦で決まります（コロシアムは数えません）。はじめは${RATING_START}pt。同じ強さの相手を倒すと＋${ratingGain(1000, 1000)}pt、`
+        + `格上を倒すほど多くもらえ（200pt上なら＋${ratingGain(1000, 1200)}pt）、格下に倒されると多く失います。1位の位置は常にマップに表示されます。`));
+    const list = el('div', { class: 'rlist' }, head());
+    R.list.forEach((r, i) => list.append(rowEl(r, i + 1)));
+    if (!R.list.length) list.append(el('p', { class: 'note' }, 'まだ記録がありません。ハザードエリアで最初の撃墜を！'));
+    if (m.rank > 50) list.append(el('div', { class: 'rgap' }, '…'), rowEl(m, m.rank));
+    body.append(list);
+  } else if (tab === 'last') {
+    body.append(el('p', { class: 'note' }, `${R.last.week} の週（月曜0時〜）の最終順位です。`));
+    const list = el('div', { class: 'rlist' }, head()); R.last.list.forEach((r, i) => list.append(rowEl(r, i + 1)));
+    if (!R.last.list.length) list.append(el('p', { class: 'note' }, '先週の記録はありません。'));
+    body.append(list);
+  } else {
+    if (R.rewards.length) for (const w of R.rewards) body.append(el('div', { class: 'rrew' },
+      el('div', { class: 'rrh' }, el('b', {}, `${w.week} の週　${w.rank}位の報酬`), el('button', { class: 'pri', onclick: () => S.send({ t: 'claim', id: w.id }) }, '受け取る')),
+      el('p', { class: 'note' }, `${w.credits} クレジット ＋ アイテム（物資保管倉庫へ）`), itemsEl(w.items)));
+    else body.append(el('p', { class: 'note' }, '受け取っていない報酬はありません。'));
+    body.append(el('h3', { class: 'ssec' }, '毎週の報酬（月曜0時の順位で配られます）'));
+    const tb = el('div', { class: 'rtable' });
+    for (const r of REWARDS) tb.append(el('div', { class: 'rrew' }, el('div', { class: 'rrh' }, el('b', {}, r.label), el('span', { class: 'rp' }, `${r.credits} cr`)),
+      itemsEl(r.items), r.part !== undefined ? el('p', { class: 'note', style: `color:${RARITY_COLOR[r.part]}` }, `＋ 部品1つ（${RARITY[r.part]}確定）`) : null));
+    body.append(tb, el('p', { class: 'note' }, 'その週にハザードかダンジョンで1回でも対人戦をした人がもらえます。'));
+  }
+}

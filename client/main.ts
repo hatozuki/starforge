@@ -17,6 +17,7 @@ import { keyName, settings, onSettings } from './settings';
 import { engine as engineSnd, setCombat, setListener, setScene, sfx, unlockAudio, vibrate, type Sfx } from './audio';
 import { closeSettings, openSettings, settingsOpen, setupSettings } from './setui';
 import { showMade } from './reveal';
+import { closeRank, openRank, rankOpen, renderRank, setupRank } from './rankui';
 import { setupTouchScroll } from './scroll';
 import { applyLayout, layoutEditing, setupLayout, stickRest } from './layout';
 import { ENEMY_TYPES } from '../shared/enemies';
@@ -84,6 +85,8 @@ document.addEventListener('click', e => {
 for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => unlockAudio(), true);
 document.addEventListener('click', e => { const b = (e.target as HTMLElement).closest('button'); if (b && !b.closest('#settings,#tact,#layEd,#menuTabs')) sfx('ui_click'); }, true);
 setupLayout(() => rotated);
+setupRank();
+if (location.hostname === 'localhost') (window as any).__S = S;   // 開発中の確認用
 if (TOUCH) setupTouchScroll(toApp);   // スマホのスクロールは自前で（画面を回していても指どおりに動く）
 setupSettings({ inGame: () => !!game, news: () => { renderNews(); $('#news').classList.remove('hide'); } });
 setScene('safe');
@@ -158,7 +161,7 @@ let lastEquip = '';
 function onMsg(m: ServerMsg) {
   switch (m.t) {
     case 'welcome':
-      S.myId = m.id; S.name = m.name; S.color = m.color; store.set('sf_token', m.token);
+      S.myId = m.id; S.name = m.name; S.color = m.color; S.myAcc = m.acc ?? 0; store.set('sf_token', m.token);
       pending.length = 0; snaps.length = 0; havePred = false; clockOff = NaN;
       $('#login').classList.add('hide'); $('#titleIcons').classList.add('hide'); $('#netmsg').textContent = ''; $('#codeIssue').classList.remove('hide');
       for (const id of ['#hudL', '#radar', '#radarSweep', '#feed', '#hudB', '#menuIcons']) $(id).classList.remove('hide');
@@ -180,6 +183,9 @@ function onMsg(m: ServerMsg) {
     case 'snap': onSnap(m); break;
     case 'market': S.market = m.list; renderMenu(); break;
     case 'made': showMade(m.items, m.dest); break;
+    case 'pings': S.pings = m.list; S.pingsAt = Date.now(); drawMap(); break;
+    case 'top': S.top = m.p; break;
+    case 'rank': S.rank = m; renderRank(); break;
     case 'toast': feed(m.m, m.ok ? 'ok' : 'bad'); if (!m.m.startsWith('製作')) sfx(m.ok ? (m.m.includes('クレジット') ? 'coin' : 'ui_ok') : 'ui_error');   // 製作は演出の方で鳴らす
       break;
     case 'code': S.code = m; $('#codeOut').textContent = `${m.code}（${new Date(m.exp).toLocaleTimeString()}まで・1回限り）`; break;
@@ -267,7 +273,8 @@ addEventListener('keydown', e => {
   if (c === K.inventory || c === 'Tab') toggleInv();
   if (c === K.map) { if (mapOpen()) { closeMap(); sfx('ui_close'); } else { openMap(mapMe, toApp); sfx('ui_open'); } }
   if (c === K.chat) { e.preventDefault(); openChat(); }
-  if (e.code === 'Escape') { if (!$('#sheet').classList.contains('hide')) closeSheet(); else { closeMap(); closeMenu(); closeInv(); closeChest(); } }
+  if (c === K.rank) { if (rankOpen()) closeRank(); else openRank(); }
+  if (e.code === 'Escape') { if (!$('#sheet').classList.contains('hide')) closeSheet(); else { closeMap(); closeMenu(); closeInv(); closeChest(); if (rankOpen()) closeRank(); } }
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.l = mouse.r = false; });

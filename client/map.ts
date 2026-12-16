@@ -6,6 +6,8 @@ import { shipStats } from '../shared/defs';
 import { S, el } from './state';
 
 const $ = (s: string) => document.querySelector(s) as HTMLElement;
+/** 機体カラーの色 */
+const COLOR_HEX: Record<string, string> = { red: '#ff5d5d', blue: '#4fb3ff', green: '#5be37d', yellow: '#ffcf3f', purple: '#c77dff', pink: '#ff8fd0', cyan: '#3fe0d0', orange: '#ff9a3c' };
 export const KIND_COLOR: Record<string, string> = { planet: '#5f9fff', station: '#b8c4d4', military: '#ff6b5b', mining: '#e0b060', research: '#b38cff', derelict: '#8a909a' };
 /** 画面に出す座標（ゲーム内の値の1/100。宇宙は 0〜2000） */
 export const coord = (x: number, y: number) => `${Math.round(x / 100)}, ${Math.round(y / 100)}`;
@@ -17,7 +19,7 @@ const cam = { cx: WORLD_SIZE / 2, cy: WORLD_SIZE / 2, sc: 0, tcx: 0, tcy: 0, tsc
 let raf = 0, follow = true, listOpen = true;
 type Sel = { x: number; y: number; title: string; sub: string; color: string; kind: string; extra?: string } | null;
 let sel: Sel = null;
-const filters = { station: true, dungeon: true, cleared: true, box: true };
+const filters = { station: true, dungeon: true, cleared: true, box: true, players: true };
 let toAppFn: (x: number, y: number) => { x: number; y: number } = (x, y) => ({ x, y });
 
 export const mapOpen = () => !$('#mapView').classList.contains('hide');
@@ -121,6 +123,32 @@ function paint(m: Me) {
     g.fillStyle = left >= 0 ? '#ff5d5d' : '#ffb547'; g.fillRect(x - z, y - z, z * 2, z * 2); g.strokeStyle = '#1a1206'; g.lineWidth = 2; g.strokeRect(x - z, y - z, z * 2, z * 2);
     g.fillStyle = '#1a1206'; g.fillRect(x - z, y - 1, z * 2, 2);
   }
+  // ほかのプレイヤー（1分ごとの位置。古いほど薄い線でたどれる）
+  if (filters.players) for (const [acc, name, color, hist] of S.pings) {
+    if (acc === S.myAcc || !hist.length) continue;
+    const col = COLOR_HEX[color] ?? '#7fd4ff', ageNow = hist[0][3] + Math.floor((Date.now() - S.pingsAt) / 60_000);
+    g.strokeStyle = col; g.lineWidth = 1.5;
+    for (let i = hist.length - 1; i > 0; i--) {
+      const [ax, ay] = W2S(hist[i][0], hist[i][1]), [bx3, by3] = W2S(hist[i - 1][0], hist[i - 1][1]);
+      g.globalAlpha = 0.6 * (1 - hist[i][3] / 62); g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx3, by3); g.stroke();
+      g.fillStyle = col; g.beginPath(); g.arc(ax, ay, 1.8, 0, 7); g.fill();
+    }
+    g.globalAlpha = Math.max(0.35, 1 - ageNow / 30);
+    const [x, y] = W2S(hist[0][0], hist[0][1]);
+    g.fillStyle = col; g.beginPath(); g.moveTo(x, y - 7); g.lineTo(x + 6, y); g.lineTo(x, y + 7); g.lineTo(x - 6, y); g.closePath(); g.fill(); g.strokeStyle = '#000'; g.lineWidth = 1.5; g.stroke();
+    g.font = 'bold 11px sans-serif'; g.textAlign = 'left'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.75)';
+    const t = `${name}　${ageNow <= 0 ? 'たった今' : ageNow + '分前'}${hist[0][2] === 'dungeon' ? '（ダンジョン内）' : ''}`;
+    g.strokeText(t, x + 9, y + 4); g.fillStyle = '#e6eef8'; g.fillText(t, x + 9, y + 4); g.globalAlpha = 1;
+  }
+  // ランキング1位（いつでも今の位置が見える）
+  if (S.top && S.top.acc !== S.myAcc) {
+    const [x, y] = W2S(S.top.x, S.top.y), t = performance.now() / 300;
+    g.strokeStyle = `rgba(255,211,106,${0.5 + 0.4 * Math.sin(t)})`; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 13 + 4 * Math.sin(t), 0, 7); g.stroke();
+    g.fillStyle = '#ffd36a'; g.beginPath(); g.moveTo(x - 9, y + 4); g.lineTo(x - 9, y - 5); g.lineTo(x - 4.5, y - 1); g.lineTo(x, y - 8); g.lineTo(x + 4.5, y - 1); g.lineTo(x + 9, y - 5); g.lineTo(x + 9, y + 4); g.closePath(); g.fill();
+    g.strokeStyle = '#3a2600'; g.lineWidth = 1.5; g.stroke();
+    const lb = `👑 1位 ${S.top.name}（${S.top.rating}pt）${S.top.place === 'dungeon' ? ' ダンジョン内' : ''}`;
+    g.font = 'bold 12px sans-serif'; g.textAlign = 'center'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.8)'; g.strokeText(lb, x, y - 20); g.fillStyle = '#ffd36a'; g.fillText(lb, x, y - 20);
+  }
   // 目的地: ピンと、自分からの点線・距離・かかる時間
   const [mx, my] = W2S(m.x, m.y);
   if (S.waypoint) {
@@ -161,6 +189,12 @@ function pickAt(px: number, py: number): Sel {
   if (filters.station) for (const s of STATIONS) { const q = (s.x - x) ** 2 + (s.y - y) ** 2; if (q < bd) { bd = q; best = { x: s.x, y: s.y, title: s.name, sub: 'セーフティエリア。ドック・倉庫・アウトフィッター・ファブリケーター・トレーディングポスト・コロシアムがある', color: '#5be37d', kind: 'station' }; } }
   if (filters.box) for (const [id, bx, by, n, left] of S.prof.boxes ?? []) { const q = (bx - x) ** 2 + (by - y) ** 2; if (q < bd) { bd = q; best = { x: bx, y: by, title: `保管箱 #${id}`, sub: `自分の保管箱（${n}/15マス）。ほかの人には残骸に見える`, extra: left >= 0 ? `⚠ 攻撃されて偽装が解けた。あと${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}でだれでも開けられる` : undefined, color: left >= 0 ? '#ff5d5d' : '#ffb547', kind: 'box' }; } }
   if (filters.dungeon) for (const d of DUNGEONS) { const f = S.found.get(d.id); if (!f || (!filters.cleared && f.c)) continue; const q = (d.x - x) ** 2 + (d.y - y) ** 2; if (q < bd) { bd = q; best = { x: d.x, y: d.y, title: `${DUNGEON_LABEL[d.kind]} Lv${d.level}`, sub: f.c ? `攻略済み（${f.c}回）` : f.e ? '入ったことがある' : '発見済み（まだ入っていない）', color: KIND_COLOR[d.kind], kind: d.kind }; } }
+  if (S.top && S.top.acc !== S.myAcc) { const q = (S.top.x - x) ** 2 + (S.top.y - y) ** 2; if (q < bd) { bd = q; best = { x: S.top.x, y: S.top.y, title: `👑 ランキング1位 ${S.top.name}`, sub: `強さ ${S.top.rating}pt。1位の位置はいつでも全員に見えます。倒すと多くのポイントがもらえます`, color: '#ffd36a', kind: 'point' }; } }
+  if (filters.players) for (const [acc, name, color, hist] of S.pings) {
+    if (acc === S.myAcc || !hist.length) continue;
+    const [px2, py2, place, age] = hist[0], q = (px2 - x) ** 2 + (py2 - y) ** 2;
+    if (q < bd) { bd = q; best = { x: px2, y: py2, title: name, sub: `${age <= 0 ? 'たった今' : age + '分前'}の位置${place === 'dungeon' ? '（ダンジョンの中）' : place === 'safe' ? '（セーフティエリア）' : '（ハザードエリア）'}。位置は1分ごとに更新`, color: COLOR_HEX[color] ?? '#7fd4ff', kind: 'point' }; }
+  }
   if (best) return best;
   if (x < 0 || y < 0 || x > WORLD_SIZE || y > WORLD_SIZE) return null;
   return { x, y, title: `地点 ${coord(x, y)}`, sub: 'なにもない宇宙。目的地にできます', color: '#ffb547', kind: 'point' };

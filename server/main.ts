@@ -112,6 +112,8 @@ wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
       else if (m.t === 'act') world.act(player, m);
       else if (m.t === 'st') world.station(player, m);
       else if (m.t === 'chat') world.chat(player, m.m);
+      else if (m.t === 'rank') world.sendRank(player);
+      else if (m.t === 'claim') world.claim(player, Number(m.id));
       else if (m.t === 'ping') conn.send({ t: 'pong', c: Number(m.c) || 0, s: Date.now() });
     } catch (e) { if (!(e instanceof Refuse)) console.error('message', m.t, m.k, e); }
   });

@@ -16,10 +16,13 @@ export interface CStation {
 }
 export interface CChat { t: 'chat'; m: string; }
 export interface CPing { t: 'ping'; c: number; }
-export type ClientMsg = CHello | CInput | CAct | CStation | CChat | CPing;
+/** ランキングを見る・報酬を受け取る */
+export interface CRank { t: 'rank' }
+export interface CClaim { t: 'claim'; id: number }
+export type ClientMsg = CHello | CInput | CAct | CStation | CChat | CPing | CRank | CClaim;
 
 // ---- サーバー → 画面 ----
-export interface SWelcome { t: 'welcome'; id: number; token: string; name: string; color: string; }
+export interface SWelcome { t: 'welcome'; id: number; token: string; name: string; color: string; acc?: number }
 export interface SRoom { t: 'room'; layout: RoomLayout; dungeon?: number; team?: number; }
 /** 持ち物と装備（変わったときに送る） */
 /** boxes = 自分の保管箱 [id, x, y, 中身の数, 偽装が解けていれば回収可能になるまでの秒(なければ-1)] */
@@ -50,6 +53,13 @@ export type GameEvent =
 export interface SSnap { t: 'snap'; k: number; ack: number; you: YouState; e: Ent[]; g: number[]; ev: GameEvent[]; }
 export interface SMarket { t: 'market'; list: { id: number; name: string; def: string; qty: number; price: number; mine: boolean }[]; }
 export interface SToast { t: 'toast'; m: string; ok: boolean; }
+export interface RankRow { acc: number; name: string; color: string; rating: number; kills: number; deaths: number; dmg: number }
+/** 週間ランキング。list は上位50人、me は自分（順位外なら rank 0） */
+export interface SRank { t: 'rank'; week: string; endsAt: number; list: RankRow[]; me: RankRow & { rank: number }; rewards: { id: number; week: string; rank: number; credits: number; items: Record<string, number> }[]; last: { week: string; list: RankRow[] } }
+/** 1分ごとのプレイヤーの位置（1時間ぶん）。[アカウント, 名前, 色, [[x, y, 場所, 何分前]...]] */
+export interface SPings { t: 'pings'; list: [number, string, string, [number, number, string, number][]][] }
+/** ランキング1位の今の位置（いつでも見える）。いなければ null */
+export interface STop { t: 'top'; p: { acc: number; name: string; color: string; rating: number; x: number; y: number; place: string } | null }
 /** 製作でできた物（画面で演出して見せる）。items: [アイテム, 個数] */
 export interface SMade { t: 'made'; items: [string, number][]; dest: 'storage' | 'cargo' }
 export interface SCode { t: 'code'; code: string; exp: number; }
@@ -57,4 +67,4 @@ export interface SCode { t: 'code'; code: string; exp: number; }
 export interface SMap { t: 'map'; found: [number, number, number][]; }
 export interface SPong { t: 'pong'; c: number; s: number; }
 export interface SErr { t: 'err'; m: string; }
-export type ServerMsg = SWelcome | SRoom | SProf | SBox | SSnap | SMarket | SToast | SMade | SCode | SMap | SPong | SErr;
+export type ServerMsg = SWelcome | SRoom | SProf | SBox | SSnap | SMarket | SToast | SMade | SRank | SPings | STop | SCode | SMap | SPong | SErr;

@@ -134,13 +134,45 @@ export function paint() {
   // レアリティ・個体値のある物は、選んだときに詳しい性能をそのまま見せる（移す操作はそのまま続けられる）
   if (r !== undefined && infoHidden !== s.def) {
     const ivs = Object.values(it?.iv ?? {}) as number[], avg = ivs.length ? Math.round(ivs.reduce((a, b) => a + b, 0) / ivs.length) : null;
-    root.append(el('div', { id: 'pickinfo', style: `--rc:${RARITY_COLOR[r]}` },
+    const card = el('div', { id: 'pickinfo', style: `--rc:${RARITY_COLOR[r]}` },
       el('div', { class: 'pih' }, el('img', { src: icon(s.def, itemName(s.def)), alt: '' }),
         el('div', {}, el('b', {}, itemName(s.def)), el('span', { class: 'rbadge' }, RARITY[r])),
         avg !== null ? el('div', { class: 'piv' }, el('small', {}, '個体値'), el('b', {}, String(avg))) : null,
         el('button', { class: 'pix', onclick: () => { infoHidden = s.def; paint(); }, 'aria-label': '詳細を閉じる' }, '✕')),
-      itemInfo(s.def)));
+      itemInfo(s.def));
+    root.append(card); placeInfo(card); dragInfo(card);
   }
   void rerender;
+}
+/* ---------- 詳細カードは好きな場所へ動かせる（動かした場所をずっと使う） ---------- */
+const POS_KEY = 'sf_pickinfo';
+const rotated = () => document.documentElement.classList.contains('rot');
+const toApp = (x: number, y: number) => (rotated() ? { x: y, y: innerWidth - x } : { x, y });
+function savedPos(): { x: number; y: number } | null { try { return JSON.parse(localStorage.getItem(POS_KEY) || 'null'); } catch { return null; } }
+function placeInfo(c: HTMLElement) {
+  const p = savedPos(); if (!p || !root) return;
+  const W = root.clientWidth, H = root.clientHeight, w = c.offsetWidth, h = c.offsetHeight;
+  c.style.right = 'auto'; c.style.left = `${Math.max(0, Math.min(W - w, p.x * W))}px`; c.style.top = `${Math.max(0, Math.min(H - Math.min(h, 60), p.y * H))}px`;
+}
+function dragInfo(c: HTMLElement) {
+  const h = c.querySelector<HTMLElement>('.pih')!; h.title = 'ドラッグで好きな場所へ動かせます';
+  h.onpointerdown = e => {
+    if ((e.target as HTMLElement).closest('button') || !root) return;
+    e.preventDefault(); e.stopPropagation();
+    const s0 = toApp(e.clientX, e.clientY), l0 = c.offsetLeft, t0 = c.offsetTop, W = root.clientWidth, H = root.clientHeight;
+    c.classList.add('dragging');
+    const mv = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return; const p = toApp(ev.clientX, ev.clientY);
+      const x = Math.max(0, Math.min(W - c.offsetWidth, l0 + p.x - s0.x)), y = Math.max(0, Math.min(H - 40, t0 + p.y - s0.y));
+      c.style.right = 'auto'; c.style.left = `${x}px`; c.style.top = `${y}px`;
+    };
+    const up = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return;
+      removeEventListener('pointermove', mv, true); removeEventListener('pointerup', up, true); removeEventListener('pointercancel', up, true);
+      c.classList.remove('dragging');
+      try { localStorage.setItem(POS_KEY, JSON.stringify({ x: c.offsetLeft / W, y: c.offsetTop / H })); } catch { /* 保存できなくても動く */ }
+    };
+    addEventListener('pointermove', mv, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', up, true);
+  };
 }
 addEventListener('keydown', e => { if (e.code === 'Escape' && sel) { e.stopPropagation(); clearPick(); } }, true);

@@ -5,7 +5,7 @@
  */
 type ToApp = (x: number, y: number) => { x: number; y: number };
 const AREA = '.ovl,#menu,.setp,#sheet,.modal,#reveal';
-const SKIP = 'input,textarea,select,#mapCanvas,#touch,#tact,.stick,#layEd,[data-noscroll]';
+const SKIP = 'input,textarea,select,#mapCanvas,#touch,#tact,.stick,#layEd,.pih,[data-noscroll]';
 
 function canScroll(e: HTMLElement, axis: 'x' | 'y') {
   const cs = getComputedStyle(e), o = axis === 'y' ? cs.overflowY : cs.overflowX;

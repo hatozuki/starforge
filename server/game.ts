@@ -1,4 +1,4 @@
-import { AOI, BULLET_RADIUS, COLORS, COMBAT_FLAG_SEC, DT, INTERACT_RADIUS, SECTOR, SHIP, SNAP_EVERY } from '../shared/constants';
+import { AOI, BULLET_RADIUS, COLORS, COMBAT_FLAG_SEC, DT, INTERACT_RADIUS, SECTOR, SHIP, SNAP_EVERY, TICK_HZ } from '../shared/constants';
 import { angDiff, collide, inWall, stepShip, type Input, type MoveEnv, type ShipState } from '../shared/physics';
 import { DUNGEONS, DUNGEON_LABEL, FAC_LABEL, STATIONS, WRECK_VARIANTS, facilityAt, propHit, propsNear, safeAt, sectorOf, type Dungeon, type FacKind } from '../shared/world';
 import { RARITY, rollRarity, item, rollKey, baseOf, RECIPES, BOX_REVEAL_MIN, BOX_SLOTS, CHEST_SLOTS, MAX_BOXES, dailyShop, shopDay, DIR_SLOT, ITEMS, KIND_JA, LOADOUT_SLOTS, SLOT_JA, canFit, fitsSlot, fuelKg, isAmmo, itemName, kg, shipStats, slotsUsed, weaponGroups, type Cargo, type Equip, type ShipStats, type Slot, SLOTS } from '../shared/defs';
@@ -8,6 +8,8 @@ import { Grid } from './grid';
 import { ENEMY_TYPES, ENEMY_INDEX, ROSTER, SPACE_ROSTER, GEAR, LEVEL } from '../shared/enemies';
 import { Refuse, type Store } from './db';
 import rules from './rules.json' with { type: 'json' };
+import { participated, ratingGain, rewardFor, weekEnd, weekKey } from '../shared/rank';
+import type { RankRow, STop } from '../shared/protocol';
 
 /** busy: 回線が詰まっている（まだ送れていないデータが多い）。そのときは古くなる画面更新を送らずに待つ */
 export interface Conn { send(m: ServerMsg): void; close(): void; busy?(): boolean; }
@@ -71,8 +73,11 @@ export class World {
   sectorSeen = new Map<string, number>();
   queues: Record<'1v1' | '2v2', Player[]> = { '1v1': [], '2v2': [] };
   boxes = new Map<number, Box>();
+  /** 週間ランキング: 今の週・1位（毎回DBを引かないよう覚えておく）・まだ書いていない与ダメージ */
+  week = weekKey(); top1: RankRow | null = null; private dmgBuf = new Map<number, number>();
   constructor(private store: Store) {
     this.space = new Room('space', SPACE); this.rooms.set('space', this.space);
+    this.weekCheck(); this.refreshTop();
     for (const b of store.boxes()) this.boxes.set(b.id, { kind: 8, id: b.id, acc: b.account_id, x: b.x, y: b.y, v: b.v, rot: b.rot, exposedAt: b.exposed_at, n: slotsUsed(store.get(b.account_id, 'box:' + b.id)) });
   }
   private id() { return this.nextId++; }
@@ -104,8 +109,9 @@ export class World {
       if (row.pos_x != null && p.hp > 0) { p.x = row.pos_x; p.y = row.pos_y; } else this.spawnAtHome(p);
       this.broadcast({ k: 'msg', m: `${name} が接続しました` });
     }
-    conn.send({ t: 'welcome', id: p.id, token: acc.token, name, color });
+    conn.send({ t: 'welcome', id: p.id, token: acc.token, name, color, acc: p.acc });
     this.sendRoom(p); this.sendProf(p); this.sendMap(p);
+    if (!this.pings) this.buildPings(Date.now()); conn.send(this.pings!);
     return p;
   }
   disconnect(p: Player, conn: Conn) {
@@ -566,6 +572,8 @@ export class World {
       if (room.kind === 'dungeon' && !room.players.size && now - room.emptySince > 60_000) this.rooms.delete(room.key);
     } catch (e) { console.error('room', room.key, e); }
     if (this.tick % SNAP_EVERY === 0) this.sendSnapshots();
+    if (this.tick % (TICK_HZ * 2) === 0) this.sendTop();
+    if (this.tick % (TICK_HZ * 60) === 0) this.everyMinute();
   }
 
   /** 1つの枠から撃つ。左翼・右翼の武器は翼の先から出る。手動照準砲だけは狙った方向へ、ほかは機首の向きへ */
@@ -785,6 +793,7 @@ export class World {
       const dir = Math.abs(rel) < Math.PI / 4 ? 0 : Math.abs(rel) > Math.PI * 3 / 4 ? 2 : rel > 0 ? 1 : 3;
       const g = v.st.guard[dir]; if (g) { dmg *= 1 - g; this.near(room, v, { k: 'guard', x: Math.round(v.x), y: Math.round(v.y), d: dir, id: v.id }); }
     }
+    if (by && by.kind === 1 && by.acc !== v.acc && this.ranked(room, v)) this.dmgBuf.set(by.acc, (this.dmgBuf.get(by.acc) ?? 0) + Math.min(dmg, Math.max(0, v.hp)));
     v.hp -= dmg;
     if (v.hp <= 0) this.killPlayer(room, v, by);
   }
@@ -808,6 +817,92 @@ export class World {
     this.dropWreck(room, e.x, e.y, loot, rules.wreckLifetimeSec, (T.boss ? 2 : 0) + L * 0.3 + e.gr * 0.9);
     this.near(room, e, { k: 'boom', x: Math.round(e.x), y: Math.round(e.y), big: T.boss || T.r >= 30 ? 1 : undefined });
   }
+  // ======================= 週間ランキング =======================
+  /** ランキングに数える場所: ハザードエリア（セーフティの外）とダンジョン。コロシアムは数えない */
+  private ranked(room: Room, v: Player) { return !room.match && (room.kind === 'dungeon' || (room === this.space && !safeAt(v.x, v.y))); }
+  private rankKill(room: Room, v: Player, by: Player | Enemy | null) {
+    if (!this.ranked(room, v)) return;
+    // 敵や事故で落ちても、直前まで撃ち合っていたプレイヤーがいればその人の撃墜にする
+    const k = by && by.kind === 1 ? by : v.lastHitBy && v.combat > 0 ? this.players.get(v.lastHitBy) : undefined;
+    if (!k || k.acc === v.acc) return;
+    this.flushDmg();
+    const w = this.week, top = this.top1?.acc, rk = this.store.rankOf(w, k.acc), rv = this.store.rankOf(w, v.acc), g = ratingGain(rk.rating, rv.rating);
+    this.store.tx(() => { this.store.rankUpdate(w, k.acc, { rating: rk.rating + g, kills: 1 }); this.store.rankUpdate(w, v.acc, { rating: Math.max(0, rv.rating - g), deaths: 1 }); });
+    k.ev.push({ k: 'msg', m: `撃墜 ＋${g}pt（ランキング ${Math.round(rk.rating + g)}pt）${g >= 30 ? '　格上を倒した！' : ''}` });
+    v.ev.push({ k: 'msg', m: `撃墜された −${g}pt（ランキング ${Math.round(Math.max(0, rv.rating - g))}pt）` });
+    this.refreshTop();
+    if (top === v.acc && this.top1?.acc !== v.acc) this.broadcastAll(`👑 ランキング1位の ${v.name} が ${k.name} に撃墜された！`);
+    if (this.top1 && this.top1.acc !== top && this.top1.acc === k.acc) this.broadcastAll(`👑 ${k.name} がランキング1位になった（位置がマップに公開されます）`);
+  }
+  private broadcastAll(m: string) { for (const p of this.players.values()) p.ev.push({ k: 'msg', m }); }
+  private flushDmg() {
+    if (!this.dmgBuf.size) return;
+    const w = this.week; this.store.tx(() => { for (const [acc, d] of this.dmgBuf) this.store.rankUpdate(w, acc, { dmg: Math.round(d) }); }); this.dmgBuf.clear();
+  }
+  refreshTop() { this.top1 = this.store.rankList(this.week, 1)[0] ?? null; }
+  /** 週が変わったら、先週の順位で報酬を配ってリセット（記録は週ごとなので、新しい週は0から） */
+  weekCheck(now = Date.now()) {
+    const cur = weekKey(now), prev = this.store.meta('week');
+    if (prev === cur) return;
+    if (prev) {
+      this.flushDmg();
+      const list = this.store.rankList(prev).filter(participated);
+      this.store.tx(() => list.forEach((r, i) => {
+        const rw = rewardFor(i + 1), items = { ...rw.items };
+        if (rw.part !== undefined) { const k = rollKey(DROP_PARTS[Math.floor(R() * DROP_PARTS.length)], R, 0, rw.part); items[k] = (items[k] ?? 0) + 1; }
+        this.store.addReward(r.acc, prev, i + 1, rw.credits, items);
+      }));
+      for (const p of this.players.values()) { const i = list.findIndex(r => r.acc === p.acc); if (i >= 0) this.toast(p, `週間ランキングが終わりました（${i + 1}位）。ランキング画面で報酬を受け取れます`); }
+    }
+    this.store.setMeta('week', cur); this.week = cur; this.refreshTop();
+  }
+  /** 1分ごと: 位置を記録して全員に配る・与ダメージを書き込む・週の切り替わりを確かめる */
+  everyMinute(now = Date.now()) {
+    this.flushDmg(); this.weekCheck(now);
+    const rows: { acc: number; x: number; y: number; place: string }[] = [];
+    for (const p of this.players.values()) { const w = this.whereIs(p); if (w) rows.push({ acc: p.acc, ...w }); }
+    if (rows.length) this.store.logPos(rows, Math.floor(now / 60_000) * 60_000);
+    this.buildPings(now);
+    for (const p of this.players.values()) p.conn?.send(this.pings!);
+  }
+  private buildPings(now: number) {
+    const by = new Map<number, [number, string, string, [number, number, string, number][]]>();
+    for (const r of this.store.recentPos(now - 60 * 60_000)) {
+      let e = by.get(r.acc); if (!e) { e = [r.acc, r.name, r.color, []]; by.set(r.acc, e); }
+      if (e[3].length < 60) e[3].push([Math.round(r.x), Math.round(r.y), r.place, Math.round((now - r.at) / 60_000)]);
+    }
+    this.pings = { t: 'pings' as const, list: [...by.values()] };
+  }
+  pings: ServerMsg | null = null;
+  /** 地図に出す位置（ダンジョンの中は入口、コロシアムは出さない） */
+  private whereIs(p: Player) {
+    if (!p.alive && p.room === this.space) return null;
+    if (p.room === this.space) return { x: p.x, y: p.y, place: safeAt(p.x, p.y) ? 'safe' : 'hazard' };
+    if (p.room.dungeon) return { x: p.room.dungeon.x, y: p.room.dungeon.y, place: 'dungeon' };
+    return null;
+  }
+  private sendTop() {
+    const t = this.top1; let msg: STop = { t: 'top', p: null };
+    if (t) for (const p of this.players.values()) if (p.acc === t.acc) { const w = this.whereIs(p); if (w) msg = { t: 'top', p: { acc: t.acc, name: t.name, color: t.color, rating: Math.round(t.rating), x: Math.round(w.x), y: Math.round(w.y), place: w.place } }; break; }
+    for (const p of this.players.values()) p.conn?.send(msg);
+  }
+  sendRank(p: Player) {
+    this.flushDmg();
+    const all = this.store.rankList(this.week), i = all.findIndex(r => r.acc === p.acc), me = i >= 0 ? all[i] : { acc: p.acc, name: p.name, color: p.color, ...this.store.rankOf(this.week, p.acc) };
+    const prevWeek = weekKey(weekEnd() - 8 * 86400_000);
+    p.conn?.send({ t: 'rank', week: this.week, endsAt: weekEnd(), list: all.slice(0, 50), me: { ...me, rank: i + 1 }, rewards: this.store.rewardsOf(p.acc),
+      last: { week: prevWeek, list: this.store.rankList(prevWeek, 10).filter(participated) } });
+  }
+  claim(p: Player, id: number) {
+    try { this.claimIn(p, id); } catch (e) { if (e instanceof Refuse) this.toast(p, e.message, false); else throw e; }
+  }
+  private claimIn(p: Player, id: number) {
+    const r = this.store.rewardsOf(p.acc).find(x => x.id === id); if (!r) throw new Refuse('その報酬はありません');
+    const st = { ...this.store.get(p.acc, 'storage') }; for (const [d, n] of Object.entries(r.items)) st[d] = (st[d] ?? 0) + n;
+    if (slotsUsed(st) > CHEST_SLOTS) throw new Refuse(`物資保管倉庫に入りきりません（${CHEST_SLOTS}マス）。倉庫を空けてから受け取ってください`);
+    this.store.claimReward(p.acc, id); this.toast(p, `報酬を受け取った: ${r.credits}クレジットとアイテム（物資保管倉庫へ）`); this.sendProf(p); this.sendRank(p);
+    p.conn?.send({ t: 'made', items: Object.entries(r.items), dest: 'storage' });
+  }
   private killPlayer(room: Room, v: Player, by: Player | Enemy | null) {
     v.alive = false; v.hp = 0; v.vx = v.vy = 0; v.stun = 0;
     const byName = !by ? '事故' : by.kind === 1 ? by.name : ENEMY_TYPES[by.t].name;
@@ -817,6 +912,7 @@ export class World {
       v.rs = 3; if (by && by.kind === 1) room.match.score[by.team - 1]++;
       return;
     }
+    this.rankKill(room, v, by);
     v.rs = rules.respawnSec;
     const drop: Cargo = {};
     for (const [def, q] of Object.entries(v.cargo)) { const n = Math.floor(q * rules.cargoDropRate); if (n > 0) { drop[def] = n; this.store.log(v.acc, def, n, 'cargo', 'wreck', 'killed'); } }

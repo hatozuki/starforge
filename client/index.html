@@ -385,7 +385,12 @@ body.phone .diag .slotw .cell.eq{width:8.75cqw;height:8.75cqw}
   <button id="mapBtn" class="mi" aria-label="マップ"><svg viewBox="0 0 24 24"><path d="M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zm6 0v14l6 2V7z"/></svg><small>マップ</small></button>
   <button id="chatBtn" class="mi touchonly" aria-label="チャット"><svg viewBox="0 0 24 24"><path d="M4 4h16v11H9l-5 4z"/></svg><small>チャット</small></button>
   <button id="fsBtn" class="mi touchonly hide" aria-label="全画面"><svg viewBox="0 0 24 24"><path d="M4 9V4h5v2H6v3zm11-5h5v5h-2V6h-3zM4 15h2v3h3v2H4zm14 3v-3h2v5h-5v-2z"/></svg><small>全画面</small></button>
+  <button id="rankBtn" class="mi" aria-label="ランキング"><svg viewBox="0 0 24 24"><path d="M7 3h10v2h4v3a5 5 0 0 1-4.6 5A6 6 0 0 1 13 16.9V19h3v2H8v-2h3v-2.1A6 6 0 0 1 7.6 13 5 5 0 0 1 3 8V5h4zm0 4H5v1a3 3 0 0 0 2 2.8zm10 0v3.8A3 3 0 0 0 19 8V7z"/></svg><small>ランキング</small></button>
   <button id="gearBtn" class="mi" aria-label="設定"><svg viewBox="0 0 24 24"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm9 5v-2l-2.3-.6a7 7 0 0 0-.8-1.9l1.2-2-1.4-1.4-2 1.2a7 7 0 0 0-1.9-.8L13 3h-2l-.6 2.3a7 7 0 0 0-1.9.8l-2-1.2-1.4 1.4 1.2 2a7 7 0 0 0-.8 1.9L3 11v2l2.3.6a7 7 0 0 0 .8 1.9l-1.2 2 1.4 1.4 2-1.2a7 7 0 0 0 1.9.8L11 21h2l.6-2.3a7 7 0 0 0 1.9-.8l2 1.2 1.4-1.4-1.2-2a7 7 0 0 0 .8-1.9z"/></svg><small>設定</small></button>
+</div>
+<div id="rank" class="ovl hide" role="dialog" aria-label="週間ランキング">
+  <div class="mhead"><b class="ttl">週間ランキング</b><span class="note" id="rankLeft"></span><button id="rankClose" class="launch">閉じる</button></div>
+  <div id="rankBody" class="pbody"></div>
 </div>
 <div id="chat" class="hide"><input id="chatIn" maxlength="80" placeholder="チャット（Enterで送信）" autocomplete="off" enterkeyhint="send"></div>
 
@@ -410,7 +415,7 @@ body.phone .diag .slotw .cell.eq{width:8.75cqw;height:8.75cqw}
   <div class="mhead"><b class="ttl">星図</b><span id="mapCoord" class="note"></span><button id="wpClear">目的地を消す</button><button id="mapListBtn">一覧</button><button id="mapClose" class="pri">閉じる</button></div>
   <div class="mapgrid">
     <div class="mapwrap"><canvas id="mapCanvas"></canvas>
-      <div class="mfilters"><button data-mf="station">拠点</button><button data-mf="dungeon">ダンジョン</button><button data-mf="cleared">攻略済み</button><button data-mf="box">保管箱</button></div>
+      <div class="mfilters"><button data-mf="station">拠点</button><button data-mf="dungeon">ダンジョン</button><button data-mf="cleared">攻略済み</button><button data-mf="box">保管箱</button><button data-mf="players">プレイヤー</button></div>
       <div class="mzoom"><button id="mapZoomIn" aria-label="拡大">＋</button><button id="mapZoomOut" aria-label="縮小">－</button><button id="mapAll" aria-label="全体">全体</button><button id="mapFollow" aria-label="現在地">◎</button></div>
       <div class="mlegend"><span><i class="lg c"></i>惑星</span><span><i class="lg s"></i>ステーション</span><span><i class="lg t"></i>軍事</span><span><i class="lg d"></i>採掘</span><span><i class="lg h"></i>研究</span><span><i class="lg x"></i>廃棄</span><span>○入った ✓攻略</span></div>
       <div id="mapCard" class="hide"></div>
@@ -731,9 +736,27 @@ body.touch :is(.ovl,#menu,.setp,#sheet,.modal,#reveal),body.touch :is(.ovl,#menu
 #pickinfo .pih>div:nth-child(2){flex:1;display:flex;flex-direction:column;align-items:flex-start;gap:3px}#pickinfo .pih b{font-size:15px}
 #pickinfo .rbadge{font-size:11px;padding:0 12px;letter-spacing:.12em;animation:none;background:var(--rc)}
 #pickinfo .piv{text-align:center;line-height:1}#pickinfo .piv small{display:block;font-size:10px;color:var(--mut)}#pickinfo .piv b{font-family:"Orbitron",sans-serif;font-size:24px;color:var(--rc);text-shadow:0 0 10px var(--rc)}
+#pickinfo .pih{cursor:grab;touch-action:none!important}#pickinfo .pih::before{content:'⠿';color:var(--mut);font-size:16px;margin-right:-4px}#pickinfo.dragging{opacity:.9;box-shadow:0 0 0 2px #ffd27a}
 #pickinfo .pix{min-height:0;width:30px;height:30px;padding:0}#pickinfo .irow{display:none}#pickinfo .iinfo>.note:not(:last-child){display:none}
 body.phone #pickinfo{top:calc(40px + var(--sat));width:min(280px,46%);padding:6px 8px;font-size:12px}body.phone #pickinfo .pih img{width:32px;height:32px}body.phone #pickinfo .piv b{font-size:18px}
 body.phone #pickinfo .iinfo .note{display:none}body.phone #pickinfo .iplace{font-size:11px;margin:2px 0}
+/* 週間ランキング */
+#rankBody{max-width:980px;margin:0 auto;width:100%}
+.rme{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:8px 0}.rme>div{padding:8px 12px;border:1px solid var(--line);clip-path:var(--cut);background:linear-gradient(135deg,rgba(20,46,78,.8),rgba(6,14,28,.8))}
+.rme small{display:block;color:var(--mut);font-size:11px}.rme b{font-family:"Orbitron","Noto Sans JP",sans-serif;font-size:20px;color:#e8f4ff}.rme b.big{color:#ffd36a;font-size:24px}
+.rlist{display:flex;flex-direction:column;gap:3px;margin-top:6px}
+.rrow{display:grid;grid-template-columns:52px minmax(0,1fr) 70px 48px 48px 52px 80px;gap:6px;align-items:center;padding:6px 10px;background:rgba(255,255,255,.03);border:1px solid rgba(79,214,255,.12);font-size:13px;white-space:nowrap}
+.rrow>span,.rrow>b{text-align:right}.rrow .rk,.rrow .rn{text-align:left}.rrow .rn{display:flex;align-items:center;gap:6px;overflow:hidden;text-overflow:ellipsis}
+.rrow .rn i{width:10px;height:10px;border-radius:50%;flex:none}.rrow .rn em{font-style:normal;font-size:10px;color:#ffd36a;border:1px solid #ffd36a;padding:0 5px}
+.rrow .rp{font-family:"Orbitron",sans-serif;color:#7fe0ff}.rrow .rk{font-family:"Orbitron",sans-serif;font-weight:700}
+.rhd{background:none;border:0;color:var(--mut);font-size:11px}.rhd .rp{color:var(--mut);font-family:inherit}
+.rrow.m1{border-color:#ffd36a;background:linear-gradient(90deg,rgba(255,211,106,.18),rgba(255,211,106,.03))}.rrow.m2{border-color:#c8d4e4}.rrow.m3{border-color:#d9955a}
+.rrow.me{outline:2px solid #ffb547;outline-offset:-2px}.rgap{text-align:center;color:var(--mut)}
+.rrew{padding:8px 12px;margin:6px 0;border:1px solid var(--line);clip-path:var(--cut);background:rgba(10,24,44,.7)}.rrh{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.ritems{display:flex;flex-wrap:wrap;gap:5px;margin-top:4px}.ritem{display:inline-flex;align-items:center;gap:4px;padding:2px 8px 2px 3px;border:1px solid rgba(160,185,225,.3);font-size:12px;white-space:nowrap}.ritem img{width:22px;height:22px}
+.rtable{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:0 8px}
+body.phone .rme{grid-template-columns:repeat(4,1fr);gap:4px;margin:4px 0}body.phone .rme>div{padding:4px 8px}body.phone .rme b{font-size:15px}body.phone .rme b.big{font-size:17px}
+body.phone .rrow{grid-template-columns:38px minmax(0,1fr) 56px 36px 36px 42px 62px;padding:3px 6px;font-size:11.5px}
 .qpop .qrow{display:flex;align-items:center;gap:10px;justify-content:center;margin:10px 0}
 .qpop .qrow input{flex:1;max-width:280px}.qpop .qn{font-family:"Orbitron",sans-serif;font-size:26px;min-width:64px;text-align:center;color:#ffd27a}
 .qpop .qq{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}.qpop .qq button{min-width:64px}

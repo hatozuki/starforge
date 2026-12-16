@@ -53,6 +53,13 @@ export class Store {
     }
     // 機体のセット: 部品そのものをセットごとにしまっておき、乗り換えるときに今の部品と入れ替える（中身は items の loc='set:<番号>'）
     this.db.exec(`DROP TABLE IF EXISTS loadouts`);
+    // v1.11: 週間ランキング・報酬・位置の記録
+    this.db.exec(`CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS rank_stats(week TEXT NOT NULL, account_id INTEGER NOT NULL, rating REAL NOT NULL DEFAULT 1000, kills INTEGER NOT NULL DEFAULT 0,
+        deaths INTEGER NOT NULL DEFAULT 0, dmg REAL NOT NULL DEFAULT 0, PRIMARY KEY(week, account_id));
+      CREATE TABLE IF NOT EXISTS rewards(id INTEGER PRIMARY KEY, account_id INTEGER NOT NULL, week TEXT NOT NULL, rank INTEGER NOT NULL, credits INTEGER NOT NULL,
+        items TEXT NOT NULL, claimed INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS pos_log(account_id INTEGER NOT NULL, at INTEGER NOT NULL, x REAL NOT NULL, y REAL NOT NULL, place TEXT NOT NULL, PRIMARY KEY(account_id, at));`);
     this.db.exec(`CREATE TABLE IF NOT EXISTS ship_sets(account_id INTEGER NOT NULL, idx INTEGER NOT NULL, name TEXT NOT NULL, equip TEXT NOT NULL, PRIMARY KEY(account_id, idx))`);
     try { this.db.exec('ALTER TABLE accounts ADD COLUMN active_set INTEGER NOT NULL DEFAULT 0'); } catch { /* 追加済み */ }
     // v1.3: 機体は全員共通、11枠へ。古い枠（primary・secondary・utility・chip…）の部品を新しい枠へ移す。入らなければ倉庫へ
@@ -294,5 +301,51 @@ export class Store {
   /** 前回から変更があったか（スナップショット保存の判定用） */
   changeCount() { return (this.db.prepare('SELECT total_changes() AS n').get() as any).n as number; }
   serialize() { return this.db.serialize(); }
+  /* ---------- 週間ランキング ---------- */
+  meta(k: string) { return (this.db.prepare('SELECT v FROM meta WHERE k=?').get(k) as { v: string } | undefined)?.v; }
+  setMeta(k: string, v: string) { this.db.prepare('INSERT INTO meta(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v').run(k, v); }
+  rankOf(week: string, acc: number) {
+    return (this.db.prepare('SELECT rating, kills, deaths, dmg FROM rank_stats WHERE week=? AND account_id=?').get(week, acc) as { rating: number; kills: number; deaths: number; dmg: number } | undefined)
+      ?? { rating: 1000, kills: 0, deaths: 0, dmg: 0 };
+  }
+  rankUpdate(week: string, acc: number, d: { rating?: number; kills?: number; deaths?: number; dmg?: number }) {
+    const r = this.rankOf(week, acc);
+    this.db.prepare(`INSERT INTO rank_stats(week,account_id,rating,kills,deaths,dmg) VALUES(?,?,?,?,?,?)
+      ON CONFLICT(week,account_id) DO UPDATE SET rating=excluded.rating, kills=excluded.kills, deaths=excluded.deaths, dmg=excluded.dmg`)
+      .run(week, acc, d.rating ?? r.rating, r.kills + (d.kills ?? 0), r.deaths + (d.deaths ?? 0), r.dmg + (d.dmg ?? 0));
+  }
+  /** 順位表（強さ → キル数 → 与ダメージの順） */
+  rankList(week: string, limit = 1e6) {
+    return this.db.prepare(`SELECT r.account_id AS acc, a.name, a.color, r.rating, r.kills, r.deaths, r.dmg FROM rank_stats r JOIN accounts a ON a.id=r.account_id
+      WHERE r.week=? ORDER BY r.rating DESC, r.kills DESC, r.dmg DESC, r.account_id ASC LIMIT ?`).all(week, limit) as { acc: number; name: string; color: string; rating: number; kills: number; deaths: number; dmg: number }[];
+  }
+  addReward(acc: number, week: string, rank: number, credits: number, items: Cargo) {
+    this.db.prepare('INSERT INTO rewards(account_id,week,rank,credits,items,created_at) VALUES(?,?,?,?,?,?)').run(acc, week, rank, credits, JSON.stringify(items), Date.now());
+  }
+  rewardsOf(acc: number) {
+    return (this.db.prepare('SELECT id, week, rank, credits, items FROM rewards WHERE account_id=? AND claimed=0 ORDER BY id').all(acc) as { id: number; week: string; rank: number; credits: number; items: string }[])
+      .map(r => ({ ...r, items: JSON.parse(r.items) as Cargo }));
+  }
+  /** 報酬を受け取る（クレジットと、物資保管倉庫へアイテム） */
+  claimReward(acc: number, id: number) {
+    const r = this.rewardsOf(acc).find(x => x.id === id); if (!r) throw new Refuse('その報酬はありません');
+    this.tx(() => {
+      this.db.prepare('UPDATE rewards SET claimed=1 WHERE id=? AND account_id=? AND claimed=0').run(id, acc);
+      this.db.prepare('UPDATE accounts SET credits=credits+? WHERE id=?').run(r.credits, acc);
+      for (const [d, n] of Object.entries(r.items)) this.add(acc, d, 'storage', n, 'reward', `week:${r.week}`);
+    });
+    return r;
+  }
+  lastWeekTop(week: string, limit = 10) { return this.rankList(week, limit); }
+  /* ---------- 位置の記録（1分ごと） ---------- */
+  logPos(rows: { acc: number; x: number; y: number; place: string }[], at: number) {
+    const st = this.db.prepare('INSERT OR REPLACE INTO pos_log(account_id,at,x,y,place) VALUES(?,?,?,?,?)');
+    this.tx(() => { for (const r of rows) st.run(r.acc, at, r.x, r.y, r.place); this.db.prepare('DELETE FROM pos_log WHERE at<?').run(at - 60 * 60_000); });
+  }
+  /** 最近の位置（1時間以内）。プレイヤーごとに新しい順 */
+  recentPos(since: number) {
+    return this.db.prepare(`SELECT p.account_id AS acc, a.name, a.color, p.at, p.x, p.y, p.place FROM pos_log p JOIN accounts a ON a.id=p.account_id WHERE p.at>=? ORDER BY p.account_id, p.at DESC`)
+      .all(since) as { acc: number; name: string; color: string; at: number; x: number; y: number; place: string }[];
+  }
   close() { this.db.close(); }
 }
