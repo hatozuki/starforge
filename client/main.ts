@@ -18,7 +18,7 @@ import { engine as engineSnd, setCombat, setListener, setScene, sfx, unlockAudio
 import { closeSettings, openSettings, settingsOpen, setupSettings } from './setui';
 import { showMade } from './reveal';
 import { checkUpdate, setupUpdate, show as showUpdate } from './update';
-import { onAcct, renderAccount, setupAccount, takeLogin } from './account';
+import { onAcct, renderAccount, setOpenAcct, setupAccount, takeLogin, takeReg } from './account';
 import { closeOnline, onlineOpen, renderOnline, setupOnline } from './online';
 import { closeRank, openRank, rankOpen, renderRank, setupRank } from './rankui';
 import { setupTouchScroll } from './scroll';
@@ -89,6 +89,9 @@ for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => unlockAu
 document.addEventListener('click', e => { const b = (e.target as HTMLElement).closest('button'); if (b && !b.closest('#settings,#tact,#layEd,#menuTabs')) sfx('ui_click'); }, true);
 setupLayout(() => rotated);
 setupRank(); setupOnline(); setupUpdate();
+setOpenAcct(() => openSettings('acc'));
+$('#tLogin').onclick = () => { openSettings('acc'); setTimeout(() => $<HTMLInputElement>('#loginId').focus(), 250); };
+$('#tReg').onclick = () => { openSettings('acc'); setTimeout(() => ($<HTMLInputElement>('#name').value ? $<HTMLInputElement>('#regId') : $<HTMLInputElement>('#name')).focus(), 250); };
 setupAccount({ inGame: () => !!game, start: () => { lockLandscape(); closeSettings(); $('#lstatus').textContent = '接続中…'; wantOnline = true; connect(); } });
 if (location.hostname === 'localhost') (window as any).__S = S;   // 開発中の確認用
 if (TOUCH) setupTouchScroll(toApp);   // スマホのスクロールは自前で（画面を回していても指どおりに動く）
@@ -135,7 +138,8 @@ function connect() {
   sock.onopen = () => {
     retry = 0; checkUpdate();
     const lg = takeLogin();   // ID・パスワードでのログイン（このときは端末の鍵を送らない）
-    sock.send(JSON.stringify({ t: 'hello', v: PROTOCOL_VERSION, token: lg ? undefined : store.get('sf_token') || undefined, code: lg ? undefined : transferCode || undefined, login: lg ?? undefined, name: myName || 'パイロット', color: myColor }));
+    const rg = lg ? null : takeReg();
+    sock.send(JSON.stringify({ t: 'hello', v: PROTOCOL_VERSION, token: lg ? undefined : store.get('sf_token') || undefined, code: lg ? undefined : transferCode || undefined, login: lg ?? undefined, register: rg ?? undefined, name: myName || 'パイロット', color: myColor }));
     transferCode = '';
   };
   sock.onmessage = ev => { lastMsgAt = performance.now(); try { onMsg(JSON.parse(ev.data)); } catch (e) { console.error(e); } };

@@ -3,7 +3,7 @@ import type { Cargo, Equip } from './defs';
 import type { RoomLayout } from './rooms';
 
 // ---- 画面 → サーバー ----
-export interface CHello { t: 'hello'; v: number; token?: string; code?: string; name: string; color: string; hull?: string; login?: { id: string; pw: string } }
+export interface CHello { t: 'hello'; v: number; token?: string; code?: string; name: string; color: string; hull?: string; login?: { id: string; pw: string }; register?: { id: string; pw: string } }
 /** ログインID・パスワードの操作（ゲーム中） */
 export interface CAcct { t: 'acct'; k: 'status' | 'register' | 'passwd' | 'logoutOthers' | 'logoutThis'; id?: string; pw?: string; old?: string }
 /** 1/30秒ぶんの操作。w=押している武器ボタン（武器の種類ごと、ビット） b=ブースト */

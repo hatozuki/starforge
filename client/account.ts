@@ -11,6 +11,10 @@ let acct: SAcct | null = null, inGame = () => false;
 /** 次の接続で送るログイン情報（送ったら消す） */
 export let loginReq: { id: string; pw: string } | null = null;
 export const takeLogin = () => { const r = loginReq; loginReq = null; return r; };
+/** タイトル画面での新規登録（入ってからすぐ登録する） */
+let regReq: { id: string; pw: string } | null = null;
+export const takeReg = () => { const r = regReq; regReq = null; return r; };
+let nudged = false;
 
 function msg(t: string, ok: boolean) { const m = $('#acctMsg'); m.textContent = t; m.className = 'note ' + (ok ? 'okm' : 'ng'); }
 const idOk = (id: string) => /^[a-z0-9_-]{4,20}$/.test(id);
@@ -36,7 +40,11 @@ export function setupAccount(o: { inGame: () => boolean; start: () => void }) {
     if (!idOk(id)) { msg('ログインIDは4〜20文字の英数字（_ と - も使えます）にしてください', false); sfx('ui_error'); return; }
     const p = pwProblem(pw, id); if (p) { msg(p, false); sfx('ui_error'); return; }
     if (pw !== pw2) { msg('2つのパスワードが違います', false); sfx('ui_error'); return; }
-    S.send({ t: 'acct', k: 'register', id, pw }); $<HTMLInputElement>('#regPw').value = ''; $<HTMLInputElement>('#regPw2').value = ''; msg('登録しています…', true);
+    $<HTMLInputElement>('#regPw').value = ''; $<HTMLInputElement>('#regPw2').value = '';
+    if (inGame()) { S.send({ t: 'acct', k: 'register', id, pw }); msg('登録しています…', true); return; }
+    // タイトル画面: 名前も必要。出撃したらすぐ登録する（この端末で遊んでいたデータはそのまま引き継ぐ）
+    if (!$<HTMLInputElement>('#name').value.trim()) { msg('パイロット名も決めてください', false); sfx('ui_error'); $<HTMLInputElement>('#name').focus(); return; }
+    regReq = { id, pw }; msg('登録して出撃します…', true); (document.querySelector('#playBtn') as HTMLElement).click();
   });
   $('#pwForm').addEventListener('submit', e => {
     e.preventDefault();
@@ -57,10 +65,27 @@ export function onAcct(m: SAcct, onLoggedOut: () => void) {
   if (m.ok && m.k === 'logoutThis') onLoggedOut();
   renderAccount();
 }
+/** ログインしていない人に、登録をすすめる（ゲーム中は画面の下に小さく。1回のプレイで1度だけ） */
+function nudge() {
+  document.getElementById('regNudge')?.remove();
+  if (nudged || !inGame() || !acct || acct.loginId) return;
+  nudged = true;
+  const b = document.createElement('div'); b.id = 'regNudge'; b.setAttribute('role', 'status');
+  const t = document.createElement('span'); t.textContent = 'アカウント未登録です。ログインIDを登録すると、PCとスマホで同じデータで遊べ、データを失う心配もありません。';
+  const go = document.createElement('button'); go.className = 'pri'; go.textContent = '登録する'; go.onclick = () => { b.remove(); openAcct(); };
+  const later = document.createElement('button'); later.textContent = 'あとで'; later.onclick = () => b.remove();
+  b.append(t, go, later); document.body.append(b);
+  setTimeout(() => b.remove(), 20_000);
+}
+let openAcct = () => {};
+export function setOpenAcct(f: () => void) { openAcct = f; }
 export function renderAccount() {
   const g = inGame();
   $('#acctLogin').classList.toggle('hide', g);
-  $('#acctReg').classList.toggle('hide', !g || !!acct?.loginId);
+  $('#acctReg').classList.toggle('hide', !!acct?.loginId && g);
+  $('#regGo').textContent = g ? '登録する' : '登録して出撃 ▷';
+  document.getElementById('gearBtn')?.classList.toggle('dot', g && !!acct && !acct.loginId);
+  if (g) nudge();
   $('#acctInfo').classList.toggle('hide', !g || !acct?.loginId);
   if (acct?.loginId) { $('#acctId').textContent = acct.loginId; $('#acctN').textContent = String(acct.sessions); }
 }

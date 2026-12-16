@@ -138,7 +138,14 @@ wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
       if (code && bc && bc.n >= 10 && Date.now() - bc.t < 10 * 60_000) { conn.send({ t: 'err', m: '引き継ぎコードの失敗が多すぎます。10分ほど待ってください。' }); return ws.close(); }
       try {
         player = world.join(conn, typeof m.token === 'string' ? m.token.slice(0, 64) : undefined, code, m.name, m.color, m.hull);
-        token = player.token ?? ''; sendAcct();
+        token = player.token ?? '';
+        // タイトル画面での新規登録: 入ったらすぐ、この口座にIDとパスワードを付ける
+        if (m.register && typeof m.register === 'object') {
+          busy = true;
+          try { await store.register(player.acc, m.register.id, m.register.pw); sendAcct({ ok: true, k: 'register', m: 'ログインIDとパスワードを登録しました。ほかの端末からもログインできます' }); }
+          catch (e) { sendAcct({ ok: false, k: 'register', m: e instanceof Refuse ? `登録できませんでした：${e.message}` : '登録できませんでした' }); }
+          finally { busy = false; }
+        } else sendAcct();
       } catch (e) {
         if (code) badCode.set(ip, { n: (bc && Date.now() - bc.t < 10 * 60_000 ? bc.n : 0) + 1, t: Date.now() });
         conn.send({ t: 'err', m: e instanceof Refuse ? e.message : '接続できませんでした' }); ws.close();
