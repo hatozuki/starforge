@@ -724,6 +724,16 @@ body.phone #pickbar{top:2px;gap:5px;padding:3px 6px}body.phone #pickbar .ph{disp
 .picking .mhead .note{visibility:hidden}
 .phd{gap:6px}.phd>span:first-child{white-space:nowrap;flex:none}.phd .kgbar{min-width:0;text-align:right}
 body.touch :is(.ovl,#menu,.setp,#sheet,.modal,#reveal),body.touch :is(.ovl,#menu,.setp,#sheet,.modal,#reveal) *{touch-action:none!important}
+.cbtns button{white-space:nowrap}body.phone .cbtns button{font-size:12px;padding-left:6px;padding-right:6px}
+#pickinfo{position:absolute;z-index:5;top:calc(54px + var(--sat));right:calc(10px + var(--sar));width:min(330px,calc(100% - 20px));max-height:calc(100% - 70px);overflow-y:auto;padding:10px 12px;
+  background:linear-gradient(160deg,rgba(12,28,52,.98),rgba(4,9,20,.98));border:1px solid var(--rc);clip-path:var(--cut);box-shadow:inset 0 0 24px color-mix(in srgb,var(--rc) 20%,transparent);animation:sIn .18s ease-out}
+#pickinfo .pih{display:flex;align-items:center;gap:10px;margin-bottom:4px}#pickinfo .pih img{width:44px;height:44px;filter:drop-shadow(0 0 8px var(--rc))}
+#pickinfo .pih>div:nth-child(2){flex:1;display:flex;flex-direction:column;align-items:flex-start;gap:3px}#pickinfo .pih b{font-size:15px}
+#pickinfo .rbadge{font-size:11px;padding:0 12px;letter-spacing:.12em;animation:none;background:var(--rc)}
+#pickinfo .piv{text-align:center;line-height:1}#pickinfo .piv small{display:block;font-size:10px;color:var(--mut)}#pickinfo .piv b{font-family:"Orbitron",sans-serif;font-size:24px;color:var(--rc);text-shadow:0 0 10px var(--rc)}
+#pickinfo .pix{min-height:0;width:30px;height:30px;padding:0}#pickinfo .irow{display:none}#pickinfo .iinfo>.note:not(:last-child){display:none}
+body.phone #pickinfo{top:calc(40px + var(--sat));width:min(280px,46%);padding:6px 8px;font-size:12px}body.phone #pickinfo .pih img{width:32px;height:32px}body.phone #pickinfo .piv b{font-size:18px}
+body.phone #pickinfo .iinfo .note{display:none}body.phone #pickinfo .iplace{font-size:11px;margin:2px 0}
 .qpop .qrow{display:flex;align-items:center;gap:10px;justify-content:center;margin:10px 0}
 .qpop .qrow input{flex:1;max-width:280px}.qpop .qn{font-family:"Orbitron",sans-serif;font-size:26px;min-width:64px;text-align:center;color:#ffd27a}
 .qpop .qq{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}.qpop .qq button{min-width:64px}

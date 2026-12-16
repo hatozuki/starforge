@@ -5,17 +5,17 @@
  *      移動先をすばやく2回押すと、全部移動
  *   長押し・右クリック = 詳しい説明。選んだ物をもう一度押す・Esc = 選ぶのをやめる
  */
-import { item, itemName, isAmmo, fitsSlot, RARITY, type Slot } from '../shared/defs';
+import { item, itemName, isAmmo, fitsSlot, RARITY, RARITY_COLOR, type Slot } from '../shared/defs';
 import { icon } from './icons';
 import { S, el } from './state';
-import { closeSheet, sheet } from './ui';
+import { closeSheet, itemInfo, sheet } from './ui';
 import { sfx } from './audio';
 
 export type Loc = 'cargo' | 'safe' | 'ammo' | 'storage' | 'box' | 'equip';
 export const LOC_JA: Record<Loc, string> = { cargo: '戦利品・物資保管庫', safe: 'メモリーバンク', ammo: '貯蔵タンク', storage: '物資保管倉庫', box: '保管箱', equip: '装備' };
 interface Sel { def: string; loc: Loc; slot?: Slot }
 let sel: Sel | null = null, root: HTMLElement | null = null, rerender = () => {};
-let lastTap = { key: '', t: 0 }, pendingTap = 0;
+let lastTap = { key: '', t: 0 }, pendingTap = 0, infoHidden = '';
 const act = (k: string, extra: object = {}) => S.send({ t: 'act', k, ...extra });
 const move = (def: string, from: string, to: string, n: number) => act('move', { def, from, to, n });
 /** 移動先として受け付けない組み合わせ（null なら受け付ける） */
@@ -69,7 +69,7 @@ export function dropZone(z: HTMLElement, loc: Loc, slot?: Slot, empty?: () => vo
     if (accepts(loc, slot)) target(loc, slot); else if (!(loc === sel.loc && !slot)) { sfx('ui_error'); hint(loc === 'ammo' ? '貯蔵タンクには弾薬だけ入ります' : slot ? 'この枠には付けられません' : 'ここには移せません'); }
   });
 }
-function select(def: string, loc: Loc, slot?: Slot) { sel = { def, loc, slot }; paint(); }
+function select(def: string, loc: Loc, slot?: Slot) { sel = { def, loc, slot }; infoHidden = ''; paint(); }
 function target(loc: Loc, slot?: Slot) {
   if (!sel) return;
   const s = sel, have = amount(s.def, s.loc, s.slot), key = loc + (slot ?? ''), now = performance.now();
@@ -118,7 +118,7 @@ export function paint() {
     const loc = z.dataset.zone as Loc, slot = z.dataset.slot as Slot | undefined, ok = !!sel && accepts(loc, slot);
     z.classList.toggle('dropok', ok); z.classList.toggle('dropno', !!sel && !ok && !(loc === sel.loc && !slot));
   }
-  root.querySelector('#pickbar')?.remove();
+  root.querySelector('#pickbar')?.remove(); root.querySelector('#pickinfo')?.remove();
   if (!sel) return;
   const s = sel, it = item(s.def), n = amount(s.def, s.loc, s.slot), r = it?.rarity;
   root.append(el('div', { id: 'pickbar' },
@@ -131,6 +131,16 @@ export function paint() {
     it?.part && s.loc === 'cargo' ? el('button', { onclick: () => { act('equip', { def: s.def }); sfx('equip'); clearPick(); } }, '装備') : null,
     s.loc === 'cargo' ? el('button', { onclick: () => sheet(itemName(s.def), '宇宙に捨てる数（拾われることがあります）', [{ label: '捨てる', run: k => { act('drop', { def: s.def, n: k }); clearPick(); } }], n, s.def) }, '捨てる') : null,
     el('button', { onclick: clearPick, 'aria-label': '選ぶのをやめる' }, '✕')));
+  // レアリティ・個体値のある物は、選んだときに詳しい性能をそのまま見せる（移す操作はそのまま続けられる）
+  if (r !== undefined && infoHidden !== s.def) {
+    const ivs = Object.values(it?.iv ?? {}) as number[], avg = ivs.length ? Math.round(ivs.reduce((a, b) => a + b, 0) / ivs.length) : null;
+    root.append(el('div', { id: 'pickinfo', style: `--rc:${RARITY_COLOR[r]}` },
+      el('div', { class: 'pih' }, el('img', { src: icon(s.def, itemName(s.def)), alt: '' }),
+        el('div', {}, el('b', {}, itemName(s.def)), el('span', { class: 'rbadge' }, RARITY[r])),
+        avg !== null ? el('div', { class: 'piv' }, el('small', {}, '個体値'), el('b', {}, String(avg))) : null,
+        el('button', { class: 'pix', onclick: () => { infoHidden = s.def; paint(); }, 'aria-label': '詳細を閉じる' }, '✕')),
+      itemInfo(s.def)));
+  }
   void rerender;
 }
 addEventListener('keydown', e => { if (e.code === 'Escape' && sel) { e.stopPropagation(); clearPick(); } }, true);
