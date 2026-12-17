@@ -44,53 +44,79 @@ export type Pattern = 'plain' | 'stripe' | 'camo' | 'digi' | 'carbon' | 'hex' | 
 export type Hull = 'base' | 'dart' | 'delta' | 'twin' | 'xwing' | 'manta' | 'hornet' | 'gunship' | 'crescent' | 'trident'
   | 'needle' | 'phoenix' | 'shard' | 'ring' | 'star' | 'arrow' | 'stealth' | 'royal' | 'prism';
 /** ゲーム中に動くエフェクト */
-export type SkinFx = 'none' | 'thruster' | 'glow' | 'pulse' | 'sparks' | 'afterimage' | 'flames' | 'stardust' | 'shine' | 'cloak' | 'aura' | 'holo';
+export type SkinFx = 'none' | 'thruster' | 'glow' | 'pulse' | 'sparks' | 'afterimage' | 'flames' | 'stardust' | 'shine' | 'cloak' | 'aura' | 'holo' | 'cosmic';
 export const FX_JA: Record<SkinFx, string> = {
-  none: '', thruster: '双発エンジンの光', glow: '機体が淡く光る', pulse: '光の波紋', sparks: '電撃がほとばしる', afterimage: '残像',
-  flames: '不死鳥の炎', stardust: '星屑の航跡', shine: '鏡面のきらめき', cloak: '光学迷彩のゆらぎ', aura: '黄金のオーラ', holo: '七色に変わる・残像',
+  none: '', thruster: '専用カラーの航跡', glow: '機体の発光', pulse: '光の波紋', sparks: '電撃がほとばしる', afterimage: '残像',
+  flames: '不死鳥の炎', stardust: '星屑の航跡', shine: '鏡面のきらめき', cloak: '光学迷彩のゆらぎ', aura: '黄金のオーラ', holo: '七色に変わる機体と残像',
+  cosmic: '星雲をまとう・銀河の渦',
 };
-export interface Series { id: Pattern; name: string; tier: number; src: 'level' | 'drop' | 'ach'; hull: Hull; fx: SkinFx; }
-/** 20の柄。tier は珍しさ（0=よく出る 〜 4=とても珍しい）。並び（番号）はスキンの id に使うので変えない */
+/**
+ * レア度（5段階）。上のランクほどできることが増える（Valorant・Brawl Stars のように、ランクで中身がはっきり違う）
+ *  コモン      : 色違い
+ *  レア        : 専用の機体の形＋専用カラーの航跡
+ *  エピック    : ＋常に出るエフェクト
+ *  レジェンダリー: ＋専用の曳光弾（弾の色）＋撃墜エフェクト＋出撃（ワープイン）エフェクト
+ *  ミシック    : ＋戦闘中に進化（撃墜で3段階）＋プレイヤー撃墜を全員に知らせる専用アナウンス
+ */
+export const TIER_JA = ['コモン', 'レア', 'エピック', 'レジェンダリー', 'ミシック'] as const;
+export const TIER_COLOR = ['#9aa7b8', '#4fb3ff', '#c77dff', '#ffb547', '#ff5d8a'] as const;
+export const TIER_PERKS: string[][] = [
+  ['色違いの機体'],
+  ['専用の機体の形', '専用カラーの航跡'],
+  ['専用の機体の形', '専用カラーの航跡', '常に動くエフェクト'],
+  ['専用の機体の形', '常に動くエフェクト', '専用の曳光弾（弾の色）', '撃墜エフェクト', '出撃ワープエフェクト'],
+  ['専用の機体の形', '常に動くエフェクト', '専用の曳光弾（弾の色）', '撃墜エフェクト', '出撃ワープエフェクト', '戦闘中に進化（撃墜で3段階）', '撃墜アナウンス（全員に流れる）'],
+];
+/** ミシックの進化: 出撃してからの撃墜数（敵もプレイヤーも）で段階が上がる。撃墜されると1に戻る */
+export const EVOLVE_AT = [0, 3, 8] as const;
+export const stageOf = (streak: number) => (streak >= EVOLVE_AT[2] ? 3 : streak >= EVOLVE_AT[1] ? 2 : 1);
+/** 輝く個体（CS2 の柄のように、同じスキンでもまれに特別な個体が出る） */
+export const SHINY_RATE = 0.04;
+export interface Series { id: Pattern; name: string; tier: number; src: 'level' | 'drop' | 'ach'; hull: Hull; fx: SkinFx; desc: string }
+/** 20のシリーズ。並び（番号）はスキンの id に使うので変えない */
 export const SERIES: Series[] = [
-  { id: 'plain', name: '標準塗装', tier: 0, src: 'level', hull: 'base', fx: 'none' },
-  { id: 'stripe', name: 'レーシングストライプ', tier: 0, src: 'level', hull: 'base', fx: 'none' },
-  { id: 'camo', name: 'デルタ・迷彩', tier: 0, src: 'drop', hull: 'delta', fx: 'none' },
-  { id: 'digi', name: 'クロスウィング', tier: 1, src: 'drop', hull: 'xwing', fx: 'thruster' },
-  { id: 'carbon', name: 'ヘビーガンシップ', tier: 1, src: 'drop', hull: 'gunship', fx: 'thruster' },
-  { id: 'hex', name: 'クレセント', tier: 1, src: 'drop', hull: 'crescent', fx: 'glow' },
-  { id: 'checker', name: 'ツインブーム', tier: 0, src: 'drop', hull: 'twin', fx: 'none' },
-  { id: 'chevron', name: 'インターセプター', tier: 0, src: 'drop', hull: 'dart', fx: 'none' },
-  { id: 'tiger', name: 'ホーネット', tier: 2, src: 'drop', hull: 'hornet', fx: 'afterimage' },
-  { id: 'splat', name: 'ニードル', tier: 1, src: 'drop', hull: 'needle', fx: 'glow' },
-  { id: 'fade', name: 'マンタ', tier: 2, src: 'drop', hull: 'manta', fx: 'pulse' },
-  { id: 'circuit', name: 'トライデント', tier: 2, src: 'drop', hull: 'trident', fx: 'pulse' },
-  { id: 'flame', name: 'フェニックス', tier: 3, src: 'drop', hull: 'phoenix', fx: 'flames' },
-  { id: 'bolt', name: 'ボルトシャード', tier: 3, src: 'drop', hull: 'shard', fx: 'sparks' },
-  { id: 'nebula', name: 'ネビュラリング', tier: 4, src: 'drop', hull: 'ring', fx: 'stardust' },
-  { id: 'stars', name: 'スターダスト', tier: 2, src: 'ach', hull: 'star', fx: 'stardust' },
-  { id: 'chrome', name: '鏡面クローム', tier: 3, src: 'ach', hull: 'arrow', fx: 'shine' },
-  { id: 'stealth', name: 'ファントム', tier: 3, src: 'ach', hull: 'stealth', fx: 'cloak' },
-  { id: 'gold', name: 'ロイヤルゴールド', tier: 4, src: 'ach', hull: 'royal', fx: 'aura' },
-  { id: 'holo', name: 'ホロプリズム', tier: 4, src: 'ach', hull: 'prism', fx: 'holo' },
+  { id: 'plain', name: '標準塗装', tier: 0, src: 'level', hull: 'base', fx: 'none', desc: '配備されたばかりの標準機。好きな色で飛び立とう' },
+  { id: 'stripe', name: 'レーシングストライプ', tier: 0, src: 'level', hull: 'base', fx: 'none', desc: '2本のラインが走る、スピード自慢の塗装' },
+  { id: 'camo', name: 'デルタ・ストライカー', tier: 1, src: 'drop', hull: 'delta', fx: 'thruster', desc: '大きな三角翼の攻撃機。迷彩で宙域に溶け込む' },
+  { id: 'digi', name: 'クロスウィング', tier: 1, src: 'drop', hull: 'xwing', fx: 'thruster', desc: 'X字の4枚翼と翼端エンジン。伝説の戦闘機の系譜' },
+  { id: 'carbon', name: 'ヘビーガンシップ', tier: 1, src: 'drop', hull: 'gunship', fx: 'thruster', desc: '両脇に大砲を抱えたカーボン装甲の重戦闘機' },
+  { id: 'hex', name: 'クレセントブレード', tier: 2, src: 'drop', hull: 'crescent', fx: 'glow', desc: '三日月の刃のような翼が、ヘックス装甲ごと淡く光る' },
+  { id: 'checker', name: 'ツインブーム', tier: 1, src: 'drop', hull: 'twin', fx: 'thruster', desc: '2本の胴体を翼でつないだ、チェッカー柄のレーサー' },
+  { id: 'chevron', name: 'インターセプター', tier: 1, src: 'drop', hull: 'dart', fx: 'thruster', desc: '細い胴と後退翼。迎撃のために生まれた速い機体' },
+  { id: 'tiger', name: 'ホーネット', tier: 2, src: 'drop', hull: 'hornet', fx: 'afterimage', desc: '虎縞の蜂型機。速すぎて残像が見える' },
+  { id: 'splat', name: 'ニードル', tier: 1, src: 'drop', hull: 'needle', fx: 'thruster', desc: 'とても細長い槍の形。塗料の飛び散った前衛的な塗装' },
+  { id: 'fade', name: 'マンタレイ', tier: 2, src: 'drop', hull: 'manta', fx: 'pulse', desc: 'エイのような曲線の機体から、光の波紋が広がる' },
+  { id: 'circuit', name: 'トライデント', tier: 2, src: 'drop', hull: 'trident', fx: 'pulse', desc: '3本の槍と光る回路。演算コアの鼓動が波紋になる' },
+  { id: 'flame', name: 'フェニックス', tier: 3, src: 'drop', hull: 'phoenix', fx: 'flames', desc: '羽根の翼から炎が舞う不死鳥。撃墜すると炎の爆発' },
+  { id: 'bolt', name: 'ボルトシャード', tier: 3, src: 'drop', hull: 'shard', fx: 'sparks', desc: '結晶の機体に電撃が走る。弾も稲妻の色に' },
+  { id: 'nebula', name: 'ネビュラリング', tier: 4, src: 'drop', hull: 'ring', fx: 'cosmic', desc: '星雲を閉じこめた輪。撃墜するほど銀河の渦が大きくなる' },
+  { id: 'stars', name: 'スターダスト', tier: 2, src: 'ach', hull: 'star', fx: 'stardust', desc: '手裏剣のような4つの星。通った後に星屑が残る' },
+  { id: 'chrome', name: '鏡面クローム', tier: 3, src: 'ach', hull: 'arrow', fx: 'shine', desc: '磨きあげた鏡面の矢じり。きらめきが機体を走る' },
+  { id: 'stealth', name: 'ファントム', tier: 3, src: 'ach', hull: 'stealth', fx: 'cloak', desc: '全翼のステルス機。光学迷彩で姿がゆらぐ' },
+  { id: 'gold', name: 'ロイヤルゴールド', tier: 4, src: 'ach', hull: 'royal', fx: 'aura', desc: '王の紋章を抱く黄金の機体。撃墜するほどオーラが輝く' },
+  { id: 'holo', name: 'ホロプリズム', tier: 4, src: 'ach', hull: 'prism', fx: 'holo', desc: '光を分ける六角の結晶。七色に変わり、進化すると虹の残像' },
 ];
 export const seriesOf = (id: number) => SERIES[Math.floor(id / 10)];
-/** 10の色。h = 色相、s/l = 鮮やかさ・明るさ、a = 差し色 */
+/**
+ * 10の配色（2色づかい）。h/s/l = 主な色、h2/s2/l2 = 翼などの2つ目の色、a = 差し色（線・航跡・弾）、g = 光の色
+ * 名前は配色ごとに付ける（同じ機体でも別物に見えるように）
+ */
 export const COLORWAYS = [
-  { name: 'クリムゾン', h: 355, s: 78, l: 48, a: '#ffd36a' },
-  { name: 'コバルト', h: 215, s: 80, l: 50, a: '#9fe6ff' },
-  { name: 'エメラルド', h: 150, s: 70, l: 42, a: '#e6ff9f' },
-  { name: 'アンバー', h: 35, s: 90, l: 52, a: '#3a1a00' },
-  { name: 'バイオレット', h: 275, s: 70, l: 52, a: '#ff9ff0' },
-  { name: 'サクラ', h: 335, s: 75, l: 72, a: '#ffffff' },
-  { name: 'アクア', h: 182, s: 80, l: 48, a: '#0a2a3a' },
-  { name: 'サンセット', h: 18, s: 92, l: 55, a: '#6a1aff' },
-  { name: 'オニキス', h: 220, s: 12, l: 16, a: '#ff4d6a' },
-  { name: 'パール', h: 40, s: 25, l: 90, a: '#4fb3ff' },
+  { name: '紅蓮', h: 355, s: 80, l: 46, h2: 220, s2: 12, l2: 18, a: '#ffd36a', g: '#ff5a3a' },
+  { name: '蒼穹', h: 212, s: 82, l: 50, h2: 40, s2: 20, l2: 88, a: '#9fe6ff', g: '#4fb3ff' },
+  { name: '翠嵐', h: 150, s: 70, l: 40, h2: 70, s2: 60, l2: 55, a: '#e6ff9f', g: '#5bffa0' },
+  { name: '琥珀', h: 36, s: 92, l: 52, h2: 18, s2: 30, l2: 20, a: '#fff3c0', g: '#ffb547' },
+  { name: '紫電', h: 272, s: 72, l: 50, h2: 190, s2: 90, l2: 55, a: '#7ff8ff', g: '#c77dff' },
+  { name: '桜花', h: 335, s: 76, l: 74, h2: 0, s2: 0, l2: 96, a: '#ff4d8a', g: '#ff9fd0' },
+  { name: '氷河', h: 190, s: 60, l: 78, h2: 215, s2: 70, l2: 30, a: '#ffffff', g: '#9ff0ff' },
+  { name: '夕焼', h: 18, s: 92, l: 55, h2: 280, s2: 60, l2: 30, a: '#ffe08a', g: '#ff7a3a' },
+  { name: '漆黒', h: 225, s: 14, l: 14, h2: 355, s2: 85, l2: 48, a: '#ff4d6a', g: '#ff2d55' },
+  { name: '白銀', h: 210, s: 12, l: 86, h2: 45, s2: 85, l2: 55, a: '#ffd36a', g: '#ffffff' },
 ] as const;
-export interface SkinDef { id: number; name: string; series: Pattern; seriesName: string; color: number; tier: number; src: Series['src']; }
+export interface SkinDef { id: number; name: string; series: Pattern; seriesName: string; color: number; tier: number; src: Series['src']; fx: SkinFx }
 /** 全200種（柄20 × 色10）。id = 柄の番号×10 + 色の番号 */
 export const SKINS: SkinDef[] = SERIES.flatMap((s, si) => COLORWAYS.map((c, ci) => ({
-  id: si * 10 + ci, name: `${s.name}・${c.name}`, series: s.id, seriesName: s.name, color: ci, tier: s.tier, src: s.src,
+  id: si * 10 + ci, name: `${s.name}「${c.name}」`, series: s.id, seriesName: s.name, color: ci, tier: s.tier, src: s.src, fx: s.fx,
 })));
 export const skinDef = (id: number) => (id >= 0 && id < SKINS.length ? SKINS[id] : undefined);
 /** レベル報酬のスキン（Lv5, 10, 15 … で順番に1つずつ） */
@@ -99,7 +125,7 @@ export const levelSkinAt = (lv: number) => (lv % LV_SKIN_EVERY === 0 ? LEVEL_SKI
 /** 敵・宝箱から出るスキン。珍しい柄ほど出にくい */
 export const DROP_SKINS = SKINS.filter(s => s.src === 'drop');
 export function rollDropSkin(rnd: () => number): number {
-  const w = DROP_SKINS.map(s => [1, 0.55, 0.28, 0.12, 0.04][s.tier]), t = w.reduce((a, b) => a + b, 0);
+  const w = DROP_SKINS.map(s => [1, 0.6, 0.28, 0.1, 0.035][s.tier]), t = w.reduce((a, b) => a + b, 0);
   let x = rnd() * t; for (let i = 0; i < w.length; i++) { x -= w[i]; if (x <= 0) return DROP_SKINS[i].id; }
   return DROP_SKINS[0].id;
 }
@@ -146,5 +172,9 @@ export function skinHow(id: number): string {
   const s = skinDef(id); if (!s) return '';
   if (s.src === 'level') return `レベル${(LEVEL_SKINS.indexOf(id) + 1) * LV_SKIN_EVERY}の報酬`;
   if (s.src === 'ach') { const a = ACHIEVEMENTS.find(x => x.skin === id); return a ? `実績「${a.name}」（${a.desc}）` : '実績'; }
-  return `敵・宝箱からまれにドロップ（${['よく出る', 'ふつう', '少ない', 'まれ', 'とてもまれ'][s.tier]}）`;
+  return `敵・ボス・宝箱からまれにドロップ（${['よく出る', 'ふつう', '少ない', 'まれ', 'とてもまれ'][s.tier]}）`;
 }
+
+/** 曳光弾（弾の色）が付くか・撃墜エフェクトや出撃エフェクトが付くか */
+export const hasTracer = (id: number | undefined) => id !== undefined && id >= 0 && (skinDef(id)?.tier ?? 0) >= 3;
+export const isMythic = (id: number | undefined) => id !== undefined && id >= 0 && (skinDef(id)?.tier ?? 0) >= 4;

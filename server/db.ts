@@ -1,4 +1,5 @@
 import { NG_MSG, isNg } from '../shared/ngwords';
+import { SHINY_RATE } from '../shared/progress';
 import Database from 'better-sqlite3';
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
@@ -73,7 +74,9 @@ export class Store {
     // レベル・スキン・実績
     try { this.db.exec('ALTER TABLE accounts ADD COLUMN xp INTEGER NOT NULL DEFAULT 0'); } catch { /* 追加済み */ }
     try { this.db.exec('ALTER TABLE accounts ADD COLUMN skin INTEGER NOT NULL DEFAULT -1'); } catch { /* 追加済み */ }
-    this.db.exec(`CREATE TABLE IF NOT EXISTS skins(account_id INTEGER NOT NULL, skin INTEGER NOT NULL, got_at INTEGER NOT NULL, PRIMARY KEY(account_id, skin));
+    try { this.db.exec('ALTER TABLE skins ADD COLUMN shiny INTEGER NOT NULL DEFAULT 0'); } catch { /* 追加済み・まだ表がない */ }
+    try { this.db.exec('ALTER TABLE skins ADD COLUMN serial INTEGER NOT NULL DEFAULT 0'); } catch { /* 追加済み・まだ表がない */ }
+    this.db.exec(`CREATE TABLE IF NOT EXISTS skins(account_id INTEGER NOT NULL, skin INTEGER NOT NULL, got_at INTEGER NOT NULL, shiny INTEGER NOT NULL DEFAULT 0, serial INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(account_id, skin));
       CREATE TABLE IF NOT EXISTS stats(account_id INTEGER NOT NULL, k TEXT NOT NULL, v INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(account_id, k));
       CREATE TABLE IF NOT EXISTS achieved(account_id INTEGER NOT NULL, ach TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(account_id, ach));`);
     this.db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS accounts_login ON accounts(login_id) WHERE login_id IS NOT NULL;
@@ -267,7 +270,19 @@ export class Store {
   addCredits(acc: number, n: number) { this.db.prepare('UPDATE accounts SET credits=credits+? WHERE id=?').run(n, acc); }
   skinsOf(acc: number): number[] { return (this.db.prepare('SELECT skin FROM skins WHERE account_id=? ORDER BY got_at').all(acc) as any[]).map(r => r.skin); }
   /** 持っていなかったスキンなら true */
-  addSkin(acc: number, skin: number) { return this.db.prepare('INSERT OR IGNORE INTO skins(account_id, skin, got_at) VALUES(?,?,?)').run(acc, skin, Date.now()).changes > 0; }
+  /**
+   * スキンを持たせる（持っていなければ true）。手に入れた順の通し番号（No.）と、まれな「輝く個体」を決める
+   * shinyRoll: 0〜1 の乱数（SHINY_RATE 未満なら輝く個体）
+   */
+  addSkin(acc: number, skin: number, shinyRoll = Math.random()) {
+    if (this.db.prepare('SELECT 1 FROM skins WHERE account_id=? AND skin=?').get(acc, skin)) return false;
+    const serial = ((this.db.prepare('SELECT MAX(serial) AS m FROM skins WHERE skin=?').get(skin) as any)?.m ?? 0) + 1;
+    this.db.prepare('INSERT INTO skins(account_id, skin, got_at, shiny, serial) VALUES(?,?,?,?,?)').run(acc, skin, Date.now(), shinyRoll < SHINY_RATE ? 1 : 0, serial);
+    return true;
+  }
+  /** 持っているスキンの詳しい情報 [id, 輝く個体(0/1), 通し番号] */
+  skinInfo(acc: number): [number, number, number][] { return (this.db.prepare('SELECT skin, shiny, serial FROM skins WHERE account_id=? ORDER BY got_at').all(acc) as any[]).map(r => [r.skin, r.shiny, r.serial]); }
+  isShiny(acc: number, skin: number) { return !!(this.db.prepare('SELECT shiny FROM skins WHERE account_id=? AND skin=?').get(acc, skin) as any)?.shiny; }
   skinSel(acc: number): number { return (this.db.prepare('SELECT skin FROM accounts WHERE id=?').get(acc) as any)?.skin ?? -1; }
   setSkin(acc: number, skin: number) { this.db.prepare('UPDATE accounts SET skin=? WHERE id=?').run(skin, acc); }
   stat(acc: number, k: string): number { return (this.db.prepare('SELECT v FROM stats WHERE account_id=? AND k=?').get(acc, k) as any)?.v ?? 0; }

@@ -28,7 +28,6 @@ function hsl(h: number, s: number, l: number): [number, number, number] {
   return [f(0) * 255, f(8) * 255, f(4) * 255];
 }
 const css = (h: number, s: number, l: number, a = 1) => `hsla(${h},${s}%,${Math.max(0, Math.min(100, l))}%,${a})`;
-const hexNum = (c: string) => parseInt(c.slice(1), 16);
 
 // =====================================================================
 // 機体の形（128×128、機首は右。上下対称のものは上半分だけ書いて折り返す）
@@ -170,15 +169,32 @@ export function hullOf(h: Hull): HullDef | null { if (h === 'base') return null;
 // 描く
 // =====================================================================
 /** スキンを描いたキャンバス（size×size）。機首は右向き */
-export function paintSkin(src: CanvasImageSource | null, id: number, size = 128): HTMLCanvasElement {
+export function paintSkin(src: CanvasImageSource | null, id: number, size = 128, shiny = false): HTMLCanvasElement {
   const c = document.createElement('canvas'); c.width = c.height = size;
   const g = c.getContext('2d', { willReadFrequently: true })!;
   const s = skinDef(id); if (!s) { if (src) g.drawImage(src, 0, 0, size, size); return c; }
   const ser = seriesOf(id), cw = COLORWAYS[s.color], hull = hullOf(ser.hull);
-  if (!hull) { if (src) recolorBase(g, src, s.series, cw, size); return c; }
-  g.scale(size / 128, size / 128);
-  drawHull(g, hull, s.series, cw, rng(id + 7));
+  if (!hull) { if (src) recolorBase(g, src, s.series, cw, size); }
+  else { g.save(); g.scale(size / 128, size / 128); drawHull(g, hull, s.series, cw, rng(id + 7)); g.restore(); }
+  if (shiny) shinyCoat(g, size, id);
   return c;
+}
+/** 輝く個体: 機体に虹色の薄い膜ときらめき */
+function shinyCoat(g: CanvasRenderingContext2D, size: number, id: number) {
+  const R = rng(id * 31 + 5);
+  g.save(); g.globalCompositeOperation = 'source-atop';
+  const gr = g.createLinearGradient(0, 0, size, size);
+  for (let k = 0; k <= 6; k++) gr.addColorStop(k / 6, `hsla(${k * 60},100%,70%,0.32)`);
+  g.fillStyle = gr; g.fillRect(0, 0, size, size);
+  for (let y = -size; y < size * 2; y += size / 10) { g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = size / 64; g.beginPath(); g.moveTo(0, y); g.lineTo(size, y - size * 0.6); g.stroke(); }
+  g.restore();
+  g.save(); g.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 5; i++) {
+    const x = size * (0.25 + R() * 0.55), y = size * (0.3 + R() * 0.4), r = size * (0.03 + R() * 0.04);
+    g.strokeStyle = 'rgba(255,255,255,.95)'; g.lineWidth = Math.max(1, size / 128);
+    g.beginPath(); g.moveTo(x - r, y); g.lineTo(x + r, y); g.moveTo(x, y - r); g.lineTo(x, y + r); g.stroke();
+  }
+  g.restore();
 }
 
 /** 標準の機体の絵を、陰影を残したまま塗り替える（標準塗装・レーシングストライプ） */
@@ -210,14 +226,16 @@ function dot(g: CanvasRenderingContext2D, x: number, y: number, r: number, col: 
 function drawHull(g: CanvasRenderingContext2D, h: HullDef, pat: Pattern, cw: typeof COLORWAYS[number], R: () => number) {
   const chrome = pat === 'chrome', dark = pat === 'stealth', gold = pat === 'gold';
   const H = cw.h, S = chrome ? 12 : dark ? 30 : cw.s, L = chrome ? 70 : dark ? 18 : cw.l;
+  const H2 = cw.h2, S2 = chrome ? 10 : dark ? 20 : cw.s2, L2 = chrome ? 55 : dark ? 12 : cw.l2;   // 翼などの2つ目の色
   const shade: Record<Part['k'], number> = { body: 0, wing: -8, pod: 4, fin: -12, dark: -30 };
   // 影（下に少しずらした暗い形）
   g.save(); g.translate(0, 2.5); g.fillStyle = 'rgba(0,0,0,.35)'; for (const pt of h.parts) g.fill(pt.p); g.restore();
   // 部品ごとの下塗り（上が明るく下が暗い）
   for (const pt of h.parts) {
-    const l = L + shade[pt.k], gr = g.createLinearGradient(0, 8, 0, 120);
-    if (chrome) { gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.35, css(H, 25, 78)); gr.addColorStop(0.5, css(H, 20, 38)); gr.addColorStop(0.62, css(H, 18, 70)); gr.addColorStop(1, css(H, 25, 30)); }
-    else { gr.addColorStop(0, css(H, S, l + 18)); gr.addColorStop(0.5, css(H, S, l)); gr.addColorStop(1, css(H, S, l - 20)); }
+    const two = pt.k === 'wing' || pt.k === 'fin', hh = two ? H2 : H, ss = two ? S2 : S;
+    const l = (two ? L2 : L) + (two ? 0 : shade[pt.k]), gr = g.createLinearGradient(0, 8, 0, 120);
+    if (chrome) { gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.35, css(hh, 25, 78)); gr.addColorStop(0.5, css(hh, 20, 38)); gr.addColorStop(0.62, css(hh, 18, 70)); gr.addColorStop(1, css(hh, 25, 30)); }
+    else { gr.addColorStop(0, css(hh, ss, l + 18)); gr.addColorStop(0.5, css(hh, ss, l)); gr.addColorStop(1, css(hh, ss, l - 20)); }
     g.fillStyle = gr; g.fill(pt.p);
   }
   // 柄（機体の形の中だけ）
@@ -287,118 +305,248 @@ export function skinKey(scene: Phaser.Scene, skin: number | undefined, color: st
   return key;
 }
 
-/** ゲーム中のエフェクト（1機ぶん）。毎フレーム update を呼ぶ */
-export interface SkinFxInst { update(x: number, y: number, rot: number, moving: boolean, dt: number, spr: Phaser.GameObjects.Image): void; destroy(): void }
-interface Pt { o: Phaser.GameObjects.Image; x: number; y: number; vx: number; vy: number; life: number; max: number; s0: number; s1: number; a0: number }
-function ensureDot(scene: Phaser.Scene) {
-  if (scene.textures.exists('sfx_dot')) return;
-  const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d')!;
-  const q = g.createRadialGradient(16, 16, 0, 16, 16, 16); q.addColorStop(0, 'rgba(255,255,255,1)'); q.addColorStop(0.35, 'rgba(255,255,255,.6)'); q.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = q; g.fillRect(0, 0, 32, 32); scene.textures.addCanvas('sfx_dot', c);
+// =====================================================================
+// エフェクト（ゲーム画面とプレビューで同じものを動かす）
+// =====================================================================
+/** 描き方だけを決めた口。Phaser 用とキャンバス用の2つがある */
+export interface FxDraw {
+  dot(x: number, y: number, r: number, color: number, alpha: number): void;          // 光の粒（加算）
+  ring(x: number, y: number, r: number, w: number, color: number, alpha: number): void;
+  line(pts: number[][], w: number, color: number, alpha: number): void;
+  ghost(x: number, y: number, rot: number, alpha: number, tint: number): void;       // 機体の残像
 }
-export function makeSkinFx(scene: Phaser.Scene, skin: number | undefined): SkinFxInst | null {
-  if (skin === undefined || skin < 0) return null;
-  const s = skinDef(skin); if (!s) return null;
-  const ser = seriesOf(skin), fx: SkinFx = ser.fx; if (fx === 'none') return null;
-  ensureDot(scene);
-  const cw = COLORWAYS[s.color], acc = hexNum(cw.a), [mr, mg, mb] = hsl(cw.h, Math.max(cw.s, 60), 62), main = (Math.round(mr) << 16) | (Math.round(mg) << 8) | Math.round(mb);
-  const hull = hullOf(ser.hull), eng = (hull?.engines ?? [[16, 64, 5]]).map(([x, y]) => [(x - 64) * 0.5, (y - 64) * 0.5]);
-  const tips = (hull?.lights ?? [[40, 20], [40, 108]]).map(([x, y]) => [(x - 64) * 0.5, (y - 64) * 0.5]);
-  const amount = [0.25, 0.5, 0.8, 1][settings.gfx.particles] ?? 0.8;
-  const pts: Pt[] = [], pool: Phaser.GameObjects.Image[] = [];
-  const objs: Phaser.GameObjects.GameObject[] = [];
-  let t = 0, emitAcc = 0, hue = cw.h;
-  const spawn = (x: number, y: number, vx: number, vy: number, life: number, s0: number, s1: number, tint: number, a0 = 1) => {
-    if (pts.length > 60 * amount + 6) return;
-    const o = pool.pop() ?? scene.add.image(0, 0, 'sfx_dot').setDepth(3.5).setBlendMode(Phaser.BlendModes.ADD);
-    o.setVisible(true).setTint(tint).setPosition(x, y).setScale(s0).setAlpha(a0);
-    pts.push({ o, x, y, vx, vy, life, max: life, s0, s1, a0 });
-  };
-  const rotp = (ox: number, oy: number, rot: number, x: number, y: number) => [x + ox * Math.cos(rot) - oy * Math.sin(rot), y + ox * Math.sin(rot) + oy * Math.cos(rot)];
-  // ずっと出ている光（オーラ・発光）
-  const halo = ['glow', 'pulse', 'aura', 'holo', 'cloak', 'shine', 'sparks', 'flames'].includes(fx) ? scene.add.image(0, 0, 'sfx_dot').setDepth(3.4).setBlendMode(Phaser.BlendModes.ADD).setTint(fx === 'aura' ? 0xffd36a : fx === 'flames' ? 0xff7a1f : main) : null;
-  if (halo) objs.push(halo);
-  const ring = fx === 'pulse' || fx === 'aura' ? scene.add.graphics().setDepth(3.4).setBlendMode(Phaser.BlendModes.ADD) : null;
-  if (ring) objs.push(ring);
-  const ghosts: Phaser.GameObjects.Image[] = [];
-  let ghostT = 0, dead = false;
-  const every = (sec: number) => { if (emitAcc >= sec / amount) { emitAcc = 0; return true; } return false; };
-  return {
-    update(x, y, rot, moving, dt, spr) {
-      if (dead) return;
-      t += dt; emitAcc += dt;
-      const vis = spr.visible;
-      // 粒を動かす
-      for (let i = pts.length - 1; i >= 0; i--) {
-        const p = pts[i]; p.life -= dt; if (p.life <= 0) { p.o.setVisible(false); pool.push(p.o); pts.splice(i, 1); continue; }
-        p.x += p.vx * dt; p.y += p.vy * dt; const k = p.life / p.max;
-        p.o.setPosition(p.x, p.y).setScale(p.s1 + (p.s0 - p.s1) * k).setAlpha(p.a0 * k);
+interface FPt { x: number; y: number; vx: number; vy: number; life: number; max: number; r0: number; r1: number; c: number; a: number; drag?: number }
+interface FArc { pts: number[][]; life: number; max: number; c: number }
+interface FGhost { x: number; y: number; rot: number; life: number; max: number; c: number }
+const hexOf = (c: string) => parseInt(c.slice(1), 16);
+const hslNum = (h: number, s: number, l: number) => { const [r, g, b] = hsl(((h % 360) + 360) % 360, s, l).map(Math.round); return (r << 16) | (g << 8) | b; };
+
+/**
+ * 1機ぶんのエフェクト。update で動かして draw で描く。
+ * stage はミシックの進化段階（1〜3）。撃墜するほど派手になる。
+ */
+export class SkinFxSim {
+  t = 0; private acc = 0; private pts: FPt[] = []; private arcs: FArc[] = []; private ghosts: FGhost[] = []; private ghostT = 0;
+  readonly fx: SkinFx; readonly tier: number; readonly main: number; readonly sub: number; readonly accent: number; readonly glow: number;
+  private eng: number[][]; private tips: number[][]; hue: number;
+  /** 機体の見た目への影響（透明度・色） */
+  sprAlpha = 1; sprTint: number | null = null;
+  constructor(public skin: number, public quality = 1, public shiny = false) {
+    const s = skinDef(skin)!, cw = COLORWAYS[s.color], ser = seriesOf(skin);
+    this.fx = ser.fx; this.tier = s.tier; this.hue = cw.h;
+    this.main = hslNum(cw.h, Math.max(cw.s, 55), 60); this.sub = hslNum(cw.h2, Math.max(cw.s2, 40), 60); this.accent = hexOf(cw.a); this.glow = hexOf(cw.g);
+    const hull = hullOf(ser.hull);
+    this.eng = (hull?.engines ?? [[16, 54, 5], [16, 74, 5]]).map(([x, y]) => [(x - 64) * 0.5, (y - 64) * 0.5]);
+    this.tips = (hull?.lights ?? [[40, 20], [40, 108]]).map(([x, y]) => [(x - 64) * 0.5, (y - 64) * 0.5]);
+  }
+  private add(p: FPt) { if (this.pts.length < 30 + 90 * this.quality) this.pts.push(p); }
+  private every(sec: number) { if (this.acc >= sec / Math.max(0.2, this.quality)) { this.acc = 0; return true; } return false; }
+  private rot(ox: number, oy: number, r: number, x: number, y: number) { return [x + ox * Math.cos(r) - oy * Math.sin(r), y + ox * Math.sin(r) + oy * Math.cos(r)]; }
+  update(dt: number, x: number, y: number, rot: number, moving: boolean, stage = 1) {
+    this.t += dt; this.acc += dt; const t = this.t, R = Math.random, st = this.tier >= 4 ? stage : 1;
+    for (let i = this.pts.length - 1; i >= 0; i--) { const p = this.pts[i]; p.life -= dt; if (p.life <= 0) { this.pts.splice(i, 1); continue; } const d = p.drag ?? 0; p.vx *= 1 - d * dt; p.vy *= 1 - d * dt; p.x += p.vx * dt; p.y += p.vy * dt; }
+    for (let i = this.arcs.length - 1; i >= 0; i--) { this.arcs[i].life -= dt; if (this.arcs[i].life <= 0) this.arcs.splice(i, 1); }
+    for (let i = this.ghosts.length - 1; i >= 0; i--) { this.ghosts[i].life -= dt; if (this.ghosts[i].life <= 0) this.ghosts.splice(i, 1); }
+    const back = (sp: number) => [-Math.cos(rot) * sp, -Math.sin(rot) * sp];
+    // レア以上: 専用カラーの航跡（エンジンから出る光の粒）
+    if (this.tier >= 1 && moving && this.every(this.tier >= 3 ? 0.018 : 0.028)) for (const [ox, oy] of this.eng) {
+      const [px, py] = this.rot(ox, oy, rot, x, y), [vx, vy] = back(80 + R() * 40);
+      this.add({ x: px, y: py, vx: vx + (R() - 0.5) * 20, vy: vy + (R() - 0.5) * 20, life: 0.45, max: 0.45, r0: 3.2, r1: 0.6, c: R() < 0.5 ? this.glow : this.accent, a: 0.9, drag: 1.5 });
+    }
+    this.sprAlpha = 1; this.sprTint = null;
+    switch (this.fx) {
+      case 'glow': if (this.every(0.12)) { const [px, py] = this.rot((R() - 0.5) * 40, (R() - 0.5) * 30, rot, x, y); this.add({ x: px, y: py, vx: 0, vy: 0, life: 0.9, max: 0.9, r0: 2.5, r1: 0.4, c: this.glow, a: 0.7 }); } break;
+      case 'afterimage': this.ghostT += dt; if (moving && this.ghostT > 0.05) { this.ghostT = 0; this.ghosts.push({ x, y, rot, life: 0.32, max: 0.32, c: this.glow }); } break;
+      case 'sparks': if (this.every(0.09)) { let px = x + (R() - 0.5) * 54, py = y + (R() - 0.5) * 54; const pts = [[px, py]]; for (let k = 0; k < 5; k++) { px += (R() - 0.5) * 26; py += (R() - 0.5) * 26; pts.push([px, py]); } this.arcs.push({ pts, life: 0.16, max: 0.16, c: this.accent }); } break;
+      case 'flames': if (this.every(0.014)) for (const [ox, oy] of this.tips) {
+        const [px, py] = this.rot(ox * 0.85, oy * 0.85, rot, x, y), [vx, vy] = back(30 + R() * 60);
+        this.add({ x: px + (R() - 0.5) * 6, y: py + (R() - 0.5) * 6, vx: vx + (R() - 0.5) * 30, vy: vy + (R() - 0.5) * 30 - 14, life: 0.6, max: 0.6, r0: 4.5, r1: 0.5, c: R() < 0.45 ? 0xff5a1f : R() < 0.5 ? 0xffd36a : this.glow, a: 1, drag: 0.8 });
+      } break;
+      case 'stardust': if (this.every(moving ? 0.022 : 0.1)) { const [px, py] = this.rot(-24, (R() - 0.5) * 36, rot, x, y); this.add({ x: px, y: py, vx: (R() - 0.5) * 14, vy: (R() - 0.5) * 14, life: 1.7, max: 1.7, r0: 2.4, r1: 0.3, c: R() < 0.3 ? this.accent : 0xffffff, a: 1 }); } break;
+      case 'shine': { const ph = (t % 2.0) / 2.0; if (ph < 0.4 && this.every(0.012)) { const [px, py] = this.rot(34 - ph * 160, -4, rot, x, y); this.add({ x: px, y: py, vx: 0, vy: 0, life: 0.2, max: 0.2, r0: 5, r1: 1, c: 0xffffff, a: 1 }); } break; }
+      case 'cloak': this.sprAlpha = 0.45 + 0.4 * (0.5 + 0.5 * Math.sin(t * 2.3)) - (R() < 0.03 ? 0.3 : 0); if (this.every(0.08)) { const [px, py] = this.rot((R() - 0.5) * 50, (R() - 0.5) * 50, rot, x, y); this.add({ x: px, y: py, vx: 0, vy: -10, life: 0.5, max: 0.5, r0: 1.6, r1: 0.2, c: this.accent, a: 0.8 }); } break;
+      case 'aura': {
+        const n = st === 3 ? 0.006 : st === 2 ? 0.01 : 0.016;
+        if (this.every(n)) { const a = t * 2.4 + R() * Math.PI * 2, rr = 34 + st * 6; this.add({ x: x + Math.cos(a) * rr, y: y + Math.sin(a) * rr, vx: 0, vy: -16 - st * 6, life: 0.8, max: 0.8, r0: 2.4 + st * 0.6, r1: 0.3, c: R() < 0.7 ? 0xffd36a : 0xffffff, a: 1 }); }
+        break;
       }
-      if (halo) {
-        const base = fx === 'aura' ? 2.6 : fx === 'cloak' ? 1.6 : 2.0;
-        halo.setVisible(vis).setPosition(x, y).setScale(base + 0.18 * Math.sin(t * 3)).setAlpha((fx === 'aura' ? 0.55 : 0.32) + 0.1 * Math.sin(t * 2.2));
+      case 'holo': {
+        this.hue = (this.hue + dt * (60 + st * 40)) % 360; this.sprTint = hslNum(this.hue, 90, 75);
+        this.ghostT += dt; if (moving && this.ghostT > (st >= 2 ? 0.035 : 0.07)) { this.ghostT = 0; this.ghosts.push({ x, y, rot, life: 0.36, max: 0.36, c: hslNum(this.hue + 180 * R(), 100, 65) }); }
+        if (st === 3 && this.every(0.03)) { const a = R() * Math.PI * 2; this.add({ x: x + Math.cos(a) * 30, y: y + Math.sin(a) * 30, vx: Math.cos(a) * 40, vy: Math.sin(a) * 40, life: 0.5, max: 0.5, r0: 2.2, r1: 0.3, c: hslNum(this.hue + R() * 360, 100, 70), a: 1 }); }
+        break;
       }
-      ring?.clear();
-      if (!vis) return;
-      switch (fx) {
-        case 'thruster': if (moving && every(0.03)) for (const [ox, oy] of eng) { const [px, py] = rotp(ox, oy, rot, x, y); spawn(px, py, -Math.cos(rot) * 70, -Math.sin(rot) * 70, 0.35, 0.5, 0.1, acc); } break;
-        case 'glow': if (every(0.18)) { const [px, py] = rotp(-20, (Math.random() - 0.5) * 20, rot, x, y); spawn(px, py, 0, 0, 0.7, 0.3, 0.05, main); } break;
-        case 'pulse': {
-          const ph = (t % 1.4) / 1.4; ring!.lineStyle(2, main, (1 - ph) * 0.7).strokeCircle(x, y, 18 + ph * 44);
-          const ph2 = ((t + 0.7) % 1.4) / 1.4; ring!.lineStyle(1.5, acc, (1 - ph2) * 0.5).strokeCircle(x, y, 18 + ph2 * 44); break;
+      case 'cosmic': {   // 星雲の粒が渦を巻く。進化すると腕が増え、大きくなる
+        const arms = st + 1, rr = 26 + st * 10;
+        if (this.every(st === 3 ? 0.006 : st === 2 ? 0.01 : 0.016)) {
+          const k = Math.floor(R() * arms), a = t * 1.6 + (k * Math.PI * 2) / arms, d = rr * (0.4 + R() * 0.8);
+          this.add({ x: x + Math.cos(a + d / 30) * d, y: y + Math.sin(a + d / 30) * d, vx: -Math.sin(a) * 20, vy: Math.cos(a) * 20, life: 1.0, max: 1.0, r0: 2.6, r1: 0.3, c: R() < 0.4 ? this.glow : R() < 0.5 ? this.sub : 0xffffff, a: 1 });
         }
-        case 'sparks': if (every(0.1)) {
-          const g = scene.add.graphics().setDepth(3.6).setBlendMode(Phaser.BlendModes.ADD); let px = x + (Math.random() - 0.5) * 50, py = y + (Math.random() - 0.5) * 50;
-          const pp: number[][] = [[px, py]]; for (let k = 0; k < 4; k++) { px += (Math.random() - 0.5) * 24; py += (Math.random() - 0.5) * 24; pp.push([px, py]); }
-          for (const [w, c, a] of [[4, acc, 0.5], [1.5, 0xffffff, 1]] as const) { g.lineStyle(w, c, a); g.beginPath(); g.moveTo(pp[0][0], pp[0][1]); for (const q of pp.slice(1)) g.lineTo(q[0], q[1]); g.strokePath(); }
-          scene.tweens.add({ targets: g, alpha: 0, duration: 170, onComplete: () => g.destroy() });
-        } break;
-        case 'afterimage': case 'holo':
-          if (fx === 'holo') { hue = (hue + dt * 90) % 360; const [r, g2, b] = hsl(hue, 90, 72).map(Math.round); spr.setTint((r << 16) | (g2 << 8) | b, 0xffffff, (b << 16) | (r << 8) | g2, 0xffffff); halo?.setTint((r << 16) | (g2 << 8) | b); }
-          ghostT += dt;
-          if (moving && ghostT > 0.06 / amount && ghosts.length < 6) {
-            ghostT = 0; const gimg = scene.add.image(x, y, spr.texture.key).setRotation(rot).setScale(spr.scaleX).setDepth(3.3).setAlpha(0.4).setBlendMode(Phaser.BlendModes.ADD).setTint(fx === 'holo' ? (Math.random() < 0.5 ? 0xff4dff : 0x4dffff) : main);
-            ghosts.push(gimg); scene.tweens.add({ targets: gimg, alpha: 0, duration: 320, onComplete: () => { gimg.destroy(); const i = ghosts.indexOf(gimg); if (i >= 0) ghosts.splice(i, 1); } });
-          }
-          break;
-        case 'flames': if (every(0.02)) for (const [ox, oy] of tips) {
-          const [px, py] = rotp(ox * 0.8, oy * 0.8, rot, x, y), sp = 40 + Math.random() * 50;
-          spawn(px + (Math.random() - 0.5) * 6, py + (Math.random() - 0.5) * 6, -Math.cos(rot) * sp + (Math.random() - 0.5) * 30, -Math.sin(rot) * sp + (Math.random() - 0.5) * 30 - 12, 0.55, 0.6, 0.05, Math.random() < 0.5 ? 0xff5a1f : 0xffd36a);
-        } break;
-        case 'stardust': if (every(moving ? 0.025 : 0.12)) { const [px, py] = rotp(-24, (Math.random() - 0.5) * 34, rot, x, y); spawn(px, py, (Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14, 1.6, 0.35, 0.04, Math.random() < 0.3 ? acc : 0xffffff); } break;
-        case 'shine': {   // きらめきが機首から機尾へ走る
-          const ph = (t % 2.2) / 2.2; if (ph < 0.45 && every(0.015)) { const [px, py] = rotp(30 - ph * 130, -5, rot, x, y); spawn(px, py, 0, 0, 0.2, 0.6, 0.2, 0xffffff); }
-          break;
-        }
-        case 'cloak': spr.setAlpha(0.5 + 0.35 * (0.5 + 0.5 * Math.sin(t * 2.3)) - (Math.random() < 0.03 ? 0.3 : 0)); break;
-        case 'aura': {
-          if (every(0.018)) { const a = t * 2.4 + Math.random() * Math.PI * 2; spawn(x + Math.cos(a) * 38, y + Math.sin(a) * 38, 0, -14, 0.7, 0.4, 0.05, Math.random() < 0.7 ? 0xffd36a : 0xffffff); }
-          ring!.lineStyle(1.5, 0xffd36a, 0.35 + 0.2 * Math.sin(t * 3)).strokeCircle(x, y, 40);
-          ring!.lineStyle(1, 0xffffff, 0.25).strokeCircle(x, y, 44 + 2 * Math.sin(t * 5));
-          break;
-        }
-        default: break;
+        if (moving && this.every(0.03)) { const [px, py] = this.rot(-22, (R() - 0.5) * 30, rot, x, y); this.add({ x: px, y: py, vx: 0, vy: 0, life: 1.4, max: 1.4, r0: 1.8, r1: 0.2, c: 0xffffff, a: 1 }); }
+        break;
       }
+      default: break;
+    }
+    // 輝く個体: ときどき機体の上で星がきらめく
+    if (this.shiny && this.every(0.25)) { const [px, py] = this.rot((R() - 0.5) * 44, (R() - 0.5) * 36, rot, x, y); this.add({ x: px, y: py, vx: 0, vy: 0, life: 0.35, max: 0.35, r0: 4, r1: 0.5, c: 0xffffff, a: 1 }); }
+  }
+  draw(d: FxDraw, x: number, y: number, stage = 1) {
+    const t = this.t, st = this.tier >= 4 ? stage : 1;
+    // 常に出ている光（エピック以上）
+    if (this.tier >= 2 && this.fx !== 'thruster') {
+      const c = this.fx === 'aura' ? 0xffd36a : this.fx === 'flames' ? 0xff7a1f : this.glow;
+      d.dot(x, y, 30 + st * 7 + 3 * Math.sin(t * 3), c, (this.fx === 'aura' ? 0.28 : 0.16) + 0.05 * Math.sin(t * 2.2) + (st - 1) * 0.06);
+    }
+    if (this.fx === 'pulse') for (const off of [0, 0.7]) { const ph = ((t + off) % 1.4) / 1.4; d.ring(x, y, 18 + ph * 46, 2, off ? this.accent : this.glow, (1 - ph) * 0.7); }
+    if (this.fx === 'aura') { d.ring(x, y, 40 + st * 4, 1.5, 0xffd36a, 0.35 + 0.2 * Math.sin(t * 3)); if (st >= 2) d.ring(x, y, 48 + st * 4 + 2 * Math.sin(t * 5), 1, 0xffffff, 0.3); if (st === 3) for (let k = 0; k < 6; k++) { const a = t * 1.5 + (k * Math.PI) / 3; d.dot(x + Math.cos(a) * 58, y + Math.sin(a) * 58, 5, 0xffd36a, 0.8); } }
+    if (this.fx === 'cosmic') { d.ring(x, y, 30 + st * 10, 1.2, this.glow, 0.25 + 0.1 * Math.sin(t * 2)); if (st === 3) d.ring(x, y, 70 + 4 * Math.sin(t * 3), 2, this.sub, 0.3); }
+    for (const g of this.ghosts) d.ghost(g.x, g.y, g.rot, 0.42 * (g.life / g.max), g.c);
+    for (const a of this.arcs) { const k = a.life / a.max; d.line(a.pts, 4, a.c, 0.5 * k); d.line(a.pts, 1.4, 0xffffff, k); }
+    for (const p of this.pts) { const k = p.life / p.max; d.dot(p.x, p.y, p.r1 + (p.r0 - p.r1) * k, p.c, p.a * k); }
+  }
+}
+
+/** Phaser に描く: 光は加算の Graphics、残像は機体の絵を薄く重ねる */
+export interface SkinFxInst { update(x: number, y: number, rot: number, moving: boolean, dt: number, spr: Phaser.GameObjects.Image, stage?: number): void; destroy(): void }
+export function makeSkinFx(scene: Phaser.Scene, skin: number | undefined, shiny = false): SkinFxInst | null {
+  if (skin === undefined || skin < 0 || !skinDef(skin)) return null;
+  if (skinDef(skin)!.tier < 1 && !shiny) return null;
+  const sim = new SkinFxSim(skin, [0.3, 0.55, 0.8, 1][settings.gfx.particles] ?? 0.8, shiny);
+  const g = scene.add.graphics().setDepth(3.4).setBlendMode(Phaser.BlendModes.ADD);
+  const pool: Phaser.GameObjects.Image[] = []; let used = 0, spr: Phaser.GameObjects.Image | null = null;
+  const draw: FxDraw = {
+    dot: (x, y, r, c, a) => { if (a <= 0.01) return; g.fillStyle(c, a * 0.28); g.fillCircle(x, y, r * 2); g.fillStyle(c, a); g.fillCircle(x, y, r * 0.8); },
+    ring: (x, y, r, w, c, a) => { if (a > 0.01) { g.lineStyle(w, c, a); g.strokeCircle(x, y, r); } },
+    line: (pts, w, c, a) => { g.lineStyle(w, c, a); g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (const p of pts.slice(1)) g.lineTo(p[0], p[1]); g.strokePath(); },
+    ghost: (x, y, rot, a, c) => {
+      if (!spr) return; const o = pool[used] ?? (pool[used] = scene.add.image(0, 0, spr.texture.key).setDepth(3.3).setBlendMode(Phaser.BlendModes.ADD)); used++;
+      o.setTexture(spr.texture.key).setVisible(true).setPosition(x, y).setRotation(rot).setScale(spr.scaleX).setAlpha(a).setTint(c);
     },
-    destroy() { dead = true; for (const p of pts) p.o.destroy(); for (const o of pool) o.destroy(); for (const o of objs) o.destroy(); for (const gh of ghosts) gh.destroy(); pts.length = 0; pool.length = 0; },
+  };
+  return {
+    update(x, y, rot, moving, dt, s, stage = 1) {
+      spr = s; sim.update(dt, x, y, rot, moving, stage);
+      g.clear(); used = 0;
+      if (s.visible) sim.draw(draw, x, y, stage);
+      for (let i = used; i < pool.length; i++) pool[i].setVisible(false);
+      if (sim.sprTint !== null) s.setTint(sim.sprTint, 0xffffff, sim.sprTint, 0xffffff);
+      if (sim.sprAlpha < 1) s.setAlpha(Math.min(s.alpha, sim.sprAlpha));
+    },
+    destroy() { g.destroy(); for (const o of pool) o.destroy(); },
   };
 }
 
-/** 画面（一覧・プレビュー）用の画像。エフェクト付きのスキンは雰囲気も少し描く */
+/** キャンバスに描く（スキン画面のプレビュー用。ゲームと同じエフェクトが動く） */
+const tintCv = document.createElement('canvas');
+/** 機体の形だけに色を重ねた絵（背景に色が漏れないよう別のキャンバスで作る） */
+function tinted(sh: HTMLCanvasElement, css: string) {
+  tintCv.width = sh.width; tintCv.height = sh.height; const t = tintCv.getContext('2d')!;
+  t.drawImage(sh, 0, 0); t.globalCompositeOperation = 'source-atop'; t.fillStyle = css; t.fillRect(0, 0, sh.width, sh.height); t.globalCompositeOperation = 'source-over';
+  return tintCv;
+}
+export function canvasFxDraw(g: CanvasRenderingContext2D, ship: () => HTMLCanvasElement | null, scale = 1): FxDraw {
+  const col = (c: number, a: number) => `rgba(${(c >> 16) & 255},${(c >> 8) & 255},${c & 255},${Math.max(0, Math.min(1, a))})`;
+  return {
+    dot: (x, y, r, c, a) => { if (a <= 0.01) return; const q = g.createRadialGradient(x, y, 0, x, y, r * 2 * scale); q.addColorStop(0, col(c, a)); q.addColorStop(0.4, col(c, a * 0.45)); q.addColorStop(1, col(c, 0)); g.fillStyle = q; g.beginPath(); g.arc(x, y, r * 2 * scale, 0, 7); g.fill(); },
+    ring: (x, y, r, w, c, a) => { g.strokeStyle = col(c, a); g.lineWidth = w * scale; g.beginPath(); g.arc(x, y, r * scale, 0, 7); g.stroke(); },
+    line: (pts, w, c, a) => { g.strokeStyle = col(c, a); g.lineWidth = w * scale; g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); },
+    ghost: (x, y, rot, a, c) => {
+      const sh = ship(); if (!sh) return; g.save(); g.globalAlpha = a; g.translate(x, y); g.rotate(rot);
+      const w = 64 * scale; g.drawImage(tinted(sh, col(c, 0.5)), -w / 2, -w / 2, w, w); g.restore();
+    },
+  };
+}
+
+/** スキン画面のプレビュー: 機体がゆっくり宙を回り、エフェクトが動く。stage を変えるとミシックの進化が見られる */
+export function startPreview(cv: HTMLCanvasElement, id: number, shiny: boolean, getStage: () => number): () => void {
+  const g = cv.getContext('2d')!; let stop = false, last = performance.now();
+  let ship: HTMLCanvasElement | null = null;
+  const s = skinDef(id);
+  void (async () => { const img = seriesOf(id)?.hull === 'base' ? await loadSkinBase() : null; ship = id < 0 ? null : paintSkin(img, id, 128, shiny); })();
+  const sim = s ? new SkinFxSim(id, 1, shiny) : null;
+  const W = cv.width, H = cv.height, sc = W / 220;
+  const stars = Array.from({ length: 50 }, () => [Math.random() * W, Math.random() * H, Math.random()]);
+  const loop = () => {
+    if (stop || !cv.isConnected) return;
+    const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over';
+    g.fillStyle = '#060b18'; g.fillRect(0, 0, W, H);
+    for (const st of stars) { st[0] -= dt * 30 * (0.3 + st[2]); if (st[0] < 0) st[0] += W; g.fillStyle = `rgba(255,255,255,${0.3 + st[2] * 0.6})`; g.fillRect(st[0], st[1], 1.5, 1.5); }
+    // 機体は画面の中で小さな円を描いて飛ぶ（動いている時のエフェクトが見えるように）
+    const t = (sim?.t ?? now / 1000), cx = W / 2 + Math.cos(t * 0.8) * W * 0.12, cy = H / 2 + Math.sin(t * 1.6) * H * 0.1, rot = Math.atan2(Math.cos(t * 1.6) * H * 0.16, -Math.sin(t * 0.8) * W * 0.096);
+    g.save(); g.scale(sc, sc);
+    const x = cx / sc, y = cy / sc, stg = getStage();
+    if (sim) { sim.update(dt, x, y, rot, true, stg); g.globalCompositeOperation = 'lighter'; sim.draw(canvasFxDraw(g, () => ship, 1), x, y, stg); g.globalCompositeOperation = 'source-over'; }
+    if (ship) {
+      g.save(); g.translate(x, y); g.rotate(rot); g.globalAlpha = sim?.sprAlpha ?? 1; const c = sim?.sprTint; g.drawImage(c != null ? tinted(ship, `rgba(${(c >> 16) & 255},${(c >> 8) & 255},${c & 255},0.35)`) : ship, -32, -32, 64, 64);
+      g.restore();
+    }
+    g.restore();
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+  return () => { stop = true; };
+}
+
+/** 画面（一覧）用の画像。エフェクト付きは雰囲気も少し描く */
 const urlCache = new Map<string, string>();
-export async function skinUrl(id: number, size = 96): Promise<string> {
-  const k = `${id}:${size}`; const hit = urlCache.get(k); if (hit) return hit;
+export async function skinUrl(id: number, size = 96, shiny = false): Promise<string> {
+  const k = `${id}:${size}:${shiny ? 1 : 0}`; const hit = urlCache.get(k); if (hit) return hit;
   const img = seriesOf(id)?.hull === 'base' ? await loadSkinBase() : null;
-  const ship = paintSkin(img, id, size);
+  const ship = paintSkin(img, id, size, shiny);
   const s = skinDef(id); let out = ship;
-  if (s && seriesOf(id).fx !== 'none') {
+  if (s && s.tier >= 2) {
     out = document.createElement('canvas'); out.width = out.height = size; const g = out.getContext('2d')!;
     const cw = COLORWAYS[s.color], fx = seriesOf(id).fx, R = rng(id);
-    const col = fx === 'aura' ? '#ffd36a' : fx === 'flames' ? '#ff7a1f' : cw.a;
-    const q = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2); q.addColorStop(0, col + '88'); q.addColorStop(1, col + '00');
+    const col = fx === 'aura' ? '#ffd36a' : fx === 'flames' ? '#ff7a1f' : cw.g;
+    const q = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2); q.addColorStop(0, col + '77'); q.addColorStop(1, col + '00');
     g.fillStyle = q; g.fillRect(0, 0, size, size);
-    if (fx === 'stardust' || fx === 'aura' || fx === 'flames' || fx === 'sparks') for (let i = 0; i < 14; i++) { g.fillStyle = i % 3 ? '#ffffff' : col; g.globalAlpha = 0.8; g.beginPath(); g.arc(R() * size * 0.45, size * 0.2 + R() * size * 0.6, 0.6 + R() * 1.6, 0, 7); g.fill(); }
+    if (s.tier >= 3) for (let i = 0; i < 16; i++) { g.fillStyle = i % 3 ? '#ffffff' : col; g.globalAlpha = 0.85; g.beginPath(); g.arc(R() * size * 0.45, size * 0.2 + R() * size * 0.6, 0.6 + R() * 1.6, 0, 7); g.fill(); }
     g.globalAlpha = 1; g.drawImage(ship, 0, 0);
   }
   const u = out.toDataURL(); urlCache.set(k, u); return u;
+}
+/** 輝く個体のテクスチャ */
+export function skinKeyShiny(scene: Phaser.Scene, skin: number): string {
+  const key = `skin_${skin}_s`;
+  if (!scene.textures.exists(key)) {
+    const src = scene.textures.exists('frame_blue') ? scene.textures.get('frame_blue').getSourceImage() as HTMLImageElement : null;
+    scene.textures.addCanvas(key, paintSkin(src, skin, 128, true));
+  }
+  return key;
+}
+
+/** 白い曳光弾の絵（色は tint で付ける） */
+export function ensureTracer(scene: Phaser.Scene) {
+  if (scene.textures.exists('tracer_w')) return 'tracer_w';
+  const c = document.createElement('canvas'); c.width = 56; c.height = 16; const g = c.getContext('2d')!;
+  const q = g.createLinearGradient(0, 0, 56, 0); q.addColorStop(0, 'rgba(255,255,255,0)'); q.addColorStop(0.6, 'rgba(255,255,255,.55)'); q.addColorStop(1, 'rgba(255,255,255,1)');
+  g.fillStyle = q; g.beginPath(); g.ellipse(30, 8, 26, 5, 0, 0, 7); g.fill();
+  g.fillStyle = '#fff'; g.beginPath(); g.ellipse(46, 8, 9, 2.4, 0, 0, 7); g.fill();
+  scene.textures.addCanvas('tracer_w', c); return 'tracer_w';
+}
+/** スキンの光の色（曳光弾・撃墜エフェクト） */
+export function skinGlow(skin: number): number { const s = skinDef(skin % 1000); return s ? hexOf(COLORWAYS[s.color].g) : 0xffffff; }
+export function skinAccent(skin: number): number { const s = skinDef(skin % 1000); return s ? hexOf(COLORWAYS[s.color].a) : 0xffffff; }
+/** 撃墜エフェクト（レジェンダリー以上）: スキンの色の衝撃波と破片 */
+export function killFx(scene: Phaser.Scene, x: number, y: number, skin: number) {
+  const c1 = skinGlow(skin), c2 = skinAccent(skin), fx = seriesOf(skin % 1000)?.fx;
+  const g = scene.add.graphics().setDepth(8.5).setBlendMode(Phaser.BlendModes.ADD), o = { k: 0 };
+  const shards = Array.from({ length: 18 }, (_, i) => ({ a: (i / 18) * Math.PI * 2 + Math.random() * 0.3, v: 140 + Math.random() * 160, c: i % 2 ? c1 : c2 }));
+  scene.tweens.add({ targets: o, k: 1, duration: 900, ease: 'Cubic.easeOut', onUpdate: () => {
+    const k = o.k, a = 1 - k; g.clear();
+    g.lineStyle(6 * a + 1, c1, a).strokeCircle(x, y, 20 + k * 130); g.lineStyle(2, 0xffffff, a * 0.8).strokeCircle(x, y, 12 + k * 100);
+    if (fx === 'aura' || fx === 'holo' || fx === 'cosmic') for (let i = 0; i < 4; i++) { const an = i * Math.PI / 2 + k * 2; g.lineStyle(3 * a, c2, a); g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(an) * 160 * k, y + Math.sin(an) * 160 * k); g.strokePath(); }
+    for (const s of shards) { const d = s.v * k; g.fillStyle(s.c, a); g.fillCircle(x + Math.cos(s.a) * d, y + Math.sin(s.a) * d, 4 * a + 1); }
+  }, onComplete: () => g.destroy() });
+}
+/** 出撃ワープエフェクト（レジェンダリー以上）: 光の柱と輪 */
+export function warpFx(scene: Phaser.Scene, x: number, y: number, skin: number) {
+  const c1 = skinGlow(skin), g = scene.add.graphics().setDepth(8.5).setBlendMode(Phaser.BlendModes.ADD), o = { k: 0 };
+  scene.tweens.add({ targets: o, k: 1, duration: 1100, ease: 'Sine.easeOut', onUpdate: () => {
+    const k = o.k, a = 1 - k; g.clear();
+    g.fillStyle(c1, 0.35 * a); g.fillRect(x - 14 * (1 - k * 0.7), y - 400, 28 * (1 - k * 0.7), 800);
+    g.fillStyle(0xffffff, 0.6 * a); g.fillRect(x - 3, y - 400, 6, 800);
+    for (let i = 0; i < 3; i++) { const kk = Math.min(1, k * 1.4 - i * 0.15); if (kk > 0) g.lineStyle(3, i ? 0xffffff : c1, (1 - kk) * 0.9).strokeEllipse(x, y, 40 + kk * 160, 14 + kk * 50); }
+  }, onComplete: () => g.destroy() });
 }

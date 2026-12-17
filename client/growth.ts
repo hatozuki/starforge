@@ -2,57 +2,72 @@
  * 設定画面の「スキン」「レベル・実績」ページ。
  * スキンは柄ごとにまとめて並べ、持っている物は選べる。持っていない物は手に入れ方を出す。
  */
-import { FX_JA, seriesOf, ACHIEVEMENTS, COLORWAYS, LEVEL_SKINS, LV_SKIN_EVERY, RARITY_LV, SERIES, SKINS, SKIN_DROP, XP, levelSkinAt, lvCredits, lvFuel, lvHp, skinDef, skinHow, xpToNext } from '../shared/progress';
+import { EVOLVE_AT, SHINY_RATE, TIER_COLOR, TIER_JA, TIER_PERKS, FX_JA, seriesOf, ACHIEVEMENTS, COLORWAYS, LEVEL_SKINS, LV_SKIN_EVERY, RARITY_LV, SERIES, SKINS, SKIN_DROP, XP, levelSkinAt, lvCredits, lvFuel, lvHp, skinDef, skinHow, xpToNext } from '../shared/progress';
 import { RARITY, RARITY_COLOR } from '../shared/defs';
 import { S, el } from './state';
-import { skinUrl } from './skins';
+import { skinUrl, startPreview } from './skins';
 
-const TIER = ['よく出る', 'ふつう', '少ない', 'まれ', 'とてもまれ'];
 const SRC = { level: 'レベル報酬', drop: 'ドロップ', ach: '実績' } as const;
 let filter: 'all' | 'own' | 'lock' = 'all';
 
 /** 画像は見えてから描く（200枚を一度に作らない） */
 const io = typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver(es => {
-  for (const e of es) if (e.isIntersecting) { const im = e.target as HTMLImageElement; io!.unobserve(im); void skinUrl(Number(im.dataset.skin), 96).then(u => { im.src = u; }); }
+  for (const e of es) if (e.isIntersecting) { const im = e.target as HTMLImageElement; io!.unobserve(im); void skinUrl(Number(im.dataset.skin), 96, im.dataset.shiny === '1').then(u => { im.src = u; }); }
 }, { rootMargin: '200px' }) : null;
-function thumb(id: number, cls = 'skthumb') {
-  const im = el('img', { class: cls, alt: '', 'data-skin': String(id) }) as HTMLImageElement;
-  if (io) io.observe(im); else void skinUrl(id, 96).then(u => { im.src = u; });
+function thumb(id: number, cls = 'skthumb', shiny = false) {
+  const im = el('img', { class: cls, alt: '', 'data-skin': String(id), 'data-shiny': shiny ? '1' : '' }) as HTMLImageElement;
+  if (io) io.observe(im); else void skinUrl(id, 96, shiny).then(u => { im.src = u; });
   return im;
 }
 
+let stopPv: (() => void) | null = null, pvStage = 1;
 export function skinsPage(body: HTMLElement, send: (id: number) => void) {
   const own = new Set(S.prof.skins ?? []), sel = S.prof.skin ?? -1;
+  const info = new Map((S.prof.skinInfo ?? []).map(r => [r[0], r]));
   const head = el('div', { class: 'skhead' },
-    el('div', {}, el('b', {}, `${own.size}`), el('span', {}, ` / ${SKINS.length} 種類`)),
+    el('div', {}, el('b', {}, `${own.size}`), el('span', {}, ` / ${SKINS.length} 種類`), el('small', { class: 'note' }, `　輝く個体 ${[...info.values()].filter(r => r[1]).length}`)),
     el('div', { class: 'segs' }, ...(['all', 'own', 'lock'] as const).map(f => el('button', { class: filter === f ? 'on' : '', onclick: () => { filter = f; skinsPage(body, send); } }, { all: 'すべて', own: '持っている', lock: 'まだ' }[f]))));
   body.textContent = '';
-  // 大きなプレビュー（押したスキン。最初は使っている物）
-  const pv = el('div', { class: 'skprev' });
+  // ショーケース: 機体が動き、ゲームと同じエフェクトが見られる
+  const pv = el('div', { class: 'skshow' });
   const show = (id: number) => {
-    pv.textContent = '';
-    if (id < 0) { pv.append(el('img', { class: 'skbig', alt: '', src: `assets/ships/frame_${S.color}_256.png` }), el('div', {}, el('b', {}, '標準塗装（機体カラー）'), el('small', {}, 'パイロットの機体カラー'))); return; }
-    const k = skinDef(id)!, sr = seriesOf(id), im = el('img', { class: 'skbig t' + sr.tier, alt: '' }) as HTMLImageElement;
-    void skinUrl(id, 192).then(u => { im.src = u; });
-    pv.append(im, el('div', {}, el('b', { class: 'tc' + sr.tier }, k.name), el('small', { class: 'tc' + sr.tier }, `${TIER[sr.tier]}・${SRC[sr.src]}`),
-      sr.fx !== 'none' ? el('p', { class: 'skfx' }, `✦ エフェクト: ${FX_JA[sr.fx]}`) : el('p', { class: 'note' }, 'エフェクトなし'),
-      el('p', { class: 'note' }, own.has(id) ? (sel === id ? '使用中' : '持っています（もう一度押すと使う）') : `手に入れ方: ${skinHow(id)}`)));
+    stopPv?.(); stopPv = null; pv.textContent = ''; pvStage = 1;
+    if (id < 0) {
+      pv.append(el('div', { class: 'skstage' }, el('img', { class: 'skbig', alt: '', src: `assets/ships/frame_${S.color}_256.png` })),
+        el('div', { class: 'skinfo' }, el('b', {}, '標準塗装（機体カラー）'), el('small', {}, 'パイロットの機体カラー'), el('p', { class: 'note' }, sel === -1 ? '使用中' : 'もう一度押すと使う')));
+      return;
+    }
+    const k = skinDef(id)!, sr = seriesOf(id), mine = info.get(id), shiny = !!mine?.[1];
+    const cv = el('canvas', { class: 'skcanvas', width: '440', height: '260' }) as HTMLCanvasElement;
+    stopPv = startPreview(cv, id, shiny, () => pvStage);
+    const stageBtns = sr.tier >= 4 ? el('div', { class: 'segs evo' }, el('small', {}, '進化:'), ...[1, 2, 3].map(n => el('button', { class: n === 1 ? 'on' : '', onclick: (e: MouseEvent) => {
+      pvStage = n; (e.currentTarget as HTMLElement).parentElement!.querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', i + 1 === n));
+    } }, `${n}${n === 1 ? '' : `（${EVOLVE_AT[n - 1]}撃墜）`}`))) : null;
+    pv.append(el('div', { class: 'skstage t' + sr.tier }, cv, el('span', { class: 'tierbadge', style: `background:${TIER_COLOR[sr.tier]}` }, TIER_JA[sr.tier]), shiny ? el('span', { class: 'shinybadge' }, '✦ 輝く個体') : null, stageBtns),
+      el('div', { class: 'skinfo' },
+        el('b', { style: `color:${TIER_COLOR[sr.tier]}` }, k.name), el('small', {}, `${SRC[sr.src]}　${mine ? `No.${String(mine[2]).padStart(4, '0')}` : ''}`),
+        el('p', {}, sr.desc),
+        el('ul', { class: 'perks' }, ...TIER_PERKS[sr.tier].map(t => el('li', {}, t === '常に動くエフェクト' && sr.fx !== 'none' ? `エフェクト「${FX_JA[sr.fx]}」` : t)), shiny ? el('li', { class: 'sh' }, '輝く個体（虹色の膜ときらめき）') : null),
+        el('p', { class: 'note' }, own.has(id) ? (sel === id ? '✓ 使用中' : '持っています。もう一度押すと使います') : `手に入れ方: ${skinHow(id)}`)));
   };
   let shown = sel; show(sel);
-  body.append(head, pv, el('p', { class: 'note' }, 'スキンはレベル報酬（5レベルごと）・敵や宝箱からのドロップ（スキンデータ）・実績で手に入ります。珍しいスキンほど形が凝っていて、ゲーム中に動くエフェクトが付きます。'));
+  body.append(head, pv, el('p', { class: 'note' }, `レア度が高いほど中身が増えます（エピック: 常に動くエフェクト／レジェンダリー: 専用の曳光弾・撃墜エフェクト・出撃ワープ／ミシック: 戦闘中に進化・撃墜アナウンス）。同じスキンでも ${Math.round(SHINY_RATE * 100)}% の確率で「輝く個体」になり、手に入れた順の番号（No.）が付きます。`));
   // 標準（機体カラー）
   const std = el('button', { class: 'skcard' + (sel === -1 ? ' sel' : ''), onclick: () => { if (shown === -1) send(-1); else { shown = -1; show(-1); } } },
     el('img', { class: 'skthumb', alt: '', src: `assets/ships/frame_${S.color}_128.png` }), el('b', {}, '標準塗装（機体カラー）'), el('small', {}, 'パイロットの機体カラー'));
   if (filter !== 'lock') body.append(el('div', { class: 'skgrid' }, std));
-  for (const sr of SERIES) {
+  for (const tier of [4, 3, 2, 1, 0]) for (const sr of SERIES.filter(x => x.tier === tier)) {
     const list = SKINS.filter(k => k.series === sr.id && (filter === 'all' || (filter === 'own') === own.has(k.id)));
     if (!list.length) continue;
     const got = SKINS.filter(k => k.series === sr.id && own.has(k.id)).length;
-    body.append(el('h3', { class: 'skser' }, el('span', { class: 'tc' + sr.tier }, sr.name + (sr.fx !== 'none' ? '  ✦' : '')), el('small', {}, `${SRC[sr.src]}・${TIER[sr.tier]}${sr.fx !== 'none' ? `・${FX_JA[sr.fx]}` : ''}　${got}/10`)));
+    body.append(el('h3', { class: 'skser' }, el('span', {}, el('i', { class: 'tierdot', style: `background:${TIER_COLOR[sr.tier]}` }), el('span', { style: `color:${TIER_COLOR[sr.tier]}` }, `${TIER_JA[sr.tier]}　`), sr.name),
+      el('small', {}, `${SRC[sr.src]}${sr.fx !== 'none' ? `・${FX_JA[sr.fx]}` : ''}　${got}/10`)));
     body.append(el('div', { class: 'skgrid' }, ...list.map(k => {
-      const has = own.has(k.id);
-      return el('button', { class: 'skcard t' + sr.tier + (has ? '' : ' lock') + (sel === k.id ? ' sel' : ''), title: has ? k.name : skinHow(k.id), onclick: () => { if (has && shown === k.id) send(k.id); else { shown = k.id; show(k.id); pv.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } } },
-        thumb(k.id), el('b', {}, COLORWAYS[k.color].name), el('small', {}, has ? (sel === k.id ? '使用中' : '2回押すと使う') : 'まだ持っていない'));
+      const has = own.has(k.id), mine = info.get(k.id);
+      const b = el('button', { class: 'skcard t' + sr.tier + (has ? '' : ' lock') + (sel === k.id ? ' sel' : '') + (mine?.[1] ? ' shiny' : ''), title: has ? k.name : skinHow(k.id), onclick: () => { if (has && shown === k.id) send(k.id); else { shown = k.id; show(k.id); pv.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } } },
+        thumb(k.id, 'skthumb', !!mine?.[1]), el('b', {}, COLORWAYS[k.color].name), el('small', {}, has ? (sel === k.id ? '使用中' : `No.${String(mine?.[2] ?? 0).padStart(4, '0')}`) : 'まだ持っていない'));
+      if (mine?.[1]) b.append(el('span', { class: 'shinytag' }, '✦'));
+      return b;
     })));
   }
 }

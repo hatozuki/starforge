@@ -28,14 +28,14 @@ export interface SWelcome { t: 'welcome'; id: number; token: string; name: strin
 export interface SRoom { t: 'room'; layout: RoomLayout; dungeon?: number; team?: number; }
 /** 持ち物と装備（変わったときに送る） */
 /** boxes = 自分の保管箱 [id, x, y, 中身の数, 偽装が解けていれば回収可能になるまでの秒(なければ-1)] */
-export interface SProf { t: 'prof'; credits: number; storage: Cargo; equip: Equip; wins: number; losses: number; queued: string; fuelLoad: number; boxes: [number, number, number, number, number][]; shopDay: number; /** アウトフィッターの機体のセット（部品ごとしまってある。今乗っているセットは activeSet） */ sets: { i: number; name: string; equip: Equip }[]; activeSet: number;  /** レベルと、今のレベル内の経験値・次までに必要な量 */ lv: number; xp: number; next: number; /** 持っているスキン・選んでいるスキン(-1=標準) */ skins: number[]; skin: number; /** 実績の数と達成済み */ stats: Record<string, number>; ach: string[]; }
+export interface SProf { t: 'prof'; credits: number; storage: Cargo; equip: Equip; wins: number; losses: number; queued: string; fuelLoad: number; boxes: [number, number, number, number, number][]; shopDay: number; /** アウトフィッターの機体のセット（部品ごとしまってある。今乗っているセットは activeSet） */ sets: { i: number; name: string; equip: Equip }[]; activeSet: number;  /** レベルと、今のレベル内の経験値・次までに必要な量 */ lv: number; xp: number; next: number; /** 持っているスキン・選んでいるスキン(-1=標準) */ skins: number[]; /** [スキン, 輝く個体(0/1), 通し番号] */ skinInfo: [number, number, number][]; skin: number; /** 実績の数と達成済み */ stats: Record<string, number>; ach: string[]; }
 /** 開いている保管箱の中身（id=0 で閉じた） */
 /** 開いているドロップ品（残骸）の中身。id=0 で閉じる */
 export interface SDrop { t: 'drop'; id: number; items: Cargo; }
 export interface SBox { t: 'box'; id: number; items: Cargo; /** 自分の保管箱か（ほかの人のチェストは持っていくだけ） */ mine?: 0 | 1; }
 export interface YouState {
   x: number; y: number; vx: number; vy: number; a: number; en: number; fuel: number; hp: number;
-  alive: 0 | 1; rs: number; safe: 0 | 1; docked: 0 | 1; /** 放置中で無敵 */ afk?: 0 | 1; /** シールド [残り, 最大, 割れている, 回復まで秒] */ sh?: [number, number, 0 | 1, number]; inv: number; cb: number; stun: number; /** 武器ボタンごとの残りの待ち時間(秒) */ wcd: number[];
+  alive: 0 | 1; rs: number; safe: 0 | 1; docked: 0 | 1; /** 放置中で無敵 */ afk?: 0 | 1; /** ミシックの進化段階 1〜3 */ stg?: number; /** シールド [残り, 最大, 割れている, 回復まで秒] */ sh?: [number, number, 0 | 1, number]; inv: number; cb: number; stun: number; /** 武器ボタンごとの残りの待ち時間(秒) */ wcd: number[];
   cargo: Cargo; ammo: Cargo; safeHold: Cargo; near: string; /** いる施設（拠点の中） */ fac: string; ar?: { s0: number; s1: number; left: number; goal: number };
 }
 /** 実体: [id, 種類, x, y, ...種類ごとの値]
@@ -48,7 +48,8 @@ export type Ent = (number | string)[];
 export type GameEvent =
   | { k: 'kill'; a: string; v: string; x: number; y: number }
   | { k: 'hit'; x: number; y: number; me?: 1 }
-  | { k: 'boom'; x: number; y: number; big?: 1 }
+  | { k: 'boom'; x: number; y: number; big?: 1; /** 倒した人のスキン（レジェンダリー以上の撃墜エフェクト） */ sk?: number }
+  | { k: 'warp'; x: number; y: number; sk: number }
   | { k: 'emp'; x: number; y: number; r: number }
   | { k: 'flare'; x: number; y: number }
   | { k: 'guard'; x: number; y: number; d: number; id: number }

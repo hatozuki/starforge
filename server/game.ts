@@ -11,13 +11,13 @@ import { Refuse, type Store } from './db';
 import rules from './rules.json' with { type: 'json' };
 import { participated, ratingGain, rewardFor, weekEnd, weekKey } from '../shared/rank';
 import type { RankRow, STop } from '../shared/protocol';
-import { ACHIEVEMENTS, RARITY_LV, SKIN_DROP, XP, isSkinItem, levelOf, lvCredits, levelSkinAt, rollDropSkin, safeFor, skinDef, skinItem, skinOfItem, type StatKey } from '../shared/progress';
+import { TIER_JA, hasTracer, isMythic, stageOf, ACHIEVEMENTS, RARITY_LV, SKIN_DROP, XP, isSkinItem, levelOf, lvCredits, levelSkinAt, rollDropSkin, safeFor, skinDef, skinItem, skinOfItem, type StatKey } from '../shared/progress';
 
 /** busy: 回線が詰まっている（まだ送れていないデータが多い）。そのときは古くなる画面更新を送らずに待つ */
 export interface Conn { send(m: ServerMsg): void; close(): void; busy?(): boolean; }
 
 /** 自分の状態のうち、あまり変わらない物（変わった時だけ送る） */
-const SLOW_YOU = ['sh', 'afk', 'wcd', 'cargo', 'ammo', 'safeHold', 'near', 'fac', 'safe', 'docked', 'alive', 'rs', 'inv', 'cb', 'stun', 'ar', 'hp'];
+const SLOW_YOU = ['stg', 'sh', 'afk', 'wcd', 'cargo', 'ammo', 'safeHold', 'near', 'fac', 'safe', 'docked', 'alive', 'rs', 'inv', 'cb', 'stun', 'ar', 'hp'];
 /** 敵の位置を覚えておくtick数（約0.5秒。ラグの補正はここまで） */
 const HIST = 16;
 /** 入力が途切れたとき、その機体の計算を待つ最大tick数（200ミリ秒） */
@@ -27,7 +27,7 @@ export interface Player extends ShipState {
   hp: number; inv: number; alive: boolean; rs: number; wcd: Record<string, number>; flareCd: number; stun: number;
   cargo: Cargo; ammo: Cargo; safe: Cargo; equip: Equip; st: ShipStats; home: number; docked: boolean; fac: FacKind | ''; openBox: number; fuelLoad: number;
   inputs: Input[]; last: Input; ack: number; combat: number; conn: Conn | null; dcAt: number; ev: GameEvent[];
-  knownB: Set<number>; knownP: Set<number>; team: number; saveT: number; chatT: number; warnT: number; lastHitBy: number; credit: number; starve: number; owed?: number; idle?: number; openDrop?: number; /** 直してもらう必要がある名前・ID（あれば遊べない） */ fix?: { name?: string; id?: string }; renameT?: number; /** レベル・選んだスキン */ lvl?: number; skin?: number; /** シールドの残り（undefined=満タン）・割れているか・最後に攻撃を受けた時刻 */ sh?: number; shBroke?: boolean; hitAt?: number; token?: string; lagMs?: number;
+  knownB: Set<number>; knownP: Set<number>; team: number; saveT: number; chatT: number; warnT: number; lastHitBy: number; credit: number; starve: number; owed?: number; idle?: number; openDrop?: number; /** 直してもらう必要がある名前・ID（あれば遊べない） */ fix?: { name?: string; id?: string }; renameT?: number; /** レベル・選んだスキン（輝く個体か）・出撃してからの撃墜数（ミシックの進化） */ lvl?: number; skin?: number; shiny?: boolean; streak?: number; /** シールドの残り（undefined=満タン）・割れているか・最後に攻撃を受けた時刻 */ sh?: number; shBroke?: boolean; hitAt?: number; token?: string; lagMs?: number;
   /** 前回その人に送った中身（変わっていない物は送らない） */ sentE?: Map<number, string>; sentY?: Record<string, string>; snapN?: number;
 }
 /** lag = 撃った人の画面の遅れ（tick）。敵には、その人の画面に見えていた位置でも当たる（ラグの補正） */
@@ -108,7 +108,7 @@ export class World {
       // 同じ口座で別の端末から入ったら、前の端末は切る（自動でつなぎ直して取り合いにならないよう、理由を伝える）
       if (p.conn && p.conn !== conn) { p.conn.send({ t: 'err', m: 'ほかの端末で同じ口座にログインしたため、この端末は切断しました。こちらで続けるには「出撃」を押してください。' }); p.conn.close(); }
       // ack=0: 画面を開き直すと入力の通し番号が1から始まるので、受け取り済みの番号も戻す（戻さないと操作が全部捨てられる）
-      Object.assign(p, { lvl: levelOf(this.store.xpOf(acc.id)).lv, skin: this.store.skinSel(acc.id) });
+      Object.assign(p, { lvl: levelOf(this.store.xpOf(acc.id)).lv, skin: this.store.skinSel(acc.id), shiny: this.store.isShiny(acc.id, this.store.skinSel(acc.id)) });
       Object.assign(p, { conn, dcAt: 0, name, color, inputs: [], last: { ...IDLE, a: p.a }, ack: 0, knownB: new Set(), knownP: new Set(), credit: 1, starve: 0, idle: 0, openDrop: 0, sentE: new Map(), sentY: {} });
     } else {
       const row = this.store.account(acc.id);
@@ -118,7 +118,7 @@ export class World {
         cargo: this.store.get(acc.id, 'cargo'), ammo: this.store.get(acc.id, 'ammo'), safe: this.store.get(acc.id, 'safe'), equip: this.store.equip(acc.id),
         st: shipStats({}), home: row.home, docked: false, fac: '', openBox: 0, fuelLoad: row.fuel_load ?? 100, inputs: [], last: { ...IDLE }, ack: 0, combat: 0, conn, dcAt: 0, ev: [],
         knownB: new Set(), knownP: new Set(), team: 0, saveT: 0, chatT: 0, warnT: 0, lastHitBy: 0, credit: 1, starve: 0,
-        lvl: levelOf(this.store.xpOf(acc.id)).lv, skin: this.store.skinSel(acc.id),
+        lvl: levelOf(this.store.xpOf(acc.id)).lv, skin: this.store.skinSel(acc.id), shiny: this.store.isShiny(acc.id, this.store.skinSel(acc.id)), streak: 0,
       };
       this.recalc(p);
       p.hp = Math.min(p.st.hp, row.hp ?? p.st.hp);
@@ -159,7 +159,7 @@ export class World {
   private devCommand(p: Player, m: string) {
     const [cmd, a, b] = m.slice(1).split(/\s+/);
     if (cmd === 'tp' && p.room === this.space) { const d = [...DUNGEONS].sort((x, y) => d2(p, x) - d2(p, y))[0]; Object.assign(p, { x: d.x - 200, y: d.y, vx: 0, vy: 0 }); this.toast(p, `${DUNGEON_LABEL[d.kind]} Lv${d.level} の前へ移動`); }
-    else if (cmd === 'goto' && p.room === this.space) Object.assign(p, { x: Number(a) * 100, y: Number(b) * 100, vx: 0, vy: 0 });
+    else if (cmd === 'goto' && p.room === this.space && Number.isFinite(Number(a)) && Number.isFinite(Number(b))) Object.assign(p, { x: Number(a) * 100, y: Number(b) * 100, vx: 0, vy: 0 });
     else if (cmd === 'dg') { const d = DUNGEONS.filter(x => x.kind === a).sort((x, y) => Math.abs(x.level - (Number(b) || 3)) - Math.abs(y.level - (Number(b) || 3)))[0]; if (d) { this.store.setDungeonCleared(d.id, 0); this.rooms.delete(`d${d.id}`); const r = this.dungeonRoom(d); this.moveTo(p, r, r.layout.entry.x, r.layout.entry.y); } }
     else if (cmd === 'warp' && p.room !== this.space) { Object.assign(p, { x: Number(a), y: Number(b), vx: 0, vy: 0 }); }
     else if (cmd === 'expose') { const b = [...this.boxes.values()].sort((x, y) => d2(p, x) - d2(p, y))[0]; if (b) { b.exposedAt = Date.now() - (a === 'open' ? 6 * 60_000 : 0); this.store.setBoxExposed(b.id, b.exposedAt); } }
@@ -190,7 +190,7 @@ export class World {
   /** レベル・スキン・実績（プロフィールに付けて送る） */
   private growth(p: Player) {
     const L = levelOf(this.store.xpOf(p.acc));
-    return { lv: L.lv, xp: L.xp, next: L.next, skins: this.store.skinsOf(p.acc), skin: p.skin ?? -1, stats: this.store.statsOf(p.acc), ach: this.store.achievedOf(p.acc) };
+    return { lv: L.lv, xp: L.xp, next: L.next, skins: this.store.skinsOf(p.acc), skinInfo: this.store.skinInfo(p.acc), skin: p.skin ?? -1, stats: this.store.statsOf(p.acc), ach: this.store.achievedOf(p.acc) };
   }
   private sendMap(p: Player) { p.conn?.send({ t: 'map', found: this.store.discoveries(p.acc), cl: this.store.clearedDungeons() }); }
   /** 近づいたダンジョンを「発見」として記録する（1800以内） */
@@ -488,7 +488,9 @@ export class World {
   /** スキンを渡す（持っていなければ） */
   giveSkin(p: Player, id: number, why: string) {
     const s = skinDef(id); if (!s || !this.store.addSkin(p.acc, id)) return;
-    p.ev.push({ k: 'msg', m: `スキン「${s.name}」を手に入れた（${why}）` });
+    const info = this.store.skinInfo(p.acc).find(r => r[0] === id), shiny = !!info?.[1];
+    p.ev.push({ k: 'msg', m: `${shiny ? '✦輝く個体✦ ' : ''}スキン「${s.name}」No.${String(info?.[2] ?? 0).padStart(4, '0')} を手に入れた（${why}）` });
+    if (shiny || s.tier >= 3) for (const q of this.players.values()) if (q !== p) q.ev.push({ k: 'msg', m: `${p.name} が${shiny ? '輝く個体の' : ''}${TIER_JA[s.tier]}スキン「${s.name}」を手に入れた！` });
     p.ev.push({ k: 'skin', id });
     this.progress(p, 'skins');
   }
@@ -503,7 +505,7 @@ export class World {
   private setSkin(p: Player, id: number) {
     id = Math.floor(id);
     if (id !== -1 && !this.store.skinsOf(p.acc).includes(id)) throw new Refuse('まだ持っていないスキンです');
-    this.store.setSkin(p.acc, id); p.skin = id;
+    this.store.setSkin(p.acc, id); p.skin = id; p.shiny = id >= 0 && this.store.isShiny(p.acc, id);
     for (const q of this.players.values()) q.knownP.delete(p.id);   // ほかの人の画面にも配り直す
   }
 
@@ -908,6 +910,7 @@ export class World {
     const m = p.room.match;
     if (m && !m.over) { const sp = ARENA_SPAWNS[p.team - 1][R() < 0.5 ? 0 : 1]; Object.assign(p, { x: sp.x, y: sp.y, vx: 0, vy: 0, hp: p.st.hp, alive: true, stun: 0, inv: 2, sh: undefined, shBroke: false }); return; }
     this.spawnAtHome(p);
+    if (hasTracer(p.skin)) this.near(p.room, p, { k: 'warp', x: Math.round(p.x), y: Math.round(p.y), sk: p.skin! });   // 出撃ワープエフェクト
   }
 
   // ======================= 宇宙の敵（眠っているセクターは動かさない） =======================
@@ -1020,6 +1023,7 @@ export class World {
     const xp = XP.enemy(T.hp, e.lvl, !!T.boss);
     if (T.boss) for (const q of room.players) { this.gainXp(q, xp); this.progress(q, 'bosses'); }
     else if (by) { this.gainXp(by, xp); this.progress(by, 'kills'); }
+    if (by) by.streak = (by.streak ?? 0) + 1;   // ミシックの進化
     if (by && T.boss) this.progress(by, 'kills');
     const L = e.lvl, loot: Cargo = {}, add = (k: string, n: number) => { if (n > 0) loot[k] = (loot[k] ?? 0) + n; };
     if (T.boss && e.dungeon && room.dungeon) {
@@ -1039,9 +1043,9 @@ export class World {
     // 部品を落とすことがある（ボスは必ず）。敵の装備が良いほど落としやすく、拾ったときのレアリティも上がりやすい
     if (T.boss || R() < 0.012 + L * 0.004 + e.gr * 0.025) add(DROP_PARTS[Math.floor(R() * DROP_PARTS.length)], 1);
     if (R() < (T.boss ? SKIN_DROP.boss : SKIN_DROP.enemy)) add(skinItem(rollDropSkin(R)), 1);   // まれにスキンデータ
-    if (!Object.keys(loot).length) { this.near(room, e, { k: 'boom', x: Math.round(e.x), y: Math.round(e.y), big: T.boss || T.r >= 30 ? 1 : undefined }); return; }
+    if (!Object.keys(loot).length) { this.near(room, e, { k: 'boom', x: Math.round(e.x), y: Math.round(e.y), big: T.boss || T.r >= 30 ? 1 : undefined, sk: by && hasTracer(by.skin) ? by.skin : undefined }); return; }
     this.dropWreck(room, e.x, e.y, loot, rules.wreckLifetimeSec, (T.boss ? 2 : 0) + L * 0.3 + e.gr * 0.9);
-    this.near(room, e, { k: 'boom', x: Math.round(e.x), y: Math.round(e.y), big: T.boss || T.r >= 30 ? 1 : undefined });
+    this.near(room, e, { k: 'boom', x: Math.round(e.x), y: Math.round(e.y), big: T.boss || T.r >= 30 ? 1 : undefined, sk: by && hasTracer(by.skin) ? by.skin : undefined });
   }
   // ======================= 週間ランキング =======================
   /** ランキングに数える場所: ハザードエリア（セーフティの外）とダンジョン。コロシアムは数えない */
@@ -1147,14 +1151,18 @@ export class World {
   private killPlayer(room: Room, v: Player, by: Player | Enemy | null) {
     v.alive = false; v.hp = 0; v.vx = v.vy = 0; v.stun = 0;
     const byName = !by ? '事故' : by.kind === 1 ? by.name : ENEMY_TYPES[by.t].name;
-    this.near(room, v, { k: 'boom', x: Math.round(v.x), y: Math.round(v.y), big: 1 });
+    this.near(room, v, { k: 'boom', x: Math.round(v.x), y: Math.round(v.y), big: 1, sk: by && by.kind === 1 && hasTracer(by.skin) ? by.skin : undefined });
     this.broadcastRoom(room, { k: 'kill', a: byName, v: v.name, x: Math.round(v.x), y: Math.round(v.y) });
     if (room.match) {                                   // コロシアム: 何も失わず3秒後に復活
       v.rs = 3; if (by && by.kind === 1) room.match.score[by.team - 1]++;
       return;
     }
     this.rankKill(room, v, by);
-    if (by && by.kind === 1 && by !== v) { this.gainXp(by, XP.player); this.progress(by, 'pvp'); }
+    if (by && by.kind === 1 && by !== v) {
+      this.gainXp(by, XP.player); this.progress(by, 'pvp'); by.streak = (by.streak ?? 0) + 1;
+      if (isMythic(by.skin)) { const sd = skinDef(by.skin!)!; for (const q of this.players.values()) q.ev.push({ k: 'msg', m: `✦ ${by.name}［${sd.name}］が ${v.name} を撃墜した ✦` }); }   // ミシックの撃墜アナウンス
+    }
+    v.streak = 0;
     v.rs = rules.respawnSec;
     const drop: Cargo = {};
     for (const [def, q] of Object.entries(v.cargo)) { const n = Math.floor(q * rules.cargoDropRate); if (n > 0) { drop[def] = n; this.store.log(v.acc, def, n, 'cargo', 'wreck', 'killed'); } }
@@ -1285,8 +1293,8 @@ export class World {
           const X = Math.round(o.x), Y = Math.round(o.y);
           if (o.kind === 1) {
             if (o === p || !o.alive) continue;
-            const ent: Ent = [o.id, 1, X, Y, +o.a.toFixed(2), Math.ceil(100 * o.hp / o.st.hp), afk(o) ? 2 : o.bst, o.shBroke ? 0 : barrierBits(o.equip), o.team];
-            if (!p.knownP.has(o.id)) ent.push('frame', o.color, o.name, o.skin ?? -1, o.lvl ?? 1);
+            const ent: Ent = [o.id, 1, X, Y, +o.a.toFixed(2), Math.ceil(100 * o.hp / o.st.hp), (o.bst ? 1 : 0) | (afk(o) ? 2 : 0) | (isMythic(o.skin) ? stageOf(o.streak ?? 0) << 2 : 0), o.shBroke ? 0 : barrierBits(o.equip), o.team];
+            if (!p.knownP.has(o.id)) ent.push('frame', o.color, o.name, (o.skin ?? -1) >= 0 ? (o.skin ?? 0) + (o.shiny ? 1000 : 0) : -1, o.lvl ?? 1);   // 輝く個体は +1000
             seenP.add(o.id); e.push(ent);
           } else if (o.kind === 3) e.push([o.id, 3, X, Y, +o.a.toFixed(2), Math.ceil(100 * o.hp / o.max), o.t, o.gr, o.shielded ? 1 : 0]);
           else if (o.kind === 4) e.push([o.id, 4, X, Y, Object.values(o.cargo).reduce((a, b) => a + b, 0)]);
@@ -1309,7 +1317,7 @@ export class World {
         const you: YouState = {
           x: +p.x.toFixed(2), y: +p.y.toFixed(2), vx: +p.vx.toFixed(2), vy: +p.vy.toFixed(2), a: +p.a.toFixed(3), en: +p.en.toFixed(2), fuel: +p.fuel.toFixed(2),
           hp: Math.ceil(p.hp), alive: p.alive ? 1 : 0, rs: +p.rs.toFixed(1), safe: room === this.space && safeAt(p.x, p.y) ? 1 : 0,
-          docked: p.docked ? 1 : 0, afk: afk(p) ? 1 : 0,
+          docked: p.docked ? 1 : 0, afk: afk(p) ? 1 : 0, stg: isMythic(p.skin) ? stageOf(p.streak ?? 0) : 1,
           sh: [Math.ceil(Math.min(p.sh ?? p.st.shield, p.st.shield)), p.st.shield, p.shBroke ? 1 : 0, p.sh === undefined ? 0 : Math.max(0, Math.ceil(SHIELD_REGEN_SEC - (Date.now() - (p.hitAt ?? 0)) / 1000))], inv: +p.inv.toFixed(1), cb: +p.combat.toFixed(1), stun: +p.stun.toFixed(1), wcd: weaponGroups(p.equip).map(g => +Math.max(...g.slots.map(s => p.wcd[s] ?? 0)).toFixed(1)),
           cargo: p.cargo, ammo: p.ammo, safeHold: p.safe, near: this.nearHint(p), fac: p.fac,
           ar: m ? { s0: m.score[0], s1: m.score[1], left: Math.max(0, Math.round((m.endAt - Date.now()) / 1000)), goal: m.goal } : undefined,
