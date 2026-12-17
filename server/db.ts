@@ -1,3 +1,4 @@
+import { NG_MSG, isNg } from '../shared/ngwords';
 import Database from 'better-sqlite3';
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
@@ -144,6 +145,7 @@ export class Store {
   /** IDの形（4〜20文字の英数字・_・-）とパスワードの強さを確かめる */
   static checkCred(id: string, pw: string) {
     if (!/^[a-z0-9_-]{4,20}$/.test(id)) throw new Refuse('ログインIDは4〜20文字の英数字（_ と - も使えます）にしてください');
+    if (isNg(id)) throw new Refuse(NG_MSG);
     if (typeof pw !== 'string' || pw.length < 8 || pw.length > 64) throw new Refuse('パスワードは8〜64文字にしてください');
     if (pw.toLowerCase().includes(id)) throw new Refuse('パスワードにログインIDを含めないでください');
     if (!/[a-zA-Z]/.test(pw) || !/[0-9]/.test(pw)) throw new Refuse('パスワードは英字と数字を両方まぜてください');
@@ -171,6 +173,23 @@ export class Store {
     const taken = this.db.prepare('SELECT id FROM accounts WHERE login_id=?').get(id); if (taken) throw new Refuse('そのログインIDは使われています');
     this.db.prepare('UPDATE accounts SET login_id=?, pw_hash=? WHERE id=?').run(id, h, acc);
   }
+  /** ログインIDを変える（パスワードはそのまま） */
+  changeLoginId(acc: number, rawId: unknown) {
+    const id = Store.normId(rawId);
+    if (!/^[a-z0-9_-]{4,20}$/.test(id)) throw new Refuse('ログインIDは4〜20文字の英数字（_ と - も使えます）にしてください');
+    if (isNg(id)) throw new Refuse(NG_MSG);
+    if (!this.acctInfo(acc).loginId) throw new Refuse('ログインIDがまだありません');
+    const taken = this.db.prepare('SELECT id FROM accounts WHERE login_id=? AND id<>?').get(id, acc) as any; if (taken) throw new Refuse('そのログインIDは使われています');
+    this.db.prepare('UPDATE accounts SET login_id=? WHERE id=?').run(id, acc);
+  }
+  /** 使えない言葉の名前を探して、ランキングなどに出ないよう預かりの名前にする（本人は次に入った時に変更画面） */
+  scrubNames() {
+    const bad = (this.db.prepare('SELECT id, name FROM accounts').all() as any[]).filter(r => isNg(String(r.name ?? '')));
+    const up = this.db.prepare('UPDATE accounts SET name=? WHERE id=?');
+    for (const r of bad) up.run('パイロット', r.id);
+    return bad.length;
+  }
+  setName(acc: number, name: string) { this.db.prepare('UPDATE accounts SET name=? WHERE id=?').run(name, acc); }
   async changePw(acc: number, old: unknown, pw: unknown) {
     const r = this.db.prepare('SELECT login_id, pw_hash FROM accounts WHERE id=?').get(acc) as any;
     if (!r?.pw_hash) throw new Refuse('先にログインIDを登録してください');

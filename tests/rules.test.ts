@@ -4,10 +4,11 @@ import { rmSync } from 'node:fs';
 import { Store } from '../server/db';
 import { World, type Player } from '../server/game';
 import { STATIONS, DUNGEONS, FACILITIES, propsInCell, propsNear, type FacKind } from '../shared/world';
-import { ratingGain, rewardFor } from '../shared/rank';
+import { ratingGain, rewardFor, weekKey } from '../shared/rank';
 import { COMBAT_FLAG_SEC } from '../shared/constants';
 import { ENEMY_TYPES, ROSTER } from '../shared/enemies';
 import { dungeonLayout } from '../shared/rooms';
+import { isNg } from '../shared/ngwords';
 import { ACHIEVEMENTS, LEVEL_SKINS, RARITY_LV, SKINS, levelOf, skinItem, xpToNext } from '../shared/progress';
 import { shipStats, SHIELD_HP, ITEMS, dailyShop, shopPrice, weaponGroups, CHEST_SLOTS, slotsUsed, item, rollKey, IV_BAND, baseOf } from '../shared/defs';
 
@@ -492,6 +493,28 @@ assert.equal((await import('../server/rules.json', { with: { type: 'json' } })).
   assert.ok([...w.space.wrecks.values()].some(x => x.cargo[leg] === 1 && x.cargo[unc] === 1)); ok('レベルが足りないレア度の部品は、装備中でもメモリーバンクの中でも撃墜で落とす（コモンは落とさない）');
   assert.deepEqual([...RARITY_LV], [1, 5, 15, 30, 50]); ok('安全レベル: コモン1・アンコモン5・レア15・エピック30・レジェンダリー50');
   A.lvl = levelOf(store.xpOf(A.acc)).lv; run(16); (w as any).recalc(A); A.hp = A.st.hp; }
+// --- 名前・ログインIDに使えない言葉 ---
+{ const bad = ['ちんこ', 'ﾁ ﾝ ｺ', '死ね', 'F.U.C.K', 'fvck', 's3x', 'kys123', 'ニガー'], good = ['ハト', 'よしねこ', 'cockpit', 'ころすけ', 'analog', 'titan', 'Torpedo', 'にがうり'];
+  for (const n of bad) assert.ok(isNg(n), `通ってしまった: ${n}`); for (const n of good) assert.ok(!isNg(n), `弾いてしまった: ${n}`);
+  ok('使えない言葉は、全角半角・カタカナ・空白・記号・数字の置き換えでもすり抜けない（ふつうの言葉は巻き込まない）');
+  const X = w.join(conn('x'), undefined, undefined, 'ちんこ太郎', 'green', 'frame');
+  const fx = last('x', 'fix'); assert.equal(fx.name, 'ちんこ太郎'); assert.notEqual(X.name, 'ちんこ太郎'); assert.notEqual((store as any).db.prepare('SELECT name FROM accounts WHERE id=?').get(X.acc).name, 'ちんこ太郎');
+  ok('使えない名前で入ると、名前は保存せず、変更の画面を出す');
+  const x0 = X.x; for (let i = 0; i < 20; i++) { w.input(X, { s: 100 + i, mx: 1, my: 0, a: 0, w: 1, b: 1 }); w.step(); } assert.ok(Math.abs(X.x - x0) < 1); ok('名前を変えるまで動けない');
+  w.act(X, { t: 'act', k: 'rename', name: 'うんこ死ね' } as any); assert.ok(last('x', 'fixErr')); assert.ok((X as any).fix.name !== undefined); ok('変える名前に使えない言葉があれば断る');
+  w.act(X, { t: 'act', k: 'rename', name: 'ツバメ' } as any);
+  assert.equal(X.name, 'ツバメ'); assert.equal((store as any).db.prepare('SELECT name FROM accounts WHERE id=?').get(X.acc).name, 'ツバメ'); assert.equal(last('x', 'fix').name, undefined);
+  ok('正しい名前にすると遊べるようになり、口座の名前（ランキングなど）も新しくなる');
+  { const wk = weekKey(Date.now()); store.rankUpdate(wk, X.acc, { kills: 1 }); assert.equal((store.rankList(wk) as any[]).find(r => r.acc === X.acc).name, 'ツバメ'); ok('ランキングにも新しい名前で出る'); }
+  // ログインID
+  await assert.rejects(() => store.register(X.acc, 'fuck_you99', 'abcd1234x'), /使えません/); ok('使えない言葉のログインIDは登録できない');
+  await store.register(X.acc, 'tsubame99', 'qwert1234z');
+  (store as any).db.prepare('UPDATE accounts SET login_id=? WHERE id=?').run('shit_head', X.acc);
+  const tokX = [...inbox.x].reverse().find(m => m.t === 'welcome').token; w.disconnect(X, (X as any).conn); const X2 = w.join(conn('x'), tokX, undefined, 'ツバメ', 'green', 'frame');
+  void X2; const fx2 = last('x', 'fix'); assert.equal(fx2.id, 'shit_head'); ok('いまのログインIDに使えない言葉があれば、変更の画面を出す');
+  assert.throws(() => store.changeLoginId(X.acc, 'bitch_99'), /使えません/);
+  store.changeLoginId(X.acc, 'tsubame_ok'); assert.equal(store.acctInfo(X.acc).loginId, 'tsubame_ok'); ok('ログインIDを変えられる（使えない言葉はだめ）');
+}
 // --- シールド: ダメージを受けすぎると割れ、30秒攻撃を受けなければ回復 ---
 { A.alive = true; A.hp = A.st.hp; A.stun = 0; A.inv = 0; A.idle = 0; A.inputs = []; place(A, st.x + 9000, st.y + 9000); A.a = 0;
   const eq0 = { ...A.equip }; A.equip = { ...A.equip, defC: 'barrier' }; (w as any).recalc(A); A.sh = undefined; A.shBroke = false;

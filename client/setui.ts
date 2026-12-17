@@ -159,6 +159,7 @@ function render(dir = 0) {
       body.append($('#accBox'));   // 名前・色・引き継ぎ（main.ts が使う部品をそのまま使う）
       $('#accBox').dataset.mode = '';
       $('#setGoWrap').classList.toggle('hide', hooks.inGame());
+      $('#renameBtn').classList.toggle('hide', !hooks.inGame());
     },
     // ログインと新規登録はそれぞれ専用の画面（必要な入力欄だけを出す）
     skins: () => skinsPage(body, id => hooks.skin(id)),

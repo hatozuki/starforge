@@ -494,6 +494,8 @@ details{margin-top:12px;color:var(--mut);font-size:13px}summary{cursor:pointer;c
   <div id="accSrc" class="hide"><div id="accBox">
     <label class="lbl pname" for="name">パイロット名</label>
     <input id="name" class="pname" maxlength="12" placeholder="例：ノヴァ" autocomplete="off">
+    <p id="nameErr" class="pname"></p>
+    <button id="renameBtn" class="pname hide" type="button">名前を変える</button>
     <div class="lbl pname">機体カラー</div>
     <div class="sw pname" id="sw"></div>
     <div id="setGoWrap" style="margin-top:14px"><button id="setGo" class="pri" style="width:100%;min-height:44px">決定して出撃 ▷</button></div>
@@ -878,6 +880,11 @@ body.phone .rw{font-size:10px;padding:1px 6px}body.phone .rdl{min-width:70px}
 .skcard.t1{border-color:rgba(127,224,160,.35)}.skcard.t2{border-color:rgba(111,184,255,.45)}.skcard.t3{border-color:rgba(212,155,255,.55)}.skcard.t4{border-color:rgba(255,211,106,.65);background:linear-gradient(160deg,rgba(60,42,6,.55),rgba(10,20,36,.7))}
 .skcard.t4:not(.lock) .skthumb,.skcard.t3:not(.lock) .skthumb{animation:skglow 2.2s ease-in-out infinite;--gc:rgba(255,211,106,.5)}.skcard.t3:not(.lock) .skthumb{--gc:rgba(201,125,255,.45)}
 body.phone .skbig{width:84px;height:84px}body.phone .skprev{padding:6px 10px}
+#fixDlg{position:fixed;inset:0;z-index:300;display:flex;align-items:center;justify-content:center;background:rgba(2,6,14,.88);backdrop-filter:blur(6px);padding:16px;overflow:auto}
+.fixcard{width:min(520px,100%);padding:20px 22px;border-radius:14px;background:linear-gradient(180deg,rgba(40,10,14,.95),rgba(12,18,32,.97));border:1px solid rgba(255,107,91,.6);box-shadow:0 0 40px rgba(255,80,80,.25)}
+.fixcard h2{margin:0 0 8px;font-size:18px;color:#ffb0a8}.fixcard h3{margin:14px 0 4px;font-size:14px}.fixcard p{margin:4px 0;font-size:13px}
+.fixcard input{width:100%;box-sizing:border-box;height:44px;margin:6px 0}.fixcard button{width:100%;height:46px;margin-top:4px}.fixerr{color:#ff9a8a;min-height:1.2em;font-weight:700}
+#nameErr{color:#ff9a8a;font-size:12px;min-height:1em}
 #afkBadge{position:fixed;left:50%;top:calc(var(--sat,0px) + 64px);transform:translateX(-50%);z-index:30;padding:6px 14px;border-radius:999px;background:rgba(10,24,44,.82);border:1px solid rgba(127,212,255,.5);color:#bfe9ff;font-size:13px;font-weight:700;letter-spacing:.05em;pointer-events:none;box-shadow:0 0 14px rgba(79,214,255,.25)}
 body.phone #afkBadge{font-size:11px;top:calc(var(--sat,0px) + 44px)}
 #titleAcct{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;align-items:center;margin-top:14px;width:min(420px,calc(var(--vw) * 80))}

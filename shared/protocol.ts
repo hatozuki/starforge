@@ -5,12 +5,12 @@ import type { RoomLayout } from './rooms';
 // ---- 画面 → サーバー ----
 export interface CHello { t: 'hello'; v: number; token?: string; code?: string; name: string; color: string; hull?: string; login?: { id: string; pw: string }; register?: { id: string; pw: string } }
 /** ログインID・パスワードの操作（ゲーム中） */
-export interface CAcct { t: 'acct'; k: 'status' | 'register' | 'passwd' | 'logoutOthers' | 'logoutThis'; id?: string; pw?: string; old?: string }
+export interface CAcct { t: 'acct'; k: 'status' | 'register' | 'passwd' | 'logoutOthers' | 'logoutThis' | 'changeId'; id?: string; pw?: string; old?: string }
 /** 1/30秒ぶんの操作。w=押している武器ボタン（武器の種類ごと、ビット） b=ブースト */
 export interface CInput { t: 'in'; s: number; mx: number; my: number; a: number; w: number; b: 0 | 1; }
 /** その場での行動: ダンジョンに入る/出る、宝箱を開ける、積荷を安全保持欄へ出し入れ */
 /** その場での行動。equip/unequip/move/drop は持ち物欄の操作（どこでも。倉庫が関わる move は拠点の中だけ） */
-export interface CAct { t: 'act'; k: 'enter' | 'exit' | 'open' | 'protect' | 'unprotect' | 'equip' | 'unequip' | 'move' | 'drop' | 'placeBox' | 'openBox' | 'packBox' | 'openDrop' | 'takeAll' | 'skin'; id?: number; def?: string; slot?: string; from?: string; to?: string; n?: number; }
+export interface CAct { t: 'act'; k: 'enter' | 'exit' | 'open' | 'protect' | 'unprotect' | 'equip' | 'unequip' | 'move' | 'drop' | 'placeBox' | 'openBox' | 'packBox' | 'openDrop' | 'takeAll' | 'skin' | 'rename'; id?: number; def?: string; slot?: string; from?: string; to?: string; n?: number; }
 /** 拠点での操作（入庫できる場所にいるときだけ） */
 export interface CStation {
   t: 'st'; k: 'equip' | 'unequip' | 'craft' | 'sell' | 'buy' | 'list' | 'buyl' | 'cancel' | 'market' | 'queue' | 'unqueue' | 'code' | 'move' | 'fuel' | 'depositAll' | 'restock' | 'loadSet' | 'nameSet';
@@ -74,10 +74,14 @@ export interface SAcct { t: 'acct'; loginId: string | null; sessions: number; ok
 /** ランキング1位の今の位置（いつでも見える）。いなければ null */
 export interface STop { t: 'top'; p: { acc: number; name: string; color: string; rating: number; x: number; y: number; place: string } | null }
 /** 製作でできた物（画面で演出して見せる）。items: [アイテム, 個数] */
+/** 名前・ログインIDに使えない言葉がある時: 直すまで遊べない（両方なければ遊べる） */
+export interface SFix { t: 'fix'; name?: string; id?: string; cur: string; }
+export interface SFixErr { t: 'fixErr'; k: 'name' | 'id'; m: string; }
+export interface SRenamed { t: 'renamed'; name: string; }
 export interface SMade { t: 'made'; items: [string, number][]; dest: 'storage' | 'cargo'; /** buy = 購入（なければ製作） */ why?: 'buy' }
 export interface SCode { t: 'code'; code: string; exp: number; }
 /** 発見済みのダンジョン一覧: [id, 入ったことがある(0/1), 攻略した回数] */
 export interface SMap { t: 'map'; found: [number, number, number][]; /** 攻略済みのダンジョン [id, リセットされる時刻(ms)] */ cl?: [number, number][]; }
 export interface SPong { t: 'pong'; c: number; s: number; }
 export interface SErr { t: 'err'; m: string; }
-export type ServerMsg = SWelcome | SRoom | SProf | SBox | SDrop | SSnap | SMarket | SToast | SMade | SRank | SPings | STop | SOnline | SAcct | SCode | SMap | SPong | SErr;
+export type ServerMsg = SWelcome | SRoom | SProf | SBox | SDrop | SFix | SFixErr | SRenamed | SSnap | SMarket | SToast | SMade | SRank | SPings | STop | SOnline | SAcct | SCode | SMap | SPong | SErr;

@@ -2,6 +2,7 @@
  * アカウント（ログインID・パスワード）。PCとスマホで同じ口座を使う
  * パスワードは画面に残さず、送ったらすぐ入力欄から消す
  */
+import { NG_MSG, isNg } from '../shared/ngwords';
 import type { SAcct } from '../shared/protocol';
 import { S } from './state';
 import { sfx } from './audio';
@@ -42,12 +43,14 @@ export function setupAccount(o: { inGame: () => boolean; start: () => void; go: 
     e.preventDefault();
     const id = $<HTMLInputElement>('#regId').value.trim().toLowerCase(), pw = $<HTMLInputElement>('#regPw').value, pw2 = $<HTMLInputElement>('#regPw2').value;
     if (!idOk(id)) { msg('ログインIDは4〜20文字の英数字（_ と - も使えます）にしてください', false); sfx('ui_error'); return; }
+    if (isNg(id)) { msg(NG_MSG, false); sfx('ui_error'); return; }
     const p = pwProblem(pw, id); if (p) { msg(p, false); sfx('ui_error'); return; }
     if (pw !== pw2) { msg('2つのパスワードが違います', false); sfx('ui_error'); return; }
     $<HTMLInputElement>('#regPw').value = ''; $<HTMLInputElement>('#regPw2').value = '';
     if (inGame()) { S.send({ t: 'acct', k: 'register', id, pw }); msg('登録しています…', true); return; }
     // タイトル画面: 名前も必要。出撃したらすぐ登録する（この端末で遊んでいたデータはそのまま引き継ぐ）
     if (!$<HTMLInputElement>('#name').value.trim()) { msg('パイロット名も決めてください', false); sfx('ui_error'); $<HTMLInputElement>('#name').focus(); return; }
+    if (isNg($<HTMLInputElement>('#name').value)) { msg(NG_MSG, false); sfx('ui_error'); $<HTMLInputElement>('#name').focus(); return; }
     regReq = { id, pw }; msg('登録して出撃します…', true); (document.querySelector('#playBtn') as HTMLElement).click();
   });
   $('#pwForm').addEventListener('submit', e => {

@@ -1,3 +1,5 @@
+import { NG_MSG, isNg } from '../shared/ngwords';
+import { fixAcct, fixErr, fixOpen, showFix } from './fixname';
 import Phaser from 'phaser';
 // 見出し用のSF風フォント（英数字だけ。日本語は端末のフォント）
 import '@fontsource/orbitron/latin-500.css'; import '@fontsource/orbitron/latin-700.css'; import '@fontsource/orbitron/latin-900.css';
@@ -104,10 +106,18 @@ $('#playBtn').onclick = () => {
   lockLandscape();
   myName = $<HTMLInputElement>('#name').value.trim().slice(0, 12);
   if (!myName) { openSettings('acc'); $<HTMLInputElement>('#name').focus(); $('#lstatus').textContent = 'はじめにパイロット名を決めてください'; return; }
+  if (isNg(myName)) { openSettings('acc'); $<HTMLInputElement>('#name').focus(); $('#lstatus').textContent = NG_MSG; $('#nameErr').textContent = NG_MSG; sfx('ui_error'); return; }
   store.set('sf_name', myName);
   transferCode = $<HTMLInputElement>('#codeIn').value.trim().toUpperCase();
   closeSettings();
   $('#lstatus').textContent = '接続中…'; wantOnline = true; connect();
+};
+// 名前の入力中に、使えない言葉なら知らせる。ゲーム中は「名前を変える」ボタンで変えられる
+$<HTMLInputElement>('#name').addEventListener('input', () => { const v = $<HTMLInputElement>('#name').value; $('#nameErr').textContent = v && isNg(v) ? NG_MSG : ''; });
+$('#renameBtn').onclick = () => {
+  const v = $<HTMLInputElement>('#name').value.trim();
+  if (!v || isNg(v)) { $('#nameErr').textContent = v ? NG_MSG : '名前を入力してください'; sfx('ui_error'); return; }
+  S.send({ t: 'act', k: 'rename', name: v } as never);
 };
 $('#setGo').onclick = () => { if (!game) $('#playBtn').click(); else closeSettings(); };
 
@@ -187,6 +197,9 @@ function onMsg(m: ServerMsg) {
       const eq = JSON.stringify(m.equip); if (lastEquip && eq !== lastEquip) sfx('equip'); lastEquip = eq;
       S.prof = m; renderMenu(); renderInv(); renderChest(); drawMap(); refreshGrowth(); break;
     }
+    case 'fix': showFix(m); break;                     // 名前・IDに使えない言葉 → 直すまで遊べない
+    case 'fixErr': fixErr(m.k, m.m); break;
+    case 'renamed': S.name = m.name; myName = m.name; store.set('sf_name', m.name); $<HTMLInputElement>('#name').value = m.name; break;
     case 'drop':   // ドロップ品の中身
       if (m.id) { S.drop = { id: m.id, items: m.items }; if (!chestIsDrop()) openChest('drop'); else renderChest(); }
       else { S.drop = null; if (chestIsDrop()) closeChest(); }
@@ -201,7 +214,7 @@ function onMsg(m: ServerMsg) {
     case 'pings': S.pings = m.list; S.pingsAt = Date.now(); drawMap(); break;
     case 'top': S.top = m.p; break;
     case 'online': S.online = m.list; renderOnline(); break;
-    case 'acct': onAcct(m, () => { store.set('sf_token', ''); try { localStorage.removeItem('sf_lid'); } catch { /* なし */ } setTimeout(() => location.reload(), 900); }); break;
+    case 'acct': if (m.k === 'changeId') fixAcct(m.ok !== false, m.m ?? ''); onAcct(m, () => { store.set('sf_token', ''); try { localStorage.removeItem('sf_lid'); } catch { /* なし */ } setTimeout(() => location.reload(), 900); }); break;
     case 'rank': S.rank = m; renderRank(); break;
     case 'toast': feed(m.m, m.ok ? 'ok' : 'bad'); if (!m.m.startsWith('製作')) sfx(m.ok ? (m.m.includes('クレジット') ? 'coin' : 'ui_ok') : 'ui_error');   // 製作は演出の方で鳴らす
       break;
@@ -373,7 +386,7 @@ setInterval(pumpInput, 1000 / TICK_HZ / 2);
 const TANK_TURN = 0.4;
 function makeInput() {
   if (!scene || !S.you) return;
-  const busy = menuOpen() || mapOpen() || invOpen() || chestOpen();
+  const busy = menuOpen() || mapOpen() || invOpen() || chestOpen() || fixOpen();
   // 武器ボタン: 1つ目=右スティック/左クリック、2つ目=ボタン/右クリック/Q、3つ目=ボタン/Space
   // a = 機首の向き（移動の向き）。t = 手動照準砲で狙う向き（マウス・右スティック）
   let mx = 0, my = 0, a = me.a, t = me.a, w = 0, b: 0 | 1 = 0;
@@ -383,6 +396,7 @@ function makeInput() {
   const dz = (v: number) => (Math.abs(v) < 0.18 ? 0 : Math.sign(v) * (Math.abs(v) - 0.18) / 0.82);   // スティックの遊び
   if (TOUCH) {
     w = touch.w; b = touch.boost ? 1 : 0;
+    if (fixOpen()) { touch.mx = touch.my = 0; w = 0; b = 0; }
     if (tank) { turn = dz(touch.mx); fwd = dz(-touch.my); }
     else {
       // おまかせ操作: スティックを倒した方向へ進む（倒した量で速さが変わる）。機首もそちらを向く

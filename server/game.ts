@@ -1,3 +1,4 @@
+import { NG_MSG, isNg } from '../shared/ngwords';
 import { AOI, BULLET_RADIUS, COLORS, COMBAT_FLAG_SEC, DT, INTERACT_RADIUS, SECTOR, SHIP, SNAP_EVERY, TICK_HZ } from '../shared/constants';
 import { angDiff, collide, inWall, stepShip, type Input, type MoveEnv, type ShipState } from '../shared/physics';
 import { DUNGEONS, DUNGEON_LABEL, FAC_LABEL, STATIONS, WRECK_VARIANTS, facilityAt, propHit, propsNear, safeAt, sectorOf, type Dungeon, type FacKind } from '../shared/world';
@@ -26,7 +27,7 @@ export interface Player extends ShipState {
   hp: number; inv: number; alive: boolean; rs: number; wcd: Record<string, number>; flareCd: number; stun: number;
   cargo: Cargo; ammo: Cargo; safe: Cargo; equip: Equip; st: ShipStats; home: number; docked: boolean; fac: FacKind | ''; openBox: number; fuelLoad: number;
   inputs: Input[]; last: Input; ack: number; combat: number; conn: Conn | null; dcAt: number; ev: GameEvent[];
-  knownB: Set<number>; knownP: Set<number>; team: number; saveT: number; chatT: number; warnT: number; lastHitBy: number; credit: number; starve: number; owed?: number; idle?: number; openDrop?: number; /** レベル・選んだスキン */ lvl?: number; skin?: number; /** シールドの残り（undefined=満タン）・割れているか・最後に攻撃を受けた時刻 */ sh?: number; shBroke?: boolean; hitAt?: number; token?: string; lagMs?: number;
+  knownB: Set<number>; knownP: Set<number>; team: number; saveT: number; chatT: number; warnT: number; lastHitBy: number; credit: number; starve: number; owed?: number; idle?: number; openDrop?: number; /** 直してもらう必要がある名前・ID（あれば遊べない） */ fix?: { name?: string; id?: string }; renameT?: number; /** レベル・選んだスキン */ lvl?: number; skin?: number; /** シールドの残り（undefined=満タン）・割れているか・最後に攻撃を受けた時刻 */ sh?: number; shBroke?: boolean; hitAt?: number; token?: string; lagMs?: number;
   /** 前回その人に送った中身（変わっていない物は送らない） */ sentE?: Map<number, string>; sentY?: Record<string, string>; snapN?: number;
 }
 /** lag = 撃った人の画面の遅れ（tick）。敵には、その人の画面に見えていた位置でも当たる（ラグの補正） */
@@ -54,6 +55,9 @@ const IDLE: Input = { s: 0, mx: 0, my: 0, a: 0, w: 0, b: 0 };
 /** この秒数のあいだ動かない（移動・攻撃・ブーストをしない）と、放置中として無敵になる */
 export const AFK_SEC = 60;
 const afk = (p: { idle?: number }) => (p.idle ?? 0) >= AFK_SEC;
+const mustFix = (p: { fix?: { name?: string; id?: string } }) => !!(p.fix?.name !== undefined || p.fix?.id !== undefined);
+/** 名前の形をそろえる（制御文字・タグの記号を取り、12文字まで） */
+const cleanName = (raw: unknown) => String(raw ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 12) || 'パイロット';
 const d2 = (a: { x: number; y: number }, b: { x: number; y: number }) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
 const R = Math.random;
 const DUNGEONS_BY_SECTOR = new Map<string, Dungeon[]>();
@@ -87,6 +91,7 @@ export class World {
   week = weekKey(); top1: RankRow | null = null; private dmgBuf = new Map<number, number>();
   constructor(private store: Store) {
     this.space = new Room('space', SPACE); this.rooms.set('space', this.space);
+    { const n = this.store.scrubNames(); if (n) console.log(`使えない言葉の名前を ${n} 件、預かりの名前にしました`); }
     this.weekCheck(); this.refreshTop();
     for (const b of store.boxes()) this.boxes.set(b.id, { kind: 8, id: b.id, acc: b.account_id, x: b.x, y: b.y, v: b.v, rot: b.rot, exposedAt: b.exposed_at, n: slotsUsed(store.get(b.account_id, 'box:' + b.id)) });
   }
@@ -94,7 +99,7 @@ export class World {
 
   // ======================= 接続 =======================
   join(conn: Conn, token: string | undefined, code: string | undefined, rawName: unknown, rawColor: unknown, rawHull: unknown) {
-    const name = String(rawName ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 12) || 'パイロット';
+    const name0 = cleanName(rawName), badName = isNg(name0), name = badName ? 'パイロット' : name0;   // 使えない言葉の名前は預かりの名前にして、直すまで遊べない
     const color = (COLORS as readonly string[]).includes(String(rawColor)) ? String(rawColor) : 'blue';
     void rawHull;                                       // 機体は全員共通になった（古い画面から来ても無視）
     const acc = this.store.login(token, code, name, color, 'frame');
@@ -124,6 +129,9 @@ export class World {
     }
     p.token = acc.token;
     conn.send({ t: 'welcome', id: p.id, token: acc.token, name, color, acc: p.acc });
+    // 名前・ログインIDに使えない言葉があれば、直すまで遊べない
+    p.fix = {}; if (badName) p.fix.name = name0; const lid = this.store.acctInfo(p.acc).loginId; if (lid && isNg(lid)) p.fix.id = lid;
+    this.sendFix(p);
     this.sendRoom(p); this.sendProf(p); this.sendMap(p);
     this.onlineDirty = true;
     return p;
@@ -137,10 +145,12 @@ export class World {
     const n = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
     const a = n(m.a, p.a), i: Input = { s: n(m.s, 0) | 0, mx: n(m.mx, 0), my: n(m.my, 0), a, w: n(m.w, 0) & 7, b: m.b ? 1 : 0, t: n(m.t2, a) };
     if (i.s <= p.ack) return;
+    if (mustFix(p)) { i.mx = i.my = 0; i.w = 0; i.b = 0; }   // 名前・IDを直すまでは動けない
     p.inputs.push(i);
     if (p.inputs.length > 12) p.inputs.splice(0, p.inputs.length - 12);
   }
   chat(p: Player, raw: unknown) {
+    if (mustFix(p)) return;
     const now = Date.now(); if (now - p.chatT < 1500) return; p.chatT = now;
     const m = String(raw ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 80);
     if (process.env.DEV === '1' && m.startsWith('/')) return this.devCommand(p, m);   // 開発用コマンド（本番では無効）
@@ -216,6 +226,11 @@ export class World {
 
   // ======================= その場の行動 =======================
   act(p: Player, m: CAct) {
+    if (m.k === 'rename') {   // 名前を変える（使えない言葉はだめ）
+      try { this.rename(p, (m as any).name); } catch (e) { if (e instanceof Refuse) { this.toast(p, e.message, false); p.conn?.send({ t: 'fixErr', k: 'name', m: e.message }); } else throw e; }
+      return;
+    }
+    if (mustFix(p)) return;
     if (!p.alive) return;
     const room = p.room;
     if (m.k === 'enter' && room === this.space) {
@@ -421,6 +436,27 @@ export class World {
   }
 
 
+  // ======================= 名前・IDの見直し =======================
+  /** 直してもらう物を画面に送る（なければ空＝遊べる） */
+  sendFix(p: Player) { p.conn?.send({ t: 'fix', name: p.fix?.name, id: p.fix?.id, cur: p.name }); }
+  /** 名前を変える。ランキング・参加者一覧・ほかの人の画面の名前も新しくなる */
+  rename(p: Player, raw: unknown) {
+    const now = Date.now();
+    if (!mustFix(p) && now - (p.renameT ?? 0) < 10_000) throw new Refuse('名前は少し時間をおいてから変えてください');
+    const name = cleanName(raw);
+    if (!String(raw ?? '').trim()) throw new Refuse('名前を入力してください');
+    if (isNg(name)) throw new Refuse(NG_MSG);
+    p.renameT = now; p.name = name; this.store.setName(p.acc, name);
+    if (p.fix) delete p.fix.name;
+    for (const q of this.players.values()) q.knownP.delete(p.id);   // ほかの人の画面の名前を配り直す
+    this.onlineDirty = true; this.sendTop();
+    p.conn?.send({ t: 'renamed', name });
+    this.toast(p, `名前を「${name}」にしました`);
+    this.sendFix(p); this.sendProf(p);
+  }
+  /** ログインIDを直した（main.ts から） */
+  fixed(p: Player, k: 'id') { if (p.fix) delete p.fix[k]; this.sendFix(p); }
+
   // ======================= レベル・スキン・実績 =======================
   /** 経験値を足す。レベルが上がったら、小さな報酬（クレジット・時々スキン）を渡す */
   gainXp(p: Player, n: number) {
@@ -557,6 +593,7 @@ export class World {
   }
   // ======================= 拠点での操作 =======================
   station(p: Player, m: CStation) {
+    if (mustFix(p)) return;
     if (m.k === 'code') { const c = this.store.makeTransferCode(p.acc); p.conn?.send({ t: 'code', ...c }); return; }   // 引き継ぎコードはどこでも
     if (m.k === 'market') return this.sendMarket(p);
     // 施設ごとにできることが違う。その施設の円の中にいるときだけ
@@ -955,7 +992,7 @@ export class World {
   private mark(a: Player, v: Player) { if (a.room !== this.space) return; a.combat = COMBAT_FLAG_SEC; v.combat = COMBAT_FLAG_SEC; }
   /** src = 攻撃が飛んできた位置。その方向のバリアがダメージを減らす */
   private hurtPlayer(room: Room, v: Player, dmg: number, by: Player | Enemy | null, src?: { x: number; y: number }) {
-    if (!v.alive || v.inv > 0 || afk(v)) return;   // 放置中は無敵
+    if (!v.alive || v.inv > 0 || afk(v) || mustFix(v)) return;   // 放置中・名前の直し待ちは無敵
     if (by && by.kind === 1) { if (!this.canHurt(room, by, v)) return; this.mark(by, v); v.lastHitBy = by.id; }
     else if (room === this.space && safeAt(v.x, v.y)) return;
     v.hitAt = Date.now();

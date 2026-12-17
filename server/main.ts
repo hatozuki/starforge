@@ -93,6 +93,10 @@ wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
         store.logoutOthers(player.acc, token);   // パスワードを変えたら、ほかの端末は入り直し
         sendAcct({ ok: true, k: m.k, m: 'パスワードを変えました（ほかの端末はログインし直しになります）' });
       }
+      else if (m.k === 'changeId') {
+        store.changeLoginId(player.acc, m.id); world.fixed(player, 'id');
+        sendAcct({ ok: true, k: m.k, m: 'ログインIDを変えました。次からは新しいIDでログインしてください' });
+      }
       else if (m.k === 'logoutOthers') { store.logoutOthers(player.acc, token); sendAcct({ ok: true, k: m.k, m: 'ほかの端末をすべてログアウトしました' }); }
       else if (m.k === 'logoutThis') { store.logoutThis(token); sendAcct({ ok: true, k: m.k, m: 'この端末からログアウトしました' }); ws.close(); }
       else sendAcct();
