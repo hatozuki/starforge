@@ -368,28 +368,42 @@ function pumpInput() {
   while (inAcc >= DT) { inAcc -= DT; makeInput(); }
 }
 setInterval(pumpInput, 1000 / TICK_HZ / 2);
+/** 戦車式の旋回の速さ（機体の旋回性能に対する割合）。標準で約180°/秒、旋回モジュールで約290°/秒 */
+const TANK_TURN = 0.4;
 function makeInput() {
   if (!scene || !S.you) return;
   const busy = menuOpen() || mapOpen() || invOpen() || chestOpen();
   // 武器ボタン: 1つ目=右スティック/左クリック、2つ目=ボタン/右クリック/Q、3つ目=ボタン/Space
   // a = 機首の向き（移動の向き）。t = 手動照準砲で狙う向き（マウス・右スティック）
   let mx = 0, my = 0, a = me.a, t = me.a, w = 0, b: 0 | 1 = 0;
+  // 戦車式: 左右 = 旋回（turn）、前後 = 前進・後退（fwd）。PCもスマホも同じ
+  const tank = settings.ctl.move === 'tank';
+  let turn = 0, fwd = 0;
+  const dz = (v: number) => (Math.abs(v) < 0.18 ? 0 : Math.sign(v) * (Math.abs(v) - 0.18) / 0.82);   // スティックの遊び
   if (TOUCH) {
-    mx = touch.mx; my = touch.my; w = touch.w; b = touch.boost ? 1 : 0;
+    w = touch.w; b = touch.boost ? 1 : 0;
+    if (tank) { turn = dz(touch.mx); fwd = dz(-touch.my); }
+    else { mx = touch.mx; my = touch.my; if (Math.hypot(mx, my) > 0.2) a = Math.atan2(my, mx); }
     const auto = touch.w && !touch.manual && settings.touch.autoAim ? autoAim() : null;
-    if (Math.hypot(mx, my) > 0.2) a = Math.atan2(my, mx);
     t = touch.manual ? touch.aim : auto ?? a;
   }
   else if (!busy) {
     const K = settings.keys;
-    mx = (keys[K.right] || keys.ArrowRight ? 1 : 0) - (keys[K.left] || keys.ArrowLeft ? 1 : 0);
-    my = (keys[K.down] || keys.ArrowDown ? 1 : 0) - (keys[K.up] || keys.ArrowUp ? 1 : 0);
+    const R = keys[K.right] || keys.ArrowRight ? 1 : 0, L = keys[K.left] || keys.ArrowLeft ? 1 : 0, D = keys[K.down] || keys.ArrowDown ? 1 : 0, U = keys[K.up] || keys.ArrowUp ? 1 : 0;
+    if (tank) { turn = R - L; fwd = U - D; }
+    else { mx = R - L; my = D - U; if (mx || my) a = Math.atan2(my, mx); }
     const wp = scene.cameras.main.getWorldPoint(mouse.x, mouse.y); t = Math.atan2(wp.y - (me.y + corr.y), wp.x - (me.x + corr.x));
-    if (mx || my) a = Math.atan2(my, mx);
     w = (mouse.l ? 1 : 0) | (mouse.r || keys[K.weapon2] ? 2 : 0) | (keys[K.weapon3] ? 4 : 0); b = keys[K.boost] || (K.boost === 'ShiftLeft' && keys.ShiftRight) ? 1 : 0;
   }
-  // 機首の向きの武器を撃っている時、向いている方向（左右20°以内）に敵がいれば、少しだけそちらへ向ける
-  if (w && weaponGroups(S.prof.equip).some((g, gi) => (w & (1 << gi)) && !item(S.prof.equip[g.slots[0]] ?? g.def)?.stats?.aim)) {
+  if (tank) {
+    // 旋回: 機体の旋回速度ぶんだけ向きを回す（スティックは倒した量に比例）
+    if (turn) a = me.a + turn * moveEnv().st.turn * TANK_TURN * DT;
+    // 前進・後退: 機首の向きへ押す（後退は少し遅い）
+    const f = fwd >= 0 ? fwd : fwd * 0.6;
+    mx = Math.cos(me.a) * f; my = Math.sin(me.a) * f;
+  }
+  // 機首の向きの武器を撃っている時、向いている方向（左右20°以内）に敵がいれば、少しだけそちらへ向ける（自分で旋回している間はじゃましない）
+  if (!turn && w && weaponGroups(S.prof.equip).some((g, gi) => (w & (1 << gi)) && !item(S.prof.equip[g.slots[0]] ?? g.def)?.stats?.aim)) {
     const as = autoAim(a, 0.35); if (as !== null) a = as;
   }
   // 送る値を丸めておく（通信量を減らす）。先読みも丸めた値で計算するのでサーバーと同じ結果になる
