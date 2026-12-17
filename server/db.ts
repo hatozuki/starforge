@@ -146,9 +146,12 @@ export class Store {
   }
   static normId(id: unknown) { return String(id ?? '').trim().toLowerCase(); }
   /** IDの形（4〜20文字の英数字・_・-）とパスワードの強さを確かめる */
-  static checkCred(id: string, pw: string) {
+  static checkId(id: string) {
     if (!/^[a-z0-9_-]{4,20}$/.test(id)) throw new Refuse('ログインIDは4〜20文字の英数字（_ と - も使えます）にしてください');
     if (isNg(id)) throw new Refuse(NG_MSG);
+  }
+  static checkCred(id: string, pw: string) {
+    Store.checkId(id);
     if (typeof pw !== 'string' || pw.length < 8 || pw.length > 64) throw new Refuse('パスワードは8〜64文字にしてください');
     if (pw.toLowerCase().includes(id)) throw new Refuse('パスワードにログインIDを含めないでください');
     if (!/[a-zA-Z]/.test(pw) || !/[0-9]/.test(pw)) throw new Refuse('パスワードは英字と数字を両方まぜてください');
@@ -179,8 +182,7 @@ export class Store {
   /** ログインIDを変える（パスワードはそのまま） */
   changeLoginId(acc: number, rawId: unknown) {
     const id = Store.normId(rawId);
-    if (!/^[a-z0-9_-]{4,20}$/.test(id)) throw new Refuse('ログインIDは4〜20文字の英数字（_ と - も使えます）にしてください');
-    if (isNg(id)) throw new Refuse(NG_MSG);
+    Store.checkId(id);
     if (!this.acctInfo(acc).loginId) throw new Refuse('ログインIDがまだありません');
     const taken = this.db.prepare('SELECT id FROM accounts WHERE login_id=? AND id<>?').get(id, acc) as any; if (taken) throw new Refuse('そのログインIDは使われています');
     this.db.prepare('UPDATE accounts SET login_id=? WHERE id=?').run(id, acc);

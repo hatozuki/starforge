@@ -417,7 +417,7 @@ export function makeSkinFx(scene: Phaser.Scene, skin: number | undefined, shiny 
   const draw: FxDraw = {
     dot: (x, y, r, c, a) => { if (a <= 0.01) return; g.fillStyle(c, a * 0.28); g.fillCircle(x, y, r * 2); g.fillStyle(c, a); g.fillCircle(x, y, r * 0.8); },
     ring: (x, y, r, w, c, a) => { if (a > 0.01) { g.lineStyle(w, c, a); g.strokeCircle(x, y, r); } },
-    line: (pts, w, c, a) => { g.lineStyle(w, c, a); g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (const p of pts.slice(1)) g.lineTo(p[0], p[1]); g.strokePath(); },
+    line: (pts, w, c, a) => { g.lineStyle(w, c, a); g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]); g.strokePath(); },
     ghost: (x, y, rot, a, c) => {
       if (!spr) return; const o = pool[used] ?? (pool[used] = scene.add.image(0, 0, spr.texture.key).setDepth(3.3).setBlendMode(Phaser.BlendModes.ADD)); used++;
       o.setTexture(spr.texture.key).setVisible(true).setPosition(x, y).setRotation(rot).setScale(spr.scaleX).setAlpha(a).setTint(c);
@@ -427,7 +427,8 @@ export function makeSkinFx(scene: Phaser.Scene, skin: number | undefined, shiny 
     update(x, y, rot, moving, dt, s, stage = 1) {
       spr = s; sim.update(dt, x, y, rot, moving, stage);
       g.clear(); used = 0;
-      if (s.visible) sim.draw(draw, x, y, stage);
+      const v = scene.cameras.main.worldView, on = x > v.x - 300 && x < v.right + 300 && y > v.y - 300 && y < v.bottom + 300;   // 画面の外では描かない
+      if (s.visible && on) sim.draw(draw, x, y, stage);
       for (let i = used; i < pool.length; i++) pool[i].setVisible(false);
       if (sim.sprTint !== null) s.setTint(sim.sprTint, 0xffffff, sim.sprTint, 0xffffff);
       if (sim.sprAlpha < 1) s.setAlpha(Math.min(s.alpha, sim.sprAlpha));

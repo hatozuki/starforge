@@ -7,7 +7,7 @@
  */
 import { item, itemName, isAmmo, fitsSlot, RARITY, RARITY_COLOR, type Slot } from '../shared/defs';
 import { icon } from './icons';
-import { S, el } from './state';
+import { S, act, el, moveItem as move } from './state';
 import { closeSheet, itemInfo, sheet } from './ui';
 import { sfx } from './audio';
 
@@ -16,8 +16,6 @@ export const LOC_JA: Record<Loc, string> = { cargo: '戦利品・物資保管庫
 interface Sel { def: string; loc: Loc; slot?: Slot }
 let sel: Sel | null = null, root: HTMLElement | null = null, rerender = () => {};
 let lastTap = { key: '', t: 0 }, pendingTap = 0, infoHidden = '';
-const act = (k: string, extra: object = {}) => S.send({ t: 'act', k, ...extra });
-const move = (def: string, from: string, to: string, n: number) => act('move', { def, from, to, n });
 /** 移動先として受け付けない組み合わせ（null なら受け付ける） */
 let canPut: (loc: Loc) => boolean = () => true;
 let slotMenu: (slot: Slot) => void = () => {};
@@ -27,7 +25,6 @@ export function setSlotMenu(f: (slot: Slot) => void) { slotMenu = f; }
 /** 画面を描き直したあとに呼ぶ（選んでいる物の光・移動先の印・下のバー） */
 export function setupPick(r: HTMLElement, redraw: () => void, accept: (loc: Loc) => boolean = () => true) { root = r; rerender = redraw; canPut = accept; }
 export function clearPick() { sel = null; clearTimeout(pendingTap); paint(); }
-export const picking = () => !!sel;
 
 function amount(def: string, loc: Loc, slot?: Slot) {
   const y = S.you; if (!y) return 0;

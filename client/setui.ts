@@ -3,7 +3,7 @@
  * PCとスマホで同じ画面・同じ項目
  */
 import { growthPage, skinsPage } from './growth';
-import { el } from './state';
+import { $, el } from './state';
 import { ACTION_JA, DEFAULT_KEYS, PRESETS, keyName, resetSettings, saveSettings, settings, type Action } from './settings';
 import { sfx, unlockAudio } from './audio';
 import { openLayoutEditor } from './layout';
@@ -21,7 +21,6 @@ const CATS: { p: Exclude<Page, 'root'>; icon: string; t: string; d: string }[] =
   { p: 'other', icon: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 0 1-4 0v-.1a1.6 1.6 0 0 0-2.7-1.1l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.6 1.6 0 0 0 3 15H3a2 2 0 0 1 0-4h.1a1.6 1.6 0 0 0 1.1-2.7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.6 1.6 0 0 0 9 3.6V3a2 2 0 0 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0 1.1 2.7H21a2 2 0 0 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z', t: 'その他', d: '設定の初期化・お知らせ・バージョン' },
 ];
 const TITLE: Record<Page, string> = { root: '設定', gfx: 'グラフィック', snd: 'サウンド', ctl: '操作', hud: '画面表示', acc: 'パイロット', help: '遊び方', other: 'その他', login: 'ログイン', reg: '新規登録', skins: 'スキン', grow: 'レベル・実績' };
-const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T;
 const svg = (d: string) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', d); s.append(p); return s; };
 
 let page: Page = 'root', ctlTab: 'kb' | 'touch' = matchMedia('(pointer: coarse)').matches ? 'touch' : 'kb', listening: Action | null = null;

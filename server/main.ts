@@ -66,7 +66,22 @@ const MAX_PER_IP = 12;                                   // 携帯の回線は1�
 const perIp = new Map<string, number>();
 const badCode = new Map<string, { n: number; t: number }>();   // 引き継ぎコードの総当たり対策
 setInterval(() => { const t = Date.now(); for (const [k, v] of badCode) if (t - v.t > 10 * 60_000) badCode.delete(k); }, 60_000).unref();
-const ipOf = (req: http.IncomingMessage) => String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim() || req.socket.remoteAddress || '?';
+/**
+ * 相手のIP。X-Forwarded-For の先頭は相手が自由に書けるので使わない（書き換えて回数制限をすり抜けられる）
+ * - Render: 前にいる Cloudflare が上書きする cf-connecting-ip を使う
+ * - 自前のサーバー（Caddy）: Caddy が最後に付け足した値（いちばん右）を使う
+ */
+const ON_RENDER = !!process.env.RENDER;
+const ipOf = (req: http.IncomingMessage) => {
+  const h = (k: string) => { const v = req.headers[k]; return (Array.isArray(v) ? v[0] : v ?? '').trim(); };
+  if (ON_RENDER) { const c = h('cf-connecting-ip') || h('true-client-ip'); if (c) return c; }
+  const xff = h('x-forwarded-for').split(',').map(x => x.trim()).filter(Boolean);
+  // Render で Cloudflare のヘッダーが無い時は以前と同じ（先頭）。中継の内部IPで全員がまとめて数えられないように
+  const ra = req.socket.remoteAddress ?? '?';
+  if (ON_RENDER) return xff[0] || ra;
+  // 自前のサーバー: 同じ機械の中継（Caddy）から来た時だけ、中継が付け足した右端を信じる。直接つないできた相手の値は信じない
+  return /^(::ffff:)?127\.|^::1$/.test(ra) && xff.length ? xff[xff.length - 1] : ra;
+};
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 2048,
   // 通信量を減らす（モバイル回線向け）。小さいメッセージは圧縮しない。速さ優先の設定
   perMessageDeflate: { threshold: 200, zlibDeflateOptions: { level: 1, memLevel: 7 }, serverMaxWindowBits: 13, clientNoContextTakeover: true, concurrencyLimit: 4 },
@@ -105,8 +120,10 @@ wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
   };
   // 送りすぎ対策（たまった分は少しずつ戻る）。電波が悪くてまとめて届いても捨てないよう、入力は多めに受ける
   let inTok = 120, otherTok = 40, lastT = performance.now(), alive = true;
-  ws.on('pong', () => { alive = true; });
-  const hb = setInterval(() => { if (!alive) return ws.terminate(); alive = false; ws.ping(); }, 15_000);
+  // 生きているかの確認ついでに、サーバー側で往復時間を測る（自己申告の遅れが大きすぎないかの上限に使う）
+  let pingAt = 0;
+  ws.on('pong', () => { alive = true; if (pingAt && player) world.setRtt(player, performance.now() - pingAt); });
+  const hb = setInterval(() => { if (!alive) return ws.terminate(); alive = false; pingAt = performance.now(); ws.ping(); }, 10_000);
   ws.on('message', async (raw, isBinary) => {
     if (isBinary) return;
     const now = performance.now(), dt = (now - lastT) / 1000; lastT = now;

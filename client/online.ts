@@ -1,9 +1,8 @@
 /** サーバーの参加者（いまログインしている人）の一覧 */
-import { S, el } from './state';
+import { COLOR_CSS as HEX, S, el } from './state';
 import { sfx } from './audio';
 
 const $ = (s: string) => document.querySelector(s) as HTMLElement;
-const HEX: Record<string, string> = { red: '#ff5d5d', blue: '#4fb3ff', green: '#5be37d', yellow: '#ffcf3f', purple: '#c77dff', pink: '#ff8fd0', cyan: '#3fe0d0', orange: '#ff9a3c' };
 const PLACE: Record<string, [string, string]> = { safe: ['セーフティ', '#5be37d'], hazard: ['ハザード', '#ff6b6b'], dungeon: ['ダンジョン', '#b38cff'], arena: ['コロシアム', '#c77dff'], down: ['撃墜中', '#8a909a'] };
 export const onlineOpen = () => !$('#online').classList.contains('hide');
 export function setupOnline() {

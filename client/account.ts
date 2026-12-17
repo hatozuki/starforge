@@ -4,10 +4,9 @@
  */
 import { NG_MSG, isNg } from '../shared/ngwords';
 import type { SAcct } from '../shared/protocol';
-import { S } from './state';
+import { $, S } from './state';
 import { sfx } from './audio';
 
-const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T;
 let acct: SAcct | null = null, inGame = () => false;
 /** 次の接続で送るログイン情報（送ったら消す） */
 export let loginReq: { id: string; pw: string } | null = null;

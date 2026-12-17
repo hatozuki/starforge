@@ -2,11 +2,10 @@
  * タッチ操作のボタン配置（CoD・原神のような「配置の編集」）
  * ボタンをドラッグで動かし、タップで選んで大きさを変える。保存すると端末に残る
  */
-import { el } from './state';
+import { $, el } from './state';
 import { CTL_JA, DEFAULT_LAYOUT, saveSettings, settings, type Ctl, type Place } from './settings';
 import { sfx } from './audio';
 
-const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T;
 const ELS: Record<Ctl, string> = { stick: '#stickL', atk0: '#atk0', atk1: '#atk1', atk2: '#atk2', boost: '#boostBtn', act: '#hudB' };
 let rotatedFn = () => false;
 export function setupLayout(isRotated: () => boolean) { rotatedFn = isRotated; addEventListener('resize', () => applyLayout()); }

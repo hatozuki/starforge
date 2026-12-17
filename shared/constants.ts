@@ -14,4 +14,3 @@ export const BULLET_RADIUS = 4;
 export const INTERACT_RADIUS = 260;       // ダンジョン入口・出口・宝箱に触れる距離
 export const COMBAT_FLAG_SEC = 15;      // PvP後に倉庫・取引が使えない時間
 export const COLORS = ['red', 'blue', 'green', 'yellow', 'purple', 'pink', 'cyan', 'orange'] as const;
-export type ShipColor = typeof COLORS[number];

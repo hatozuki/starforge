@@ -3,15 +3,12 @@ import { RARITY_LV, safeFor } from '../shared/progress';
 import { skinUrl } from './skins';
 import { BOX_SLOTS, MAX_BOXES, RARITY, RARITY_COLOR, item, KIND_JA, KIND_OF, CHIP_SLOTS, PART_KG, SLOT_JA, CHEST_SLOTS, fitsSlot, fuelKg, itemName, kg, shipStats, slotsUsed, stackOf, weaponGroups, type Cargo, type Slot } from '../shared/defs';
 import { icon } from './icons';
-import { S, el } from './state';
+import { S, act, el, moveItem as move, stn as st } from './state';
 import { closeSheet, sheet } from './ui';
 import { clearPick, dropZone, paint, pickCell, setSlotMenu, setupPick, type Loc } from './pick';
 
 const $ = (s: string) => document.querySelector(s) as HTMLElement;
 const fmt = (x: number) => x.toFixed(1);
-const act = (k: string, extra: object = {}) => S.send({ t: 'act', k, ...extra });
-const st = (k: string, extra: object = {}) => S.send({ t: 'st', k, ...extra });
-const move = (def: string, from: string, to: string, n: number) => act('move', { def, from, to, n });
 export const invOpen = () => !$('#inv').classList.contains('hide');
 export const chestOpen = () => !$('#chest').classList.contains('hide');
 
@@ -175,15 +172,21 @@ export function renderChest() {
       el('span', { class: 'kgbar' + (over ? ' over' : '') }, `${slotsUsed(store)}/${cap}マス`)),
     zone(loc, grid(store, cap, loc, 'big'),
     others ? el('p', { class: 'note' }, '偽装が解けた保管箱です。中身を持っていけます（空になると消えます）。') : isBox ? el('p', { class: 'note' }, 'ほかのプレイヤーに撃たれると偽装が解けてチェストになり、5分後にだれでも開けられるようになります。サーバーから離れても残ります。') : el('p', { class: 'note' }, `たくさんの物は、ハザードエリアに置く保管箱（${BOX_SLOTS}マス・最大${MAX_BOXES}個）へ。持ち物欄から置けます。`)));
-  const tank = el('section', { class: 'hp' }, head('貯蔵タンク', kg(y.ammo) + fuelKg(P.fuelLoad), s.tankCap), zone('ammo', grid(y.ammo, s.tankSlots, 'ammo', 'tank2')));
-  const bank = el('section', { class: 'hp' }, head('メモリーバンク', kg(y.safeHold), s.bankCap, [slotsUsed(y.safeHold), s.bankSlots]), zone('safe', grid(y.safeHold, s.bankSlots, 'safe')));
-  const hold = el('section', { class: 'hp grow' }, head('戦利品・物資保管庫', kg(y.cargo), s.cargoCap, [slotsUsed(y.cargo), s.cargoSlots]), zone('cargo', grid(y.cargo, s.cargoSlots, 'cargo')));
+  const { tank, bank, hold } = myHolds(y, P, s);
   const btns = others ? [] : isBox
     ? [el('button', { class: 'pri', onclick: () => { for (const [d, q] of Object.entries(y.cargo)) move(d, 'cargo', 'box', q); } }, '保管庫の中身を全部しまう'),
        el('button', { onclick: () => act('packBox', { id: S.box!.id }), disabled: slotsUsed(store) > 0 ? true : undefined }, '保管箱を片付ける（空のとき）')]
     : [el('button', { class: 'pri', onclick: () => st('depositAll') }, '保管庫の中身を全部しまう'), el('button', { onclick: () => st('restock') }, '弾薬を補充')];
   body.append(el('div', { class: 'cside' }, chest), el('div', { class: 'cside' }, el('div', { class: 'crow' }, tank, bank), hold, el('div', { class: 'cbtns' }, ...btns)));
   setupPick($('#chest'), renderChest, l => !(others && l === loc)); paint();
+}
+/** 倉庫・保管箱・ドロップ品の画面の右側に並べる、自分の貯蔵タンク・メモリーバンク・戦利品保管庫 */
+function myHolds(y: NonNullable<typeof S.you>, P: typeof S.prof, s: ReturnType<typeof shipStats>) {
+  return {
+    tank: el('section', { class: 'hp' }, head('貯蔵タンク', kg(y.ammo) + fuelKg(P.fuelLoad), s.tankCap), zone('ammo', grid(y.ammo, s.tankSlots, 'ammo', 'tank2'))),
+    bank: el('section', { class: 'hp' }, head('メモリーバンク', kg(y.safeHold), s.bankCap, [slotsUsed(y.safeHold), s.bankSlots]), zone('safe', grid(y.safeHold, s.bankSlots, 'safe'))),
+    hold: el('section', { class: 'hp grow' }, head('戦利品・物資保管庫', kg(y.cargo), s.cargoCap, [slotsUsed(y.cargo), s.cargoSlots]), zone('cargo', grid(y.cargo, s.cargoSlots, 'cargo'))),
+  };
 }
 /** ドロップ品（敵の落とし物・撃墜された機体の積荷）: 中身を見て、選んだ物を回収する */
 function renderDrop() {
@@ -196,9 +199,7 @@ function renderDrop() {
   const drop = el('section', { class: 'hp grow' }, el('div', { class: 'phd' }, el('span', {}, 'ドロップ品（回収するだけ。空になると消えます）'), el('span', { class: 'kgbar' }, `${n}種類`)),
     zone('drop', grid(d.items, Math.max(6, n), 'drop', 'big')),
     el('p', { class: 'note' }, 'アイテムを選んで、移したい場所（戦利品・物資保管庫など）を押すと回収できます。'));
-  const tank = el('section', { class: 'hp' }, head('貯蔵タンク', kg(y.ammo) + fuelKg(P.fuelLoad), s.tankCap), zone('ammo', grid(y.ammo, s.tankSlots, 'ammo', 'tank2')));
-  const bank = el('section', { class: 'hp' }, head('メモリーバンク', kg(y.safeHold), s.bankCap, [slotsUsed(y.safeHold), s.bankSlots]), zone('safe', grid(y.safeHold, s.bankSlots, 'safe')));
-  const hold = el('section', { class: 'hp grow' }, head('戦利品・物資保管庫', kg(y.cargo), s.cargoCap, [slotsUsed(y.cargo), s.cargoSlots]), zone('cargo', grid(y.cargo, s.cargoSlots, 'cargo')));
+  const { tank, bank, hold } = myHolds(y, P, s);
   const btns = [el('button', { class: 'pri', onclick: () => act('takeAll', { id: d.id }) }, 'すべて回収（戦利品・物資保管庫へ）')];
   body.append(el('div', { class: 'cside' }, drop), el('div', { class: 'cside' }, el('div', { class: 'crow' }, tank, bank), hold, el('div', { class: 'cbtns' }, ...btns)));
   setupPick($('#chest'), renderChest, l => l !== 'drop'); paint();

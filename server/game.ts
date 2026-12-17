@@ -27,7 +27,7 @@ export interface Player extends ShipState {
   hp: number; inv: number; alive: boolean; rs: number; wcd: Record<string, number>; flareCd: number; stun: number;
   cargo: Cargo; ammo: Cargo; safe: Cargo; equip: Equip; st: ShipStats; home: number; docked: boolean; fac: FacKind | ''; openBox: number; fuelLoad: number;
   inputs: Input[]; last: Input; ack: number; combat: number; conn: Conn | null; dcAt: number; ev: GameEvent[];
-  knownB: Set<number>; knownP: Set<number>; team: number; saveT: number; chatT: number; warnT: number; lastHitBy: number; credit: number; starve: number; owed?: number; idle?: number; openDrop?: number; /** 直してもらう必要がある名前・ID（あれば遊べない） */ fix?: { name?: string; id?: string }; renameT?: number; /** レベル・選んだスキン（輝く個体か）・出撃してからの撃墜数（ミシックの進化） */ lvl?: number; skin?: number; shiny?: boolean; streak?: number; /** シールドの残り（undefined=満タン）・割れているか・最後に攻撃を受けた時刻 */ sh?: number; shBroke?: boolean; hitAt?: number; token?: string; lagMs?: number;
+  knownB: Set<number>; knownP: Set<number>; team: number; saveT: number; chatT: number; warnT: number; lastHitBy: number; credit: number; starve: number; owed?: number; idle?: number; rttMs?: number; openDrop?: number; /** 直してもらう必要がある名前・ID（あれば遊べない） */ fix?: { name?: string; id?: string }; renameT?: number; /** レベル・選んだスキン（輝く個体か）・出撃してからの撃墜数（ミシックの進化） */ lvl?: number; skin?: number; shiny?: boolean; streak?: number; /** シールドの残り（undefined=満タン）・割れているか・最後に攻撃を受けた時刻 */ sh?: number; shBroke?: boolean; hitAt?: number; token?: string; lagMs?: number;
   /** 前回その人に送った中身（変わっていない物は送らない） */ sentE?: Map<number, string>; sentY?: Record<string, string>; snapN?: number;
 }
 /** lag = 撃った人の画面の遅れ（tick）。敵には、その人の画面に見えていた位置でも当たる（ラグの補正） */
@@ -139,7 +139,7 @@ export class World {
   disconnect(p: Player, conn: Conn) {
     if (p.conn !== conn) return;
     p.conn = null; p.dcAt = Date.now(); p.inputs = []; p.last = { ...IDLE, a: p.a }; this.onlineDirty = true;
-    for (const q of Object.values(this.queues)) { const i = q.indexOf(p); if (i >= 0) q.splice(i, 1); }
+    this.leaveQueues(p);
   }
   input(p: Player, m: any) {
     const n = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
@@ -280,6 +280,19 @@ export class World {
     }
   }
 
+  /** 置き場所 to に、あと何個入るか（自機の3つの欄と、拠点の倉庫・保管箱） */
+  private fitIn(p: Player, to: string, def: string, n: number, boxLoc = '') {
+    if (to === 'cargo') return canFit(p.cargo, def, n, p.st.cargoSlots, p.st.cargoCap);
+    if (to === 'safe') return canFit(p.safe, def, n, p.st.bankSlots, p.st.bankCap);
+    if (to === 'ammo') return canFit(p.ammo, def, n, p.st.tankSlots, p.st.tankCap - fuelKg(p.fuelLoad));
+    if (to === 'storage') return canFit(this.store.get(p.acc, 'storage'), def, n, CHEST_SLOTS, 1e9);
+    if (to === 'box' && boxLoc) return canFit(this.store.get(p.acc, boxLoc), def, n, BOX_SLOTS, 1e9);
+    return 0;
+  }
+  private static fullMsg(to: string) {
+    return to === 'ammo' ? '貯蔵タンクに空きがありません（燃料を減らすと弾薬を多く積めます）' : to === 'safe' ? 'メモリーバンクに空きがありません'
+      : to === 'storage' ? `物資保管倉庫がいっぱいです（${CHEST_SLOTS}マス）。多い物はハザードの保管箱へ` : to === 'box' ? `保管箱がいっぱいです（${BOX_SLOTS}マス）` : '戦利品・物資保管庫に空きがありません';
+  }
   /** 置き場所の間でアイテムを動かす: storage 拠点の倉庫 / cargo 戦利品・物資保管庫 / safe メモリーバンク / ammo 貯蔵タンク（弾薬） */
   private shipMove(p: Player, def: string, from: string, to: string, want: number) {
     if (from === 'drop') return this.takeDrop(p, def, to, want);
@@ -299,13 +312,8 @@ export class World {
     const have = from === 'storage' || from === 'box' ? (this.store.get(from === 'box' ? boxOwner : p.acc, realFrom)[def] ?? 0) : (mem[from][def] ?? 0);
     let n = Math.min(Math.floor(want), have);
     if (n <= 0) throw new Refuse('移せる物がありません');
-    if (to === 'cargo') n = canFit(p.cargo, def, n, p.st.cargoSlots, p.st.cargoCap);
-    else if (to === 'safe') n = canFit(p.safe, def, n, p.st.bankSlots, p.st.bankCap);
-    else if (to === 'ammo') n = canFit(p.ammo, def, n, p.st.tankSlots, p.st.tankCap - fuelKg(p.fuelLoad));
-    else if (to === 'storage') n = canFit(this.store.get(p.acc, 'storage'), def, n, CHEST_SLOTS, 1e9);
-    else if (to === 'box') n = canFit(this.store.get(p.acc, boxLoc), def, n, BOX_SLOTS, 1e9);
-    if (n <= 0) throw new Refuse(to === 'ammo' ? '貯蔵タンクに空きがありません（燃料を減らすと弾薬を多く積めます）' : to === 'safe' ? 'メモリーバンクに空きがありません'
-      : to === 'storage' ? `物資保管倉庫がいっぱいです（${CHEST_SLOTS}マス）。多い物はハザードの保管箱へ` : to === 'box' ? `保管箱がいっぱいです（${BOX_SLOTS}マス）` : '戦利品・物資保管庫に空きがありません');
+    n = this.fitIn(p, to, def, n, boxLoc);
+    if (n <= 0) throw new Refuse(World.fullMsg(to));
     this.store.tx(() => {
       this.store.setLoc(p.acc, 'cargo', p.cargo); this.store.setLoc(p.acc, 'safe', p.safe); this.store.setLoc(p.acc, 'ammo', p.ammo);
       if (boxOwner !== p.acc) this.store.takeFromBox(boxOwner, theBox!.id, def, n, p.acc, realTo);
@@ -539,10 +547,8 @@ export class World {
     const mem: Record<string, Cargo> = { cargo: p.cargo, safe: p.safe, ammo: p.ammo };
     let n = Math.min(Math.floor(want), w.cargo[def] ?? 0);
     if (n <= 0) throw new Refuse('移せる物がありません');
-    if (to === 'cargo') n = canFit(p.cargo, def, n, p.st.cargoSlots, p.st.cargoCap);
-    else if (to === 'safe') n = canFit(p.safe, def, n, p.st.bankSlots, p.st.bankCap);
-    else n = canFit(p.ammo, def, n, p.st.tankSlots, p.st.tankCap - fuelKg(p.fuelLoad));
-    if (n <= 0) throw new Refuse(to === 'ammo' ? '貯蔵タンクに空きがありません' : to === 'safe' ? 'メモリーバンクに空きがありません' : '戦利品・物資保管庫に空きがありません');
+    n = this.fitIn(p, to, def, n);
+    if (n <= 0) throw new Refuse(World.fullMsg(to));
     mem[to][def] = (mem[to][def] ?? 0) + n; w.cargo[def] -= n; if (w.cargo[def] <= 0) delete w.cargo[def];
     this.store.setLoc(p.acc, to as 'cargo' | 'safe' | 'ammo', mem[to]); this.store.log(p.acc, def, n, 'space', to, 'loot');
     this.recalc(p);
@@ -672,8 +678,9 @@ export class World {
   }
 
   // ======================= コロシアム =======================
+  private leaveQueues(p: Player) { for (const q of Object.values(this.queues)) { const i = q.indexOf(p); if (i >= 0) q.splice(i, 1); } }
   private enqueue(p: Player, mode: '1v1' | '2v2') {
-    for (const q of Object.values(this.queues)) { const i = q.indexOf(p); if (i >= 0) q.splice(i, 1); }
+    this.leaveQueues(p);
     const q = this.queues[mode]; q.push(p);
     const need = mode === '1v1' ? 2 : 4;
     this.toast(p, `コロシアム ${mode} の参加待ち（${q.length}/${need}人）`);
@@ -1108,7 +1115,9 @@ export class World {
   }
   pings: ServerMsg | null = null; onlineDirty = false;
   /** 画面の遅れ（通信の片道＋表示の遅れ、ミリ秒）。弾が敵に当たったかの補正に使う */
-  setLag(p: Player, ms: unknown) { const v = Number(ms); if (Number.isFinite(v)) p.lagMs = Math.max(0, Math.min(500, v)); }
+  /** 弾の当たり判定の巻き戻し量（画面の申告）。サーバーで測った往復時間から考えられる値より大きくはしない（ずるで当てやすくできないように） */
+  setLag(p: Player, ms: unknown) { const v = Number(ms); if (Number.isFinite(v)) p.lagMs = Math.max(0, Math.min(500, p.rttMs ? p.rttMs / 2 + 280 : 500, v)); }
+  setRtt(p: Player, ms: number) { p.rttMs = p.rttMs ? p.rttMs * 0.6 + ms * 0.4 : ms; }
   /** 参加者の一覧（入った・出た・5秒ごと）。ログアウトしたら位置の共有からも外す */
   private sendOnline() {
     const was = this.onlineDirty; this.onlineDirty = false;
@@ -1281,35 +1290,43 @@ export class World {
     for (const o of room.grid.near(p.x, p.y, INTERACT_RADIUS)) if (o.kind === 4) { const q = d2(p, o); if (q < bd) { bd = q; best = `drop:${o.id}`; } }
     return best;
   }
+  /** 画面に送る実体の形（見る人 p によって変わるのは保管箱だけ） */
+  private entOf(o: any, p: Player): Ent {
+    const X = Math.round(o.x), Y = Math.round(o.y), A = o.a === undefined ? 0 : Math.round(Math.atan2(Math.sin(o.a), Math.cos(o.a)) * 100) / 100;   // 向きは -π〜π に（桁を減らす）
+    switch (o.kind) {
+      case 1: return [o.id, 1, X, Y, A, Math.ceil(100 * o.hp / o.st.hp), (o.bst ? 1 : 0) | (afk(o) ? 2 : 0) | (isMythic(o.skin) ? stageOf(o.streak ?? 0) << 2 : 0), o.shBroke ? 0 : barrierBits(o.equip), o.team];
+      case 3: return [o.id, 3, X, Y, A, Math.ceil(100 * o.hp / o.max), o.t, o.gr, o.shielded ? 1 : 0];
+      case 4: { let n = 0; for (const k in o.cargo) n += o.cargo[k]; return [o.id, 4, X, Y, n]; }
+      case 5: return [o.id, 5, X, Y, o.owner];
+      case 6: return [o.id, 6, X, Y, A, o.owner];
+      case 7: return [o.id, 7, X, Y, o.opened ? 1 : 0];
+      default: {
+        const left = o.exposedAt ? Math.max(0, Math.round((o.exposedAt + BOX_REVEAL_MIN * 60_000 - Date.now()) / 1000)) : 0;
+        return [BOX_ENT + o.id, 8, X, Y, o.v, Math.round(o.rot * 100) / 100, o.exposedAt ? 1 : 0, o.acc === p.acc ? 1 : 0, left];
+      }
+    }
+  }
   private sendSnapshots() {
     for (const room of this.rooms.values()) {
       const bgrid = new Grid<Bullet>(); for (const b of room.bullets) bgrid.add(b);
+      const cache = new Map<object, [Ent, string]>();   // 同じ物の送る形は、見る人が違っても1回だけ作る
       for (const p of room.players) {
         if (!p.conn) { p.ev.length = 0; continue; }
         if (p.conn.busy?.()) { if (p.ev.length > 100) p.ev.splice(0, p.ev.length - 100); continue; }   // 詰まっている間は送らない（出来事は次の更新でまとめて届く）
-        const e: Ent[] = [], seenP = new Set<number>();
+        const e: Ent[] = [], keys: string[] = [], seenP = new Set<number>();
         for (const o of room.grid.near(p.x, p.y, AOI)) {
-          if (d2(p, o) > AOI ** 2) continue;
-          const X = Math.round(o.x), Y = Math.round(o.y);
-          if (o.kind === 1) {
-            if (o === p || !o.alive) continue;
-            const ent: Ent = [o.id, 1, X, Y, +o.a.toFixed(2), Math.ceil(100 * o.hp / o.st.hp), (o.bst ? 1 : 0) | (afk(o) ? 2 : 0) | (isMythic(o.skin) ? stageOf(o.streak ?? 0) << 2 : 0), o.shBroke ? 0 : barrierBits(o.equip), o.team];
-            if (!p.knownP.has(o.id)) ent.push('frame', o.color, o.name, (o.skin ?? -1) >= 0 ? (o.skin ?? 0) + (o.shiny ? 1000 : 0) : -1, o.lvl ?? 1);   // 輝く個体は +1000
-            seenP.add(o.id); e.push(ent);
-          } else if (o.kind === 3) e.push([o.id, 3, X, Y, +o.a.toFixed(2), Math.ceil(100 * o.hp / o.max), o.t, o.gr, o.shielded ? 1 : 0]);
-          else if (o.kind === 4) e.push([o.id, 4, X, Y, Object.values(o.cargo).reduce((a, b) => a + b, 0)]);
-          else if (o.kind === 5) e.push([o.id, 5, X, Y, o.owner]);
-          else if (o.kind === 6) e.push([o.id, 6, X, Y, +o.a.toFixed(2), o.owner]);
-          else if (o.kind === 7) e.push([o.id, 7, X, Y, o.opened ? 1 : 0]);
-          else if (o.kind === 8) {
-            const left = o.exposedAt ? Math.max(0, Math.round((o.exposedAt + BOX_REVEAL_MIN * 60_000 - Date.now()) / 1000)) : 0;
-            e.push([BOX_ENT + o.id, 8, X, Y, o.v, +o.rot.toFixed(2), o.exposedAt ? 1 : 0, o.acc === p.acc ? 1 : 0, left]);
-          }
+          if (o === p || d2(p, o) > AOI ** 2) continue;
+          if (o.kind === 1 && !o.alive) continue;
+          let c = cache.get(o);
+          if (!c) { const en = this.entOf(o, p); c = [en, o.kind === 8 ? '' : en.join('|')]; if (o.kind !== 8) cache.set(o, c); }   // 保管箱は見る人で中身が変わる
+          let en = c[0];
+          if (o.kind === 1) { seenP.add(o.id); if (!p.knownP.has(o.id)) en = [...en, 'frame', o.color, o.name, (o.skin ?? -1) >= 0 ? (o.skin ?? 0) + (o.shiny ? 1000 : 0) : -1, o.lvl ?? 1]; }   // 初めて見る相手だけ名前など。輝く個体は +1000
+          e.push(en); keys.push(en === c[0] && c[1] ? c[1] : en.join('|'));
         }
         const now = new Set<number>(), g: number[] = [];
         for (const b of bgrid.near(p.x, p.y, AOI + 300)) {
           now.add(b.id);
-          if (!p.knownB.has(b.id)) { p.knownB.add(b.id); e.push([b.id, 2, Math.round(b.x), Math.round(b.y), Math.round(b.vx), Math.round(b.vy), b.fromPlayer ? b.owner : 0]); }
+          if (!p.knownB.has(b.id)) { p.knownB.add(b.id); e.push([b.id, 2, Math.round(b.x), Math.round(b.y), Math.round(b.vx), Math.round(b.vy), b.fromPlayer ? b.owner : 0]); keys.push(''); }
         }
         for (const id of p.knownB) if (!now.has(id)) { p.knownB.delete(id); g.push(id); }
         p.knownP = seenP;
@@ -1324,9 +1341,10 @@ export class World {
         };
         // 通信を軽くする: 前回と同じ実体・同じ値は送らない（画面側は前回の値を使い続ける）
         const sentE = (p.sentE ??= new Map()), out: Ent[] = [], vis = new Set<number>();
-        for (const en of e) {
+        for (let i = 0; i < e.length; i++) {
+          const en = e[i];
           if (en[1] === 2) { out.push(en); continue; }
-          const id = en[0] as number, js = en.join('|'); vis.add(id);
+          const id = en[0] as number, js = keys[i]; vis.add(id);
           if (sentE.get(id) !== js) { sentE.set(id, js); out.push(en); }
         }
         const x: number[] = []; for (const id of sentE.keys()) if (!vis.has(id)) { sentE.delete(id); x.push(id); }

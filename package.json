@@ -11,11 +11,13 @@
     "build:client": "vite build",
     "build:server": "esbuild server/main.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/server.mjs",
     "start": "node dist/server.mjs",
-    "test": "tsx tests/rules.test.ts",
+    "test": "tsx tests/rules.test.ts && tsx tools/fuzz.ts 4000",
     "bots": "tsx tools/bots.ts",
     "sim": "tsx tools/sim.ts",
     "typecheck": "tsc --noEmit",
-    "audio": "python3 tools/audio/music.py && python3 tools/audio/sfx.py"
+    "audio": "python3 tools/audio/music.py && python3 tools/audio/sfx.py",
+    "bench": "tsx tools/bench.ts",
+    "fuzz": "tsx tools/fuzz.ts 20000 v"
   },
   "dependencies": {
     "@fontsource/orbitron": "^5.3.1",

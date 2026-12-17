@@ -2,7 +2,7 @@
 import { RARITY_LV, safeFor } from '../shared/progress';
 import { type Cargo, rarityOdds, CHEST_SLOTS, FUEL_KG, KIND_JA, LOADOUT_SLOTS, RARITY, RARITY_COLOR, SLOTS, SLOT_JA, STAT_JA, item, ITEMS, RECIPES, SHOP_ALWAYS, dailyShop, fuelKg, isAmmo, itemName, shipStats, shopPrice } from '../shared/defs';
 import { clearPick, paint, setupPick } from './pick';
-import { S, el } from './state';
+import { S, el, stn as st } from './state';
 import { icon } from './icons';
 import { shipPanel } from './inv';
 
@@ -44,7 +44,6 @@ export function feed(text: string, kind: '' | 'ok' | 'bad' | 'chat' = '') {
 
 /* ---------- 共通の部品 ---------- */
 const btn = (label: string, on: () => void, cls = '', disabled = false) => el('button', { class: cls, onclick: on, disabled }, label);
-const st = (k: string, extra: object = {}) => S.send({ t: 'st', k, ...extra });
 const row = (...kids: (Node | string | null | false)[]) => el('div', { class: 'mrow' }, ...kids);
 /* ---------- 選択シート（アイテムをタップしたときの操作） ---------- */
 /** key を渡すとアイテムの詳細（レアリティ・付ける場所・性能と個体値）も出す */

@@ -5,11 +5,10 @@ import { RARITY, RARITY_COLOR, item, itemName } from '../shared/defs';
 import { RATING_START, RARITY_JA_MAX, TIERS, ratingGain, rewardFor, scaleFor, tierOf } from '../shared/rank';
 import type { RankRow } from '../shared/protocol';
 import { icon } from './icons';
-import { S, el } from './state';
+import { COLOR_CSS as HEX, S, el } from './state';
 import { sfx } from './audio';
 
 const $ = (s: string) => document.querySelector(s) as HTMLElement;
-const HEX: Record<string, string> = { red: '#ff5d5d', blue: '#4fb3ff', green: '#5be37d', yellow: '#ffcf3f', purple: '#c77dff', pink: '#ff8fd0', cyan: '#3fe0d0', orange: '#ff9a3c' };
 let tab: 'now' | 'last' | 'reward' = 'now', timer = 0;
 export const rankOpen = () => !$('#rank').classList.contains('hide');
 

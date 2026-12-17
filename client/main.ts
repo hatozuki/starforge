@@ -9,7 +9,7 @@ import { angDiff, stepShip, type Input, type MoveEnv, type ShipState } from '../
 import { DUNGEONS, DUNGEON_LABEL, FACILITIES, FAC_COLOR, FAC_DESC, FAC_LABEL, PCELL, STATIONS, propHit, propsInCell, propsNear, safeAt, type FacKind } from '../shared/world';
 import { DIR_SLOT, baseOf, item, itemName, kg, shipStats, weaponGroups } from '../shared/defs';
 import type { Ent, GameEvent, SSnap, ServerMsg } from '../shared/protocol';
-import { S, clearedLeftMin, clearedText, el } from './state';
+import { $, COLOR_HEX as HEX, S, clearedLeftMin, clearedText, el } from './state';
 import { ensureTracer, killFx, makeSkinFx, skinGlow, skinKey, skinKeyShiny, warpFx, type SkinFxInst } from './skins';
 import { hasTracer } from '../shared/progress';
 import { COLOR_HEX, KIND_COLOR, closeMap, coord, drawMap, mapOpen, openMap, setupMap } from './map';
@@ -31,7 +31,6 @@ import { ENEMY_TYPES } from '../shared/enemies';
 import { RARITY, RARITY_COLOR } from '../shared/defs';
 import { chestIsBox, chestIsDrop, chestOpen, closeChest, closeInv, invOpen, openChest, openInv, renderChest, renderInv } from './inv';
 
-const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T;
 const store = {
   get: (k: string, d = '') => { try { return localStorage.getItem(k) ?? d; } catch { return d; } },
   set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* 保存できない環境でも遊べる */ } },
@@ -66,7 +65,6 @@ function lockLandscape() {
   const o = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
   document.documentElement.requestFullscreen?.({ navigationUI: 'hide' } as FullscreenOptions).then(() => o.lock?.('landscape')).catch(() => {}).finally(() => setTimeout(applyOrientation, 300));
 }
-const HEX: Record<string, number> = { red: 0xff5d5d, blue: 0x4fb3ff, green: 0x5be37d, yellow: 0xffcf3f, purple: 0xc77dff, pink: 0xff8fd0, cyan: 0x3fe0d0, orange: 0xff9a3c };
 // 接続先: ?server=wss://... > ビルド時の VITE_SERVER_URL > この画面と同じ場所
 // ?server= は開発用。ログインの鍵を他のサーバーへ送らされないよう、自分の端末（localhost）だけ受け付ける
 const qServer = new URLSearchParams(location.search).get('server') ?? '';
@@ -549,17 +547,29 @@ function autoAim(dir?: number, cone = Math.PI): number | null {
 /* ================= 描画（Phaser） ================= */
 interface View { t?: number; fx?: SkinFxInst | null; fxSkin?: number; spr: Phaser.GameObjects.Image; flame?: Phaser.GameObjects.Image; label?: Phaser.GameObjects.Text; bar?: Phaser.GameObjects.Graphics; ring?: Phaser.GameObjects.Graphics; }
 /** バリアを付けた方向（1前 2右 4後ろ 8左）に青い弧を描く */
+/**
+ * 図形は形が変わった時だけ (0,0) を中心に描き直し、毎フレームは位置と向きだけ動かす（描き直しは重い）
+ * key が前回と同じなら draw は呼ばない
+ */
+function shape(g: Phaser.GameObjects.Graphics, key: string | number, draw: (g: Phaser.GameObjects.Graphics) => void) {
+  const o = g as Phaser.GameObjects.Graphics & { _k?: string | number };
+  if (o._k !== key) { o._k = key; g.clear(); draw(g); }
+  return g;
+}
 function drawBarrier(g: Phaser.GameObjects.Graphics, x: number, y: number, a: number, bits: number) {
-  g.clear(); if (!bits) return;
-  for (let i = 0; i < 4; i++) if (bits & (1 << i)) {
-    const c = a + i * Math.PI / 2;
-    g.lineStyle(3, 0x7fd4ff, 0.75).beginPath().arc(x, y, 40, c - 0.65, c + 0.65).strokePath();
-    g.lineStyle(8, 0x7fd4ff, 0.15).beginPath().arc(x, y, 40, c - 0.65, c + 0.65).strokePath();
-  }
+  shape(g, bits, g => {
+    for (let i = 0; i < 4; i++) if (bits & (1 << i)) {
+      const c = i * Math.PI / 2;
+      g.lineStyle(3, 0x7fd4ff, 0.75).beginPath().arc(0, 0, 40, c - 0.65, c + 0.65).strokePath();
+      g.lineStyle(8, 0x7fd4ff, 0.15).beginPath().arc(0, 0, 40, c - 0.65, c + 0.65).strokePath();
+    }
+  }).setPosition(x, y).setRotation(a);
 }
 const myBarrier = () => DIR_SLOT.reduce((b, s, i) => b | (S.prof.equip[s] && baseOf(S.prof.equip[s]!) === 'barrier' ? 1 << i : 0), 0);
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const rngLite = (seed: number) => { let t = seed; return () => { t = (t * 1103515245 + 12345) >>> 0; return t / 4294967296; }; };
+/** 文字の色を変える。Phaser は色を設定するたびに文字の絵を作り直すので、変わる時だけにする */
+const tcol = (t: Phaser.GameObjects.Text, c: string) => { if (t.style.color !== c) t.setColor(c); return t; };
 const lerpAng = (a: number, b: number, t: number) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return a + d * t; };
 
 class Space extends Phaser.Scene {
@@ -570,6 +580,11 @@ class Space extends Phaser.Scene {
   meSpr!: Phaser.GameObjects.Image; meFlame!: Phaser.GameObjects.Image; meRing!: Phaser.GameObjects.Graphics; aimG!: Phaser.GameObjects.Graphics;
   meFx: SkinFxInst | null = null; meFxSkin = -2;
   dLabels: { d: typeof DUNGEONS[number]; t: Phaser.GameObjects.Text; s: Phaser.GameObjects.Image }[] = [];
+  /** 画面の外なら描かない図形（Phaser は図形の中身を毎フレーム描き直すので、見えない物は止める） */
+  culls: { objs: Phaser.GameObjects.Graphics[]; x0: number; y0: number; x1: number; y1: number }[] = [];
+  cullG(add: <T extends Phaser.GameObjects.GameObject>(o: T) => T, x0: number, y0: number, x1: number, y1: number) {
+    const g = add(this.add.graphics()); this.culls.push({ objs: [g], x0, y0, x1, y1 }); return g;
+  }
   constructor() { super('space'); }
   preload() {
     for (const c of COLORS) this.load.image(`frame_${c}`, `assets/ships/frame_${c}_128.png`);
@@ -635,14 +650,14 @@ class Space extends Phaser.Scene {
   }
   /** 部屋（宇宙・ダンジョン・コロシアム）の地形を作り直す */
   buildRoom() {
-    for (const o of this.roomObjs) o.destroy(); this.roomObjs = []; this.dLabels = []; this.spin = [];
+    for (const o of this.roomObjs) o.destroy(); this.roomObjs = []; this.dLabels = []; this.spin = []; this.culls = [];
     for (const a of this.propObjs.values()) for (const o of a) o.destroy(); this.propObjs.clear();
     for (const v of this.views.values()) this.dropView(v); this.views.clear();
     const L = S.layout, add = <T extends Phaser.GameObjects.GameObject>(o: T) => { this.roomObjs.push(o); return o; };
     if (L.kind === 'space') {
-      const g = add(this.add.graphics());
       this.spin = [];
       for (const s of STATIONS) {
+        const g = this.cullG(add, s.x - s.safeR - 20, s.y - s.safeR - 20, s.x + s.safeR + 20, s.y + s.safeR + 20);   // 拠点ごとに分けて、画面に入っている拠点だけ描く
         // セーフティの境界: 薄い膜と、点線の光る縁
         g.fillStyle(0x5be37d, 0.025).fillCircle(s.x, s.y, s.safeR);
         for (let i = 0; i < 120; i++) { const a0 = (i / 120) * Math.PI * 2; g.lineStyle(i % 6 === 0 ? 10 : 5, 0x5be37d, i % 6 === 0 ? 0.7 : 0.35).beginPath().arc(s.x, s.y, s.safeR, a0, a0 + Math.PI / 150).strokePath(); }
@@ -680,9 +695,23 @@ class Space extends Phaser.Scene {
       // 床: 金属パネルの模様にテーマの色を掛ける
       const lift = (c: number, k: number) => (Math.min(255, ((c >> 16) & 255) * k) << 16) | (Math.min(255, ((c >> 8) & 255) * k) << 8) | Math.min(255, (c & 255) * k);
       g.setDepth(-5); add(this.add.tileSprite(0, 0, L.w, L.h, 'floor').setOrigin(0).setTint(lift(th[0], 2.2)).setAlpha(0.95).setDepth(-6));
-      for (const w of L.walls) g.fillStyle(0x000000, 0.45).fillRect(w.x + 12, w.y + 16, w.w, w.h);
-      const wg = add(this.add.graphics().setDepth(-4)), eg = add(this.add.graphics().setDepth(-3).setBlendMode(Phaser.BlendModes.ADD));
+      // 壁は区画ごとのまとまりに分け、画面に入っている区画だけ描く（大きなダンジョンでも軽く）
+      const CH = 1200, chunks = new Map<number, { sh: Phaser.GameObjects.Graphics; wg: Phaser.GameObjects.Graphics; eg: Phaser.GameObjects.Graphics; b: Space['culls'][number] }>();
+      const chunkOf = (w: { x: number; y: number; w: number; h: number }) => {
+        const k = Math.floor((w.x + w.w / 2) / CH) * 1000 + Math.floor((w.y + w.h / 2) / CH);
+        let c = chunks.get(k);
+        if (!c) {
+          const sh = add(this.add.graphics().setDepth(-5)), wg = add(this.add.graphics().setDepth(-4)), eg = add(this.add.graphics().setDepth(-3).setBlendMode(Phaser.BlendModes.ADD));
+          const b = { objs: [sh, wg, eg], x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }; this.culls.push(b);
+          chunks.set(k, (c = { sh, wg, eg, b }));
+        }
+        const b = c.b; b.x0 = Math.min(b.x0, w.x - 8); b.y0 = Math.min(b.y0, w.y - 8); b.x1 = Math.max(b.x1, w.x + w.w + 20); b.y1 = Math.max(b.y1, w.y + w.h + 24);
+        return c;
+      };
+      for (const w of L.walls) chunkOf(w).sh.fillStyle(0x000000, 0.45).fillRect(w.x + 12, w.y + 16, w.w, w.h);
+      const eg = add(this.add.graphics().setDepth(-3).setBlendMode(Phaser.BlendModes.ADD));   // 外周の縁（常に一部が見える）
       for (const w of L.walls) {
+        const { wg, eg } = chunkOf(w);
         wg.fillStyle(th[1]).fillRect(w.x, w.y, w.w, w.h).fillStyle(th[2]).fillRect(w.x + 6, w.y + 6, Math.max(0, w.w - 12), Math.max(0, w.h - 12));
         wg.fillStyle(0xffffff, 0.07).fillRect(w.x + 6, w.y + 6, Math.max(0, w.w - 12), 4).fillStyle(0x000000, 0.25).fillRect(w.x + 6, w.y + w.h - 10, Math.max(0, w.w - 12), 4);
         if (w.w > 60 && w.h > 60) { wg.lineStyle(2, 0x000000, 0.25); for (let x = w.x + 40; x < w.x + w.w - 20; x += 60) wg.lineBetween(x, w.y + 8, x, w.y + w.h - 8); }
@@ -754,6 +783,7 @@ class Space extends Phaser.Scene {
     }
     if (alive && TOUCH && touch.w) { this.aimG.lineStyle(3, 0xffb547, 0.35); this.aimG.lineBetween(mx + Math.cos(me.a) * 40, my + Math.sin(me.a) * 40, mx + Math.cos(me.a) * 420, my + Math.sin(me.a) * 420); }
     if (alive && !TOUCH) { this.aimG.lineStyle(2, 0xffffff, 0.18); this.aimG.lineBetween(mx + Math.cos(me.a) * 40, my + Math.sin(me.a) * 40, mx + Math.cos(me.a) * 300, my + Math.sin(me.a) * 300); }
+    { const v = this.cameras.main.worldView; for (const c of this.culls) { const on = c.x1 > v.x && c.x0 < v.right && c.y1 > v.y && c.y0 < v.bottom; for (const o of c.objs) if (o.visible !== on) o.setVisible(on); } }
     for (const o of this.dLabels) {
       const near = Math.abs(o.d.x - mx) < 2500 && Math.abs(o.d.y - my) < 2000; o.s.setVisible(near); o.t.setVisible(near);
       if (near) {   // 攻略済みなら、入口の名前の下にリセットまでの時間
@@ -787,8 +817,8 @@ class Space extends Phaser.Scene {
         const mine = !!eb[7], exposed = !!eb[6], left = Number(eb[8]) || 0;
         // 偽装が解けたら、だれにでも普通のチェストに見える
         if (exposed) v.spr.setTexture('chest').setScale(1.5).setRotation(0); else v.spr.setTexture(`wreck${eb[4]}`).setScale(92 / 128).setRotation(Number(eb[5]));
-        v.ring!.clear(); if (mine && !exposed) v.ring!.lineStyle(3, 0xffb547, 0.85).strokeCircle(x, yy, 58);
-        v.label!.setPosition(x, yy - 62).setScale(1 / cam.zoom).setColor(exposed ? '#ffd36a' : '#ffd9a0')
+        shape(v.ring!, mine && !exposed ? 1 : 0, g => { if (mine && !exposed) g.lineStyle(3, 0xffb547, 0.85).strokeCircle(0, 0, 58); }).setPosition(x, yy);
+        tcol(v.label!.setPosition(x, yy - 62).setScale(1 / cam.zoom), exposed ? '#ffd36a' : '#ffd9a0')
           .setText(exposed ? (left > 0 ? `チェスト　あと ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} で開けられる` : 'チェスト（開けられる）') + (mine ? '・自分の' : '') : mine ? '自分の保管箱' : '');
       }
       if (type === 5) v.spr.setAlpha(0.5 + 0.5 * Math.sin(performance.now() / 150));
@@ -800,19 +830,21 @@ class Space extends Phaser.Scene {
         { const pm = pmeta.get(id); v.label!.setText(`Lv${pm?.lv ?? 1} ${pm?.name ?? ''}` + (idle ? '  [放置中・無敵]' : '')); if (pm) { const tk = pm.shiny && pm.skin >= 0 ? skinKeyShiny(this, pm.skin) : skinKey(this, pm.skin, pm.color); if (v.spr.texture.key !== tk) v.spr.setTexture(tk); const fk = pm.skin + (pm.shiny ? 1000 : 0); if (v.fxSkin !== fk) { v.fx?.destroy(); v.fx = makeSkinFx(this, pm.skin, pm.shiny); v.fxSkin = fk; v.spr.clearTint(); } v.fx?.update(x, yy, v.spr.rotation, mv, dt, v.spr, stage); } }
         v.flame!.setVisible(mv).setTexture(boost ? 'flameB' : 'flame').setPosition(x - Math.cos(v.spr.rotation) * 22, yy - Math.sin(v.spr.rotation) * 22).setRotation(v.spr.rotation);
         const team = eb[8] as number;
-        v.label!.setPosition(x, yy - 46).setScale(1 / cam.zoom).setColor(team ? (team === S.team ? '#7fd4ff' : '#ff8a8a') : '#ffffff');
+        tcol(v.label!.setPosition(x, yy - 46).setScale(1 / cam.zoom), team ? (team === S.team ? '#7fd4ff' : '#ff8a8a') : '#ffffff');
         drawBarrier(v.ring!, x, yy, v.spr.rotation, Number(eb[7]) || 0);
       }
       if (v.bar) {
         const ET = type === 3 ? ENEMY_TYPES[eb[6] as number] : undefined;
         if (ET) {                   // 敵: 装備のレアリティの輪、シールドで守られている間は青い膜
-          const gr = Number(eb[7]) || 0; v.ring!.clear();
-          if (gr >= 1) v.ring!.lineStyle(gr >= 3 ? 4 : 2, Phaser.Display.Color.HexStringToColor(RARITY_COLOR[gr]).color, 0.85).strokeCircle(x, yy, ET.r + 8);
-          if (eb[8]) v.ring!.fillStyle(0x7fd4ff, 0.18).fillCircle(x, yy, ET.r + 14).lineStyle(2, 0x7fd4ff, 0.7).strokeCircle(x, yy, ET.r + 14);
+          const gr = Number(eb[7]) || 0, shd = !!eb[8];
+          shape(v.ring!, gr * 2 + (shd ? 1 : 0), g => {
+            if (gr >= 1) g.lineStyle(gr >= 3 ? 4 : 2, Phaser.Display.Color.HexStringToColor(RARITY_COLOR[gr]).color, 0.85).strokeCircle(0, 0, ET.r + 8);
+            if (shd) g.fillStyle(0x7fd4ff, 0.18).fillCircle(0, 0, ET.r + 14).lineStyle(2, 0x7fd4ff, 0.7).strokeCircle(0, 0, ET.r + 14);
+          }).setPosition(x, yy);
           v.label?.setPosition(x, yy - ET.r - (ET.boss ? 46 : 30)).setScale(1 / cam.zoom);
         }
         const hp = (eb[5] as number) / 100, wd = ET ? (ET.boss ? 180 : Math.max(40, ET.r * 2)) : 44, off = ET ? ET.r + (ET.boss ? 26 : 14) : 34;
-        v.bar.clear().fillStyle(0x000000, .5).fillRect(x - wd / 2, yy - off, wd, 5).fillStyle(hp > .5 ? 0x5be37d : hp > .25 ? 0xffcf3f : 0xff5d5d).fillRect(x - wd / 2, yy - off, wd * hp, 5);
+        shape(v.bar, hp * 1000 + wd, g => g.fillStyle(0x000000, .5).fillRect(-wd / 2, -off, wd, 5).fillStyle(hp > .5 ? 0x5be37d : hp > .25 ? 0xffcf3f : 0xff5d5d).fillRect(-wd / 2, -off, wd * hp, 5)).setPosition(x, yy);
       }
     }
     for (const [id, v] of this.views) if (!seen.has(id)) { this.dropView(v); this.views.delete(id); }

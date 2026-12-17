@@ -39,3 +39,13 @@ export function clearedLeftMin(id: number) {
   const left = at - (Date.now() + S.clockSkew); return left > 0 ? Math.ceil(left / 60_000) : 0;
 }
 export const clearedText = (id: number) => { const m = clearedLeftMin(id); return m ? `攻略済み・あと${m}分でリセット` : ''; };
+
+/** 画面の部品を探す */
+export const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
+/** 機体カラーの色（数値と CSS の文字） */
+export const COLOR_HEX: Record<string, number> = { red: 0xff5d5d, blue: 0x4fb3ff, green: 0x5be37d, yellow: 0xffcf3f, purple: 0xc77dff, pink: 0xff8fd0, cyan: 0x3fe0d0, orange: 0xff9a3c };
+export const COLOR_CSS: Record<string, string> = Object.fromEntries(Object.entries(COLOR_HEX).map(([k, v]) => [k, '#' + v.toString(16).padStart(6, '0')]));
+/** サーバーへ: その場での行動 / 拠点での操作 / 持ち物の移動 */
+export const act = (k: string, extra: object = {}) => S.send({ t: 'act', k, ...extra });
+export const stn = (k: string, extra: object = {}) => S.send({ t: 'st', k, ...extra });
+export const moveItem = (def: string, from: string, to: string, n: number) => act('move', { def, from, to, n });
