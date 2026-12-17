@@ -263,7 +263,7 @@ export function canFit(c: Cargo, def: string, want: number, slotCap: number, kgC
 }
 /** 古いアイテム名 → 新しいアイテム名（v1.5で拡張チップを分けた） */
 export const RENAMED: Record<string, string> = { chip_safe: 'chip_bank_slot', chip_cargo: 'chip_cargo_slot', chip_tank: 'chip_tank_kg' };
-export const CHEST_SLOTS = 10;    // 拠点の物資保管倉庫のマス（少量だけ。たくさんはハザードの保管箱へ）
+export const CHEST_SLOTS = 20;    // 拠点の物資保管倉庫のマス（少量だけ。たくさんはハザードの保管箱へ）
 export const BOX_SLOTS = 15;      // ハザードに置く保管箱のマス
 export const MAX_BOXES = 3;       // 1人が置ける保管箱の数
 export const BOX_REVEAL_MIN = 5;  // 攻撃されて偽装が解けてから、中身が誰でも回収できるようになるまで（分）

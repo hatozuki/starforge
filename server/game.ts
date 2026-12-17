@@ -426,7 +426,7 @@ export class World {
     this.toast(p, `製作: ${itemName(r.out)}×${r.n * times}` + (outs.length ? `（${outs.map(k => RARITY[item(k)?.rarity ?? 0]).join('・')}）` : '')
       + `${dest === 'cargo' ? '　→ 倉庫がいっぱいなので戦利品・物資保管庫へ' : '　→ 物資保管倉庫へ'}${from.length ? `（${from.join('・')}の材料も使った）` : ''}`);
   }
-  /** 物資保管倉庫（10マス）に入るか。製作は材料が減る分も考える */
+  /** 物資保管倉庫（20マス）に入るか。製作は材料が減る分も考える */
   /** 買った物を入れる場所: 物資保管倉庫に入ればそこ、いっぱいなら手持ちの戦利品・物資保管庫 */
   private buyDest(p: Player, items: [string, number][]): 'storage' | 'cargo' {
     const fits = (c: Cargo, slots: number, kgCap: number) => { const t = { ...c }; for (const [d, n] of items) t[d] = (t[d] ?? 0) + n; return slotsUsed(t) <= slots && kg(t) <= kgCap + 1e-9; };

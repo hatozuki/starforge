@@ -154,7 +154,7 @@ function pickPart(slot: Slot) {
 }
 
 /* =========================== 物資保管倉庫・ハザードの保管箱（チェスト） =========================== */
-/** どちらを開いているか: 'storage' = 拠点の物資保管倉庫(10マス)、'box' = ハザードに置いた自分の保管箱(15マス) */
+/** どちらを開いているか: 'storage' = 拠点の物資保管倉庫(20マス)、'box' = ハザードに置いた自分の保管箱(15マス) */
 let chestMode: 'storage' | 'box' | 'drop' = 'storage';
 export function openChest(mode: 'storage' | 'box' | 'drop' = 'storage') { chestMode = mode; closeInv(); clearPick(); $('#chest').classList.remove('hide'); renderChest(); }
 export function closeChest() { $('#chest').classList.add('hide'); closeSheet(); clearPick(); }
