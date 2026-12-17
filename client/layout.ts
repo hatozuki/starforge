@@ -3,13 +3,14 @@
  * ボタンをドラッグで動かし、タップで選んで大きさを変える。保存すると端末に残る
  */
 import { $, el } from './state';
+import { appSize, viewSize } from './viewport';
 import { CTL_JA, DEFAULT_LAYOUT, saveSettings, settings, type Ctl, type Place } from './settings';
 import { sfx } from './audio';
 
 const ELS: Record<Ctl, string> = { stick: '#stickL', atk0: '#atk0', atk1: '#atk1', atk2: '#atk2', boost: '#boostBtn', act: '#hudB' };
 let rotatedFn = () => false;
 export function setupLayout(isRotated: () => boolean) { rotatedFn = isRotated; addEventListener('resize', () => applyLayout()); }
-const appW = () => (rotatedFn() ? innerHeight : innerWidth), appH = () => (rotatedFn() ? innerWidth : innerHeight);
+const appW = () => appSize()[0], appH = () => appSize()[1];
 /** スマホの小さい画面では全体を少し小さくする */
 const base = () => (document.body.classList.contains('phone') ? 0.86 : 1);
 
@@ -79,7 +80,7 @@ function down(e: PointerEvent) {
   if (!editing || !t || (e.target as HTMLElement).closest('#layEd')) return;
   e.preventDefault(); e.stopImmediatePropagation();
   const k = t.dataset.ctl as Ctl, p = editing.L[k], W = appW(), H = appH();
-  const to = (ev: PointerEvent) => rotatedFn() ? { x: ev.clientY, y: innerWidth - ev.clientX } : { x: ev.clientX, y: ev.clientY };
+  const to = (ev: PointerEvent) => rotatedFn() ? { x: ev.clientY, y: viewSize()[0] - ev.clientX } : { x: ev.clientX, y: ev.clientY };
   const s0 = to(e), px = p.x, py = p.y; let moved = false;
   const rc = t.getBoundingClientRect(), hw = (rotatedFn() ? rc.height : rc.width) / 2 / W, hh = (rotatedFn() ? rc.width : rc.height) / 2 / H;   // 画面からはみ出さない
   editing.sel = k; refresh(); sfx('ui_click');

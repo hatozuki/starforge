@@ -8,6 +8,7 @@
 import { item, itemName, isAmmo, fitsSlot, RARITY, RARITY_COLOR, type Slot } from '../shared/defs';
 import { icon } from './icons';
 import { S, act, el, moveItem as move } from './state';
+import { viewSize } from './viewport';
 import { closeSheet, itemInfo, sheet } from './ui';
 import { sfx } from './audio';
 
@@ -144,7 +145,7 @@ export function paint() {
 /* ---------- 詳細カードは好きな場所へ動かせる（動かした場所をずっと使う） ---------- */
 const POS_KEY = 'sf_pickinfo';
 const rotated = () => document.documentElement.classList.contains('rot');
-const toApp = (x: number, y: number) => (rotated() ? { x: y, y: innerWidth - x } : { x, y });
+const toApp = (x: number, y: number) => (rotated() ? { x: y, y: viewSize()[0] - x } : { x, y });
 function savedPos(): { x: number; y: number } | null { try { return JSON.parse(localStorage.getItem(POS_KEY) || 'null'); } catch { return null; } }
 function placeInfo(c: HTMLElement) {
   const p = savedPos(); if (!p || !root) return;

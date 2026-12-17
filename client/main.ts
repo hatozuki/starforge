@@ -9,6 +9,7 @@ import { angDiff, stepShip, type Input, type MoveEnv, type ShipState } from '../
 import { DUNGEONS, DUNGEON_LABEL, FACILITIES, FAC_COLOR, FAC_DESC, FAC_LABEL, PCELL, STATIONS, propHit, propsInCell, propsNear, safeAt, type FacKind } from '../shared/world';
 import { DIR_SLOT, baseOf, item, itemName, kg, shipStats, weaponGroups } from '../shared/defs';
 import type { Ent, GameEvent, SSnap, ServerMsg } from '../shared/protocol';
+import { IOS_APP, STANDALONE, appSize, viewSize } from './viewport';
 import { $, COLOR_HEX as HEX, S, clearedLeftMin, clearedText, el } from './state';
 import { ensureTracer, killFx, makeSkinFx, skinGlow, skinKey, skinKeyShiny, warpFx, type SkinFxInst } from './skins';
 import { hasTracer } from '../shared/progress';
@@ -44,13 +45,15 @@ const TOUCH = matchMedia('(pointer: coarse)').matches;
 let rotated = false;
 let game: Phaser.Game | null = null;
 /** 画面上の点 → 横画面にしたアプリの中の点 */
-export function toApp(x: number, y: number) { return rotated ? { x: y, y: innerWidth - x } : { x, y }; }
+export function toApp(x: number, y: number) { return rotated ? { x: y, y: viewSize()[0] - x } : { x, y }; }
 function applyOrientation() {
-  rotated = TOUCH && innerHeight > innerWidth;
-  const W = rotated ? innerHeight : innerWidth, H = rotated ? innerWidth : innerHeight;
+  const [vw, vh] = viewSize();
+  rotated = TOUCH && vh > vw;
+  const W = rotated ? vh : vw, H = rotated ? vw : vh;
   document.documentElement.classList.toggle('rot', rotated);
   const b = document.body.style;
-  if (rotated) { b.width = W + 'px'; b.height = H + 'px'; b.transform = `translate(${innerWidth}px,0) rotate(90deg)`; }
+  if (rotated) { b.width = W + 'px'; b.height = H + 'px'; b.transform = `translate(${vw}px,0) rotate(90deg)`; }
+  else if (IOS_APP && STANDALONE && TOUCH) { b.width = W + 'px'; b.height = H + 'px'; b.transform = ''; }
   else { b.width = b.height = b.transform = ''; }
   document.documentElement.style.setProperty('--vw', W / 100 + 'px'); document.documentElement.style.setProperty('--vh', H / 100 + 'px');
   document.body.classList.toggle('phone', TOUCH && H <= 520);
@@ -307,7 +310,7 @@ const targetDelay = () => Math.min(0.35, Math.max(0.12, SNAP_EVERY / TICK_HZ + j
 
 /* ================= 入力（PCとスマホ） ================= */
 const keys: Record<string, boolean> = {};
-const mouse = { x: innerWidth / 2, y: innerHeight / 2, l: false, r: false };
+const mouse = { x: viewSize()[0] / 2, y: viewSize()[1] / 2, l: false, r: false };
 /** スマホの操作の状態。w = 押している攻撃ボタン(ビット)、manual = 引っぱって狙っている */
 const touch = { mx: 0, my: 0, aim: 0, w: 0, manual: false, boost: false };
 const typing = (e: Event) => ['INPUT', 'SELECT', 'TEXTAREA'].includes((e.target as HTMLElement).tagName);
@@ -901,7 +904,7 @@ class Space extends Phaser.Scene {
 
 function startGame() {
   if (game) { scene?.buildRoom(); return; }
-  game = new Phaser.Game({ type: Phaser.AUTO, parent: 'game', transparent: true, scale: { mode: Phaser.Scale.NONE, width: rotated ? innerHeight : innerWidth, height: rotated ? innerWidth : innerHeight },   // 大きさは applyOrientation で合わせる（回していると親の大きさが逆に見えるため）
+  game = new Phaser.Game({ type: Phaser.AUTO, parent: 'game', transparent: true, scale: { mode: Phaser.Scale.NONE, width: appSize()[0], height: appSize()[1] },   // 大きさは applyOrientation で合わせる（回していると親の大きさが逆に見えるため）
     fps: { target: 60, limit: settings.gfx.fps === 30 ? 30 : 0 }, render: { antialias: true, powerPreference: 'high-performance' }, scene: [Space], input: { keyboard: false, mouse: false, touch: false } });
 }
 
@@ -1000,7 +1003,7 @@ setInterval(() => {
   if (inSpace && S.waypoint && y.alive) {
     const dx = S.waypoint.x - me.x, dy = S.waypoint.y - me.y, dist = Math.hypot(dx, dy), a = Math.atan2(dy, dx);
     wp.classList.toggle('hide', dist < 300);
-    const r = Math.min(innerWidth, innerHeight) * 0.22;
+    const r = Math.min(...viewSize()) * 0.22;
     ($('#wp i') as HTMLElement).style.transform = `translate(${Math.cos(a) * r}px,${Math.sin(a) * r}px) rotate(${a}rad)`;
     const t = $('#wpTxt'); t.textContent = `${Math.round(dist / 100)}`; t.style.left = `${Math.cos(a) * (r + 24)}px`; t.style.top = `${Math.sin(a) * (r + 24)}px`;
   } else wp.classList.add('hide');
