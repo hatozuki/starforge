@@ -40,30 +40,40 @@ export const safeFor = (rarity: number | undefined, lv: number) => rarity === un
 /** スキンの模様（描き方は画面側の skins.ts） */
 export type Pattern = 'plain' | 'stripe' | 'camo' | 'digi' | 'carbon' | 'hex' | 'tiger' | 'flame' | 'bolt' | 'nebula'
   | 'stars' | 'circuit' | 'checker' | 'chevron' | 'splat' | 'fade' | 'chrome' | 'gold' | 'stealth' | 'holo';
-export interface Series { id: Pattern; name: string; tier: number; src: 'level' | 'drop' | 'ach'; }
-/** 20の柄。tier は珍しさ（0=よく出る 〜 4=とても珍しい） */
+/** 機体の形。base = 標準の機体の絵を塗り替える。それ以外は形から描く */
+export type Hull = 'base' | 'dart' | 'delta' | 'twin' | 'xwing' | 'manta' | 'hornet' | 'gunship' | 'crescent' | 'trident'
+  | 'needle' | 'phoenix' | 'shard' | 'ring' | 'star' | 'arrow' | 'stealth' | 'royal' | 'prism';
+/** ゲーム中に動くエフェクト */
+export type SkinFx = 'none' | 'thruster' | 'glow' | 'pulse' | 'sparks' | 'afterimage' | 'flames' | 'stardust' | 'shine' | 'cloak' | 'aura' | 'holo';
+export const FX_JA: Record<SkinFx, string> = {
+  none: '', thruster: '双発エンジンの光', glow: '機体が淡く光る', pulse: '光の波紋', sparks: '電撃がほとばしる', afterimage: '残像',
+  flames: '不死鳥の炎', stardust: '星屑の航跡', shine: '鏡面のきらめき', cloak: '光学迷彩のゆらぎ', aura: '黄金のオーラ', holo: '七色に変わる・残像',
+};
+export interface Series { id: Pattern; name: string; tier: number; src: 'level' | 'drop' | 'ach'; hull: Hull; fx: SkinFx; }
+/** 20の柄。tier は珍しさ（0=よく出る 〜 4=とても珍しい）。並び（番号）はスキンの id に使うので変えない */
 export const SERIES: Series[] = [
-  { id: 'plain', name: '標準塗装', tier: 0, src: 'level' },
-  { id: 'stripe', name: 'レーシングストライプ', tier: 0, src: 'level' },
-  { id: 'camo', name: '迷彩', tier: 0, src: 'drop' },
-  { id: 'digi', name: 'デジタル迷彩', tier: 1, src: 'drop' },
-  { id: 'carbon', name: 'カーボン', tier: 1, src: 'drop' },
-  { id: 'hex', name: 'ヘックス装甲', tier: 1, src: 'drop' },
-  { id: 'checker', name: 'チェッカー', tier: 0, src: 'drop' },
-  { id: 'chevron', name: 'シェブロン', tier: 0, src: 'drop' },
-  { id: 'tiger', name: 'タイガー', tier: 2, src: 'drop' },
-  { id: 'splat', name: 'スプラッター', tier: 1, src: 'drop' },
-  { id: 'fade', name: 'グラデーション', tier: 2, src: 'drop' },
-  { id: 'circuit', name: 'サーキット', tier: 2, src: 'drop' },
-  { id: 'flame', name: 'フレイム', tier: 3, src: 'drop' },
-  { id: 'bolt', name: 'ライトニング', tier: 3, src: 'drop' },
-  { id: 'nebula', name: 'ネビュラ', tier: 4, src: 'drop' },
-  { id: 'stars', name: 'スターダスト', tier: 2, src: 'ach' },
-  { id: 'chrome', name: '鏡面クローム', tier: 3, src: 'ach' },
-  { id: 'stealth', name: 'ステルス', tier: 3, src: 'ach' },
-  { id: 'gold', name: 'ゴールドライン', tier: 4, src: 'ach' },
-  { id: 'holo', name: 'ホログラム', tier: 4, src: 'ach' },
+  { id: 'plain', name: '標準塗装', tier: 0, src: 'level', hull: 'base', fx: 'none' },
+  { id: 'stripe', name: 'レーシングストライプ', tier: 0, src: 'level', hull: 'base', fx: 'none' },
+  { id: 'camo', name: 'デルタ・迷彩', tier: 0, src: 'drop', hull: 'delta', fx: 'none' },
+  { id: 'digi', name: 'クロスウィング', tier: 1, src: 'drop', hull: 'xwing', fx: 'thruster' },
+  { id: 'carbon', name: 'ヘビーガンシップ', tier: 1, src: 'drop', hull: 'gunship', fx: 'thruster' },
+  { id: 'hex', name: 'クレセント', tier: 1, src: 'drop', hull: 'crescent', fx: 'glow' },
+  { id: 'checker', name: 'ツインブーム', tier: 0, src: 'drop', hull: 'twin', fx: 'none' },
+  { id: 'chevron', name: 'インターセプター', tier: 0, src: 'drop', hull: 'dart', fx: 'none' },
+  { id: 'tiger', name: 'ホーネット', tier: 2, src: 'drop', hull: 'hornet', fx: 'afterimage' },
+  { id: 'splat', name: 'ニードル', tier: 1, src: 'drop', hull: 'needle', fx: 'glow' },
+  { id: 'fade', name: 'マンタ', tier: 2, src: 'drop', hull: 'manta', fx: 'pulse' },
+  { id: 'circuit', name: 'トライデント', tier: 2, src: 'drop', hull: 'trident', fx: 'pulse' },
+  { id: 'flame', name: 'フェニックス', tier: 3, src: 'drop', hull: 'phoenix', fx: 'flames' },
+  { id: 'bolt', name: 'ボルトシャード', tier: 3, src: 'drop', hull: 'shard', fx: 'sparks' },
+  { id: 'nebula', name: 'ネビュラリング', tier: 4, src: 'drop', hull: 'ring', fx: 'stardust' },
+  { id: 'stars', name: 'スターダスト', tier: 2, src: 'ach', hull: 'star', fx: 'stardust' },
+  { id: 'chrome', name: '鏡面クローム', tier: 3, src: 'ach', hull: 'arrow', fx: 'shine' },
+  { id: 'stealth', name: 'ファントム', tier: 3, src: 'ach', hull: 'stealth', fx: 'cloak' },
+  { id: 'gold', name: 'ロイヤルゴールド', tier: 4, src: 'ach', hull: 'royal', fx: 'aura' },
+  { id: 'holo', name: 'ホロプリズム', tier: 4, src: 'ach', hull: 'prism', fx: 'holo' },
 ];
+export const seriesOf = (id: number) => SERIES[Math.floor(id / 10)];
 /** 10の色。h = 色相、s/l = 鮮やかさ・明るさ、a = 差し色 */
 export const COLORWAYS = [
   { name: 'クリムゾン', h: 355, s: 78, l: 48, a: '#ffd36a' },

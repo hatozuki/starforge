@@ -121,7 +121,7 @@ function render(dir = 0) {
       body.append(el('div', { class: 'stabs' },
         el('button', { class: ctlTab === 'kb' ? 'on' : '', onclick: () => { ctlTab = 'kb'; render(); } }, 'キーボード・マウス'),
         el('button', { class: ctlTab === 'touch' ? 'on' : '', onclick: () => { ctlTab = 'touch'; render(); } }, 'タッチ（スマホ・タブレット）')));
-      body.append(row('移動のしかた', settings.ctl.move === 'tank' ? '左右で機首を回し、前後で前進・後退（PCもスマホも同じ）' : '押した方向・スティックを倒した方向へ進む',
+      body.append(row('PCの移動のしかた', settings.ctl.move === 'tank' ? '左右で機首を回し、前後で前進・後退（PCもスマホも同じ）' : '押した方向・スティックを倒した方向へ進む',
         seg([['tank', '戦車式（旋回＋前後）'], ['dir', '方向式']] as const, () => settings.ctl.move, v => { settings.ctl.move = v; saveSettings(); render(); })));
       if (ctlTab === 'kb') {
         body.append(row('照準', null, el('span', { class: 'fixk' }, 'マウス')), row('武器1', null, el('span', { class: 'fixk' }, '左クリック')));
@@ -135,6 +135,8 @@ function render(dir = 0) {
         const T = settings.touch;
         body.append(
           el('button', { class: 'pri big', onclick: () => { closeSettings(); openLayoutEditor(() => openSettings('ctl')); } }, 'ボタン配置を編集する（位置・大きさ）'),
+          row('スマホの移動のしかた', settings.ctl.touchMove === 'smart' ? 'スティックを倒した方向へ進む。攻撃ボタンを押すと近くの敵へ自動で向いて撃つ' : '左右に倒すと旋回、上で前進・下で後退',
+            seg([['smart', 'おまかせ（おすすめ）'], ['tank', '戦車式']] as const, () => settings.ctl.touchMove, v => { settings.ctl.touchMove = v; saveSettings(); render(); })),
           row('ボタンの不透明度', '低くすると後ろが見やすい', slider(30, 100, 5, () => Math.round(T.opacity * 100), v => { T.opacity = v / 100; }, '%')),
           row('移動スティック', '「触った所」は左半分のどこを触っても出る', seg([['float', '触った所に出る'], ['fixed', '決まった位置']] as const, () => (T.stickFloat ? 'float' : 'fixed'), v => { T.stickFloat = v === 'float'; })),
           row('手動照準砲の自動照準', '手動照準砲のボタンを押すだけで近くの敵を狙う（引っぱると手動）', toggle(() => T.autoAim, v => { T.autoAim = v; })),
@@ -180,7 +182,7 @@ function render(dir = 0) {
         section('シールド'),
         el('p', {}, 'バリアを付けると、その方向からのダメージが減ります。ダメージを受けすぎるとシールドが割れ、30秒攻撃を受けなければ回復します（画面左上のシールドの表示）。'),
         section('タッチ'),
-        el('p', {}, '左側のスティックで移動。戦車式（はじめの設定）では、左右に倒すと旋回、上で前進、下で後退します（「操作」で方向式にも変えられます）。武器は機首の向きに撃ち、正面に敵がいると少しだけ自動で狙います。手動照準砲だけは、武器ボタンを押したまま引っぱった方向（押すだけなら近くの敵）を狙えます。ボタンの位置と大きさは「操作」→「ボタン配置を編集する」で変えられます。'),
+        el('p', {}, '左側のスティックを倒した方向へ進みます（倒した量で速さが変わり、指が外へ出てもスティックがついてきます）。攻撃ボタンを押している間は、近くの敵へ自動で機首を向けて撃つので、スティックで動き回りながら戦えます（狙っている敵に赤い照準）。ボタンを押したまま引っぱると、その方向を狙えます。「操作」で戦車式にも変えられます。武器は機首の向きに撃ち、正面に敵がいると少しだけ自動で狙います。手動照準砲だけは、武器ボタンを押したまま引っぱった方向（押すだけなら近くの敵）を狙えます。ボタンの位置と大きさは「操作」→「ボタン配置を編集する」で変えられます。'),
       );
     },
     other: () => {

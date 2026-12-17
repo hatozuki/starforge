@@ -446,8 +446,8 @@ body.phone .diag .slotw .cell.eq{width:8.75cqw;height:8.75cqw}
   <button id="boostBtn" class="atk boost" aria-label="ブースト"><svg viewBox="0 0 24 24"><path d="M13 2L4 14h7l-2 8 9-12h-7z"/></svg><small>ブースト</small></button>
 </div>
 <div id="aimRing" class="hide"><i></i></div>
-<div id="hintL" class="hint hide" style="left:calc(var(--vw) * 12)">左右で旋回・上で前進・下で後退</div>
-<div id="hintR" class="hint hide" style="right:calc(var(--vw) * 30)">手動照準砲は、ボタンを押したまま引っぱると狙える</div>
+<div id="hintL" class="hint hide" style="left:calc(var(--vw) * 12)">左側をなぞって移動（倒した方向へ進む）</div>
+<div id="hintR" class="hint hide" style="right:calc(var(--vw) * 30)">押すと近くの敵を自動で狙う・引っぱると手動</div>
 
 
 <style>
@@ -869,6 +869,15 @@ body.phone .skgrid{grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:
 .rw.cr{color:#ffd36a;border-color:rgba(255,211,106,.45)}.rw.sk{color:#ff9ff0;border-color:rgba(255,159,240,.5)}.rw.hp{color:#7fe0a0;border-color:rgba(127,224,160,.5)}.rw.fu{color:#8ea3bd;border-color:rgba(142,163,189,.25)}.rw.safe{font-weight:800}
 body.phone .rw{font-size:10px;padding:1px 6px}body.phone .rdl{min-width:70px}
 #lvRow{cursor:pointer;pointer-events:auto}
+.skprev{position:sticky;top:0;z-index:2;display:flex;gap:14px;align-items:center;padding:10px 14px;margin:6px 0;border-radius:12px;background:rgba(8,16,30,.95);border:1px solid rgba(127,212,255,.25);backdrop-filter:blur(6px)}
+.skprev b{font-size:16px;display:block}.skprev small{font-size:11px}.skprev p{margin:4px 0 0;font-size:12px}.skfx{color:#ffd36a;font-weight:700}
+.skbig{width:120px;height:120px;object-fit:contain;flex:none;border-radius:12px;background:radial-gradient(circle,rgba(127,212,255,.12),transparent 70%)}
+.skbig.t3{animation:skglow 2.4s ease-in-out infinite;--gc:rgba(201,125,255,.45)}.skbig.t4{animation:skglow 1.8s ease-in-out infinite;--gc:rgba(255,211,106,.55)}
+@keyframes skglow{0%,100%{filter:drop-shadow(0 0 4px var(--gc))}50%{filter:drop-shadow(0 0 16px var(--gc))}}
+.tc0{color:#c9d6ea}.tc1{color:#7fe0a0}.tc2{color:#6fb8ff}.tc3{color:#d49bff}.tc4{color:#ffd36a}
+.skcard.t1{border-color:rgba(127,224,160,.35)}.skcard.t2{border-color:rgba(111,184,255,.45)}.skcard.t3{border-color:rgba(212,155,255,.55)}.skcard.t4{border-color:rgba(255,211,106,.65);background:linear-gradient(160deg,rgba(60,42,6,.55),rgba(10,20,36,.7))}
+.skcard.t4:not(.lock) .skthumb,.skcard.t3:not(.lock) .skthumb{animation:skglow 2.2s ease-in-out infinite;--gc:rgba(255,211,106,.5)}.skcard.t3:not(.lock) .skthumb{--gc:rgba(201,125,255,.45)}
+body.phone .skbig{width:84px;height:84px}body.phone .skprev{padding:6px 10px}
 #afkBadge{position:fixed;left:50%;top:calc(var(--sat,0px) + 64px);transform:translateX(-50%);z-index:30;padding:6px 14px;border-radius:999px;background:rgba(10,24,44,.82);border:1px solid rgba(127,212,255,.5);color:#bfe9ff;font-size:13px;font-weight:700;letter-spacing:.05em;pointer-events:none;box-shadow:0 0 14px rgba(79,214,255,.25)}
 body.phone #afkBadge{font-size:11px;top:calc(var(--sat,0px) + 44px)}
 #titleAcct{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;align-items:center;margin-top:14px;width:min(420px,calc(var(--vw) * 80))}

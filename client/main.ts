@@ -8,7 +8,7 @@ import { DUNGEONS, DUNGEON_LABEL, FACILITIES, FAC_COLOR, FAC_DESC, FAC_LABEL, PC
 import { DIR_SLOT, baseOf, item, itemName, kg, shipStats, weaponGroups } from '../shared/defs';
 import type { Ent, GameEvent, SSnap, ServerMsg } from '../shared/protocol';
 import { S, clearedLeftMin, clearedText, el } from './state';
-import { skinKey } from './skins';
+import { makeSkinFx, skinKey, type SkinFxInst } from './skins';
 import { COLOR_HEX, KIND_COLOR, closeMap, coord, drawMap, mapOpen, openMap, setupMap } from './map';
 import { closeMenu, closeSheet, feed, hasUnread, menuOpen, openChat, openMenu, renderMenu, renderNews, setupChat } from './ui';
 import { icon } from './icons';
@@ -378,13 +378,19 @@ function makeInput() {
   // a = 機首の向き（移動の向き）。t = 手動照準砲で狙う向き（マウス・右スティック）
   let mx = 0, my = 0, a = me.a, t = me.a, w = 0, b: 0 | 1 = 0;
   // 戦車式: 左右 = 旋回（turn）、前後 = 前進・後退（fwd）。PCもスマホも同じ
-  const tank = settings.ctl.move === 'tank';
+  const tank = TOUCH ? settings.ctl.touchMove === 'tank' : settings.ctl.move === 'tank';
   let turn = 0, fwd = 0;
   const dz = (v: number) => (Math.abs(v) < 0.18 ? 0 : Math.sign(v) * (Math.abs(v) - 0.18) / 0.82);   // スティックの遊び
   if (TOUCH) {
     w = touch.w; b = touch.boost ? 1 : 0;
     if (tank) { turn = dz(touch.mx); fwd = dz(-touch.my); }
-    else { mx = touch.mx; my = touch.my; if (Math.hypot(mx, my) > 0.2) a = Math.atan2(my, mx); }
+    else {
+      // おまかせ操作: スティックを倒した方向へ進む（倒した量で速さが変わる）。機首もそちらを向く
+      const mag = Math.hypot(touch.mx, touch.my), k = mag < 0.12 ? 0 : Math.min(1, (mag - 0.12) / 0.78);
+      if (k) { mx = (touch.mx / mag) * k; my = (touch.my / mag) * k; a = Math.atan2(my, mx); }
+      // 攻撃ボタンを押している間は、近くの敵へ自動で機首を向ける（移動はスティックの方向のまま）。引っぱればその方向
+      if (touch.w) { if (touch.manual) a = touch.aim; else { const tg = autoAim(); if (tg !== null) { a = tg; lockT = performance.now(); } } }
+    }
     const auto = touch.w && !touch.manual && settings.touch.autoAim ? autoAim() : null;
     t = touch.manual ? touch.aim : auto ?? a;
   }
@@ -404,7 +410,7 @@ function makeInput() {
     mx = Math.cos(me.a) * f; my = Math.sin(me.a) * f;
   }
   // 機首の向きの武器を撃っている時、向いている方向（左右20°以内）に敵がいれば、少しだけそちらへ向ける（自分で旋回している間はじゃましない）
-  if (!turn && w && weaponGroups(S.prof.equip).some((g, gi) => (w & (1 << gi)) && !item(S.prof.equip[g.slots[0]] ?? g.def)?.stats?.aim)) {
+  if (!turn && !(TOUCH && !tank) && w && weaponGroups(S.prof.equip).some((g, gi) => (w & (1 << gi)) && !item(S.prof.equip[g.slots[0]] ?? g.def)?.stats?.aim)) {
     const as = autoAim(a, 0.35); if (as !== null) a = as;
   }
   // 送る値を丸めておく（通信量を減らす）。先読みも丸めた値で計算するのでサーバーと同じ結果になる
@@ -461,7 +467,10 @@ function setupTouch() {
     if (!stick || stick.id !== e.pointerId) return;
     const P = toApp(e.clientX, e.clientY);
     let dx = P.x - stick.x, dy = P.y - stick.y; const d = Math.hypot(dx, dy);
-    if (d > R) { dx = dx / d * R; dy = dy / d * R; }
+    if (d > R) {   // 指が外へ出たら、スティックの中心も指についていく（端で引っかからない）
+      stick.x += (dx / d) * (d - R); stick.y += (dy / d) * (d - R); sl.style.left = stick.x + 'px'; sl.style.top = stick.y + 'px';
+      dx = dx / d * R; dy = dy / d * R;
+    }
     (sl.firstElementChild as HTMLElement).style.transform = `translate(${dx / stickRest().s}px,${dy / stickRest().s}px)`;
     touch.mx = dx / R; touch.my = dy / R;
   };
@@ -496,8 +505,11 @@ function setupTouch() {
 }
 /** 近くの敵（敵NPCと、撃てるプレイヤー）の方向。いなければ null */
 /** 近くの敵を狙う向き。dir と cone を渡すと、その向きの左右 cone（ラジアン）以内にいる敵だけ（いちばん向きの近い敵） */
+/** 自動で狙っている相手（照準マークを出す） */
+let aimTarget: Phaser.GameObjects.Image | null = null, lockT = 0;
 function autoAim(dir?: number, cone = Math.PI): number | null {
   if (!scene) return null;
+  aimTarget = null;
   let best: number | null = null, bd = 950 ** 2, bs = Infinity;
   for (const v of scene.views.values()) {
     if (v.t !== 3 && v.t !== 1) continue;
@@ -511,16 +523,16 @@ function autoAim(dir?: number, cone = Math.PI): number | null {
     if (q > 950 ** 2) continue;
     const ahead = Math.sqrt(q) / 900 + (v.t === 1 ? interpDelay + pingMs / 2000 : 0), vx = Math.max(-500, Math.min(500, o.vx ?? 0)), vy = Math.max(-500, Math.min(500, o.vy ?? 0));
     const ang = Math.atan2(v.spr.y + vy * ahead - me.y, v.spr.x + vx * ahead - me.x);
-    if (dir === undefined) { if (q < bd) { bd = q; best = ang; } continue; }
+    if (dir === undefined) { if (q < bd) { bd = q; best = ang; aimTarget = v.spr; } continue; }
     const off = Math.abs(angDiff(ang, dir)); if (off > cone) continue;
     const score = off + Math.sqrt(q) / 3000;   // 向きの近さを優先、同じくらいなら近い敵
-    if (score < bs) { bs = score; best = ang; }
+    if (score < bs) { bs = score; best = ang; aimTarget = v.spr; }
   }
   return best;
 }
 
 /* ================= 描画（Phaser） ================= */
-interface View { t?: number; spr: Phaser.GameObjects.Image; flame?: Phaser.GameObjects.Image; label?: Phaser.GameObjects.Text; bar?: Phaser.GameObjects.Graphics; ring?: Phaser.GameObjects.Graphics; }
+interface View { t?: number; fx?: SkinFxInst | null; fxSkin?: number; spr: Phaser.GameObjects.Image; flame?: Phaser.GameObjects.Image; label?: Phaser.GameObjects.Text; bar?: Phaser.GameObjects.Graphics; ring?: Phaser.GameObjects.Graphics; }
 /** バリアを付けた方向（1前 2右 4後ろ 8左）に青い弧を描く */
 function drawBarrier(g: Phaser.GameObjects.Graphics, x: number, y: number, a: number, bits: number) {
   g.clear(); if (!bits) return;
@@ -541,6 +553,7 @@ class Space extends Phaser.Scene {
   roomObjs: Phaser.GameObjects.GameObject[] = [];
   bg!: Backdrop; fx!: Fx; wasBoost = false; meShadow!: Phaser.GameObjects.Image; spin: Phaser.GameObjects.Image[] = [];
   meSpr!: Phaser.GameObjects.Image; meFlame!: Phaser.GameObjects.Image; meRing!: Phaser.GameObjects.Graphics; aimG!: Phaser.GameObjects.Graphics;
+  meFx: SkinFxInst | null = null; meFxSkin = -2;
   dLabels: { d: typeof DUNGEONS[number]; t: Phaser.GameObjects.Text; s: Phaser.GameObjects.Image }[] = [];
   constructor() { super('space'); }
   preload() {
@@ -666,7 +679,7 @@ class Space extends Phaser.Scene {
       if (L.kind === 'dungeon') add(this.add.text(L.w / 2, 60, L.title, { fontSize: '44px', color: '#c9d6ea', fontFamily: FONT_HEAD }).setOrigin(0.5).setAlpha(0.6));
     }
   }
-  dropView(v: View) { v.spr.destroy(); v.flame?.destroy(); v.label?.destroy(); v.bar?.destroy(); v.ring?.destroy(); }
+  dropView(v: View) { v.fx?.destroy(); v.spr.destroy(); v.flame?.destroy(); v.label?.destroy(); v.bar?.destroy(); v.ring?.destroy(); }
   view(e: Ent): View {
     let v = this.views.get(e[0] as number);
     if (v) return v;
@@ -699,6 +712,9 @@ class Space extends Phaser.Scene {
     const mx = me.x + corr.x, my = me.y + corr.y, y = S.you;
     const alive = !!y?.alive;
     this.meSpr.setVisible(alive).setPosition(mx, my).setRotation(me.a).setTexture(skinKey(this, S.prof.skin, S.color)).setAlpha((y?.inv ?? 0) > 0 && (performance.now() / 120 | 0) % 2 ? 0.4 : 1);
+    // スキンのエフェクト（オーラ・炎・残像など）
+    if (this.meFxSkin !== S.prof.skin) { this.meFx?.destroy(); this.meFx = makeSkinFx(this, S.prof.skin); this.meFxSkin = S.prof.skin; this.meSpr.clearTint(); }
+    this.meFx?.update(mx, my, me.a, Math.hypot(me.vx, me.vy) > 40, dt, this.meSpr);
     drawBarrier(this.meRing, mx, my, me.a, alive && !y?.sh?.[2] ? myBarrier() : 0);   // 割れている間は出さない
     this.meFlame.setVisible(alive && Math.hypot(me.vx, me.vy) > 40).setTexture(me.bst ? 'flameB' : 'flame').setPosition(mx - Math.cos(me.a) * 22, my - Math.sin(me.a) * 22).setRotation(me.a);
     cam.centerOn(mx, my);
@@ -712,6 +728,13 @@ class Space extends Phaser.Scene {
     if (mvMe) this.fx.trail(mx - Math.cos(me.a) * 26, my - Math.sin(me.a) * 26, HEX[S.color] ?? 0x7fd4ff, 1, !!me.bst);
     if (S.layout.kind === 'space' && (this.propT -= dt) <= 0) { this.propT = 0.25; this.updateProps(mx, my); }
     this.aimG.clear();
+    // 自動で狙っている敵に照準マーク
+    if (alive && TOUCH && touch.w && !touch.manual && aimTarget?.visible && performance.now() - lockT < 300) {
+      const tx = aimTarget.x, ty = aimTarget.y, rr = 30 + 3 * Math.sin(performance.now() / 90), c = 0xff5d5d;
+      this.aimG.lineStyle(2.5, c, 0.9);
+      for (let k = 0; k < 4; k++) { const an = k * Math.PI / 2 + Math.PI / 4; this.aimG.beginPath(); this.aimG.arc(tx, ty, rr, an - 0.38, an + 0.38, false); this.aimG.strokePath(); }
+      this.aimG.lineStyle(1.5, c, 0.6).strokeCircle(tx, ty, 6);
+    }
     if (alive && TOUCH && touch.w) { this.aimG.lineStyle(3, 0xffb547, 0.35); this.aimG.lineBetween(mx + Math.cos(me.a) * 40, my + Math.sin(me.a) * 40, mx + Math.cos(me.a) * 420, my + Math.sin(me.a) * 420); }
     if (alive && !TOUCH) { this.aimG.lineStyle(2, 0xffffff, 0.18); this.aimG.lineBetween(mx + Math.cos(me.a) * 40, my + Math.sin(me.a) * 40, mx + Math.cos(me.a) * 300, my + Math.sin(me.a) * 300); }
     for (const o of this.dLabels) {
@@ -757,7 +780,7 @@ class Space extends Phaser.Scene {
         const boost = eb[6] === 1, idle = eb[6] === 2;   // 2 = 放置中（無敵）
         if (mv) this.fx.trail(x - Math.cos(v.spr.rotation) * 26, yy - Math.sin(v.spr.rotation) * 26, HEX[pmeta.get(id)?.color ?? 'blue'] ?? 0x7fd4ff, 1, boost);
         v.spr.setAlpha(idle ? 0.55 : 1);
-        { const pm = pmeta.get(id); v.label!.setText(`Lv${pm?.lv ?? 1} ${pm?.name ?? ''}` + (idle ? '  [放置中・無敵]' : '')); if (pm) { const tk = skinKey(this, pm.skin, pm.color); if (v.spr.texture.key !== tk) v.spr.setTexture(tk); } }
+        { const pm = pmeta.get(id); v.label!.setText(`Lv${pm?.lv ?? 1} ${pm?.name ?? ''}` + (idle ? '  [放置中・無敵]' : '')); if (pm) { const tk = skinKey(this, pm.skin, pm.color); if (v.spr.texture.key !== tk) v.spr.setTexture(tk); if (v.fxSkin !== pm.skin) { v.fx?.destroy(); v.fx = makeSkinFx(this, pm.skin); v.fxSkin = pm.skin; v.spr.clearTint(); } v.fx?.update(x, yy, v.spr.rotation, mv, dt, v.spr); } }
         v.flame!.setVisible(mv).setTexture(boost ? 'flameB' : 'flame').setPosition(x - Math.cos(v.spr.rotation) * 22, yy - Math.sin(v.spr.rotation) * 22).setRotation(v.spr.rotation);
         const team = eb[8] as number;
         v.label!.setPosition(x, yy - 46).setScale(1 / cam.zoom).setColor(team ? (team === S.team ? '#7fd4ff' : '#ff8a8a') : '#ffffff');

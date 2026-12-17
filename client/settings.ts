@@ -9,7 +9,7 @@ export interface Settings {
   touch: { layout: Record<Ctl, Place>; opacity: number; autoAim: boolean; stickFloat: boolean };
   hud: { scale: number; radar: number; ping: boolean; coords: boolean; feed: boolean };
   /** 移動のしかた: tank = 左右で旋回・前後で前進と後退 / dir = 押した方向へ進む */
-  ctl: { move: 'tank' | 'dir' };
+  ctl: { move: 'tank' | 'dir'; touchMove: 'smart' | 'tank' };
 }
 export const ACTION_JA: Record<Action, string> = {
   up: '前進（方向式では上へ）', down: '後退（方向式では下へ）', left: '左に旋回（方向式では左へ）', right: '右に旋回（方向式では右へ）', weapon2: '武器2（右クリックでも）', weapon3: '武器3', boost: 'ブースト',
@@ -38,7 +38,7 @@ function defaults(): Settings {
     keys: { ...DEFAULT_KEYS },
     touch: { layout: JSON.parse(JSON.stringify(DEFAULT_LAYOUT)), opacity: 0.9, autoAim: true, stickFloat: true },
     hud: { scale: 100, radar: 100, ping: true, coords: true, feed: true },
-    ctl: { move: 'tank' },
+    ctl: { move: 'tank', touchMove: 'smart' },
   };
 }
 function load(): Settings {

@@ -157,6 +157,8 @@ export class World {
     else if (cmd === 'drop') this.dropWreck(p.room, p.x + 60, p.y, { barrier: 1, laser_mk2: 1, scrap: 4, ore_iron: 6 }, 300, 3);
     else if (cmd === 'afk') p.idle = AFK_SEC;
     else if (cmd === 'xp') this.gainXp(p, Number(a) || 1000);
+    else if (cmd === 'enemy') this.spawnEnemy(p.room, p.x + 250, p.y - 200, 1, 'sentry');
+    else if (cmd === 'skin') { this.store.addSkin(p.acc, Number(a)); this.setSkin(p, Number(a)); this.sendProf(p); }
     else if (cmd === 'skins') { for (let i = 0; i < 200; i += 3) this.store.addSkin(p.acc, i); this.sendProf(p); }
     else if (cmd === 'hurt') { p.inv = 0; this.hurtPlayer(p.room, p, Number(a) || 10, null, { x: p.x + Math.cos(p.a) * 100, y: p.y + Math.sin(p.a) * 100 }); }
     else if (cmd === 'bar') { p.equip = { ...p.equip, defC: 'barrier' }; this.recalc(p); this.sendProf(p); }

@@ -2,7 +2,7 @@
  * 設定画面の「スキン」「レベル・実績」ページ。
  * スキンは柄ごとにまとめて並べ、持っている物は選べる。持っていない物は手に入れ方を出す。
  */
-import { ACHIEVEMENTS, COLORWAYS, LEVEL_SKINS, LV_SKIN_EVERY, RARITY_LV, SERIES, SKINS, SKIN_DROP, XP, levelSkinAt, lvCredits, lvFuel, lvHp, skinDef, skinHow, xpToNext } from '../shared/progress';
+import { FX_JA, seriesOf, ACHIEVEMENTS, COLORWAYS, LEVEL_SKINS, LV_SKIN_EVERY, RARITY_LV, SERIES, SKINS, SKIN_DROP, XP, levelSkinAt, lvCredits, lvFuel, lvHp, skinDef, skinHow, xpToNext } from '../shared/progress';
 import { RARITY, RARITY_COLOR } from '../shared/defs';
 import { S, el } from './state';
 import { skinUrl } from './skins';
@@ -27,20 +27,32 @@ export function skinsPage(body: HTMLElement, send: (id: number) => void) {
     el('div', {}, el('b', {}, `${own.size}`), el('span', {}, ` / ${SKINS.length} 種類`)),
     el('div', { class: 'segs' }, ...(['all', 'own', 'lock'] as const).map(f => el('button', { class: filter === f ? 'on' : '', onclick: () => { filter = f; skinsPage(body, send); } }, { all: 'すべて', own: '持っている', lock: 'まだ' }[f]))));
   body.textContent = '';
-  body.append(head, el('p', { class: 'note' }, 'スキンはレベル報酬（5レベルごと）・敵や宝箱からのドロップ（スキンデータ）・実績で手に入ります。持っているスキンを押すと、その見た目で出撃します。'));
+  // 大きなプレビュー（押したスキン。最初は使っている物）
+  const pv = el('div', { class: 'skprev' });
+  const show = (id: number) => {
+    pv.textContent = '';
+    if (id < 0) { pv.append(el('img', { class: 'skbig', alt: '', src: `assets/ships/frame_${S.color}_256.png` }), el('div', {}, el('b', {}, '標準塗装（機体カラー）'), el('small', {}, 'パイロットの機体カラー'))); return; }
+    const k = skinDef(id)!, sr = seriesOf(id), im = el('img', { class: 'skbig t' + sr.tier, alt: '' }) as HTMLImageElement;
+    void skinUrl(id, 192).then(u => { im.src = u; });
+    pv.append(im, el('div', {}, el('b', { class: 'tc' + sr.tier }, k.name), el('small', { class: 'tc' + sr.tier }, `${TIER[sr.tier]}・${SRC[sr.src]}`),
+      sr.fx !== 'none' ? el('p', { class: 'skfx' }, `✦ エフェクト: ${FX_JA[sr.fx]}`) : el('p', { class: 'note' }, 'エフェクトなし'),
+      el('p', { class: 'note' }, own.has(id) ? (sel === id ? '使用中' : '持っています（もう一度押すと使う）') : `手に入れ方: ${skinHow(id)}`)));
+  };
+  let shown = sel; show(sel);
+  body.append(head, pv, el('p', { class: 'note' }, 'スキンはレベル報酬（5レベルごと）・敵や宝箱からのドロップ（スキンデータ）・実績で手に入ります。珍しいスキンほど形が凝っていて、ゲーム中に動くエフェクトが付きます。'));
   // 標準（機体カラー）
-  const std = el('button', { class: 'skcard' + (sel === -1 ? ' sel' : ''), onclick: () => send(-1) },
+  const std = el('button', { class: 'skcard' + (sel === -1 ? ' sel' : ''), onclick: () => { if (shown === -1) send(-1); else { shown = -1; show(-1); } } },
     el('img', { class: 'skthumb', alt: '', src: `assets/ships/frame_${S.color}_128.png` }), el('b', {}, '標準塗装（機体カラー）'), el('small', {}, 'パイロットの機体カラー'));
   if (filter !== 'lock') body.append(el('div', { class: 'skgrid' }, std));
   for (const sr of SERIES) {
     const list = SKINS.filter(k => k.series === sr.id && (filter === 'all' || (filter === 'own') === own.has(k.id)));
     if (!list.length) continue;
     const got = SKINS.filter(k => k.series === sr.id && own.has(k.id)).length;
-    body.append(el('h3', { class: 'skser' }, el('span', {}, sr.name), el('small', {}, `${SRC[sr.src]}・${TIER[sr.tier]}　${got}/10`)));
+    body.append(el('h3', { class: 'skser' }, el('span', { class: 'tc' + sr.tier }, sr.name + (sr.fx !== 'none' ? '  ✦' : '')), el('small', {}, `${SRC[sr.src]}・${TIER[sr.tier]}${sr.fx !== 'none' ? `・${FX_JA[sr.fx]}` : ''}　${got}/10`)));
     body.append(el('div', { class: 'skgrid' }, ...list.map(k => {
       const has = own.has(k.id);
-      return el('button', { class: 'skcard' + (has ? '' : ' lock') + (sel === k.id ? ' sel' : ''), title: has ? k.name : skinHow(k.id), onclick: () => { if (has) send(k.id); } },
-        thumb(k.id), el('b', {}, COLORWAYS[k.color].name), el('small', {}, has ? (sel === k.id ? '使用中' : '押して使う') : skinHow(k.id)));
+      return el('button', { class: 'skcard t' + sr.tier + (has ? '' : ' lock') + (sel === k.id ? ' sel' : ''), title: has ? k.name : skinHow(k.id), onclick: () => { if (has && shown === k.id) send(k.id); else { shown = k.id; show(k.id); pv.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } } },
+        thumb(k.id), el('b', {}, COLORWAYS[k.color].name), el('small', {}, has ? (sel === k.id ? '使用中' : '2回押すと使う') : 'まだ持っていない'));
     })));
   }
 }
