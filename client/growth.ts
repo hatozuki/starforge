@@ -2,7 +2,7 @@
  * 設定画面の「スキン」「レベル・実績」ページ。
  * スキンは柄ごとにまとめて並べ、持っている物は選べる。持っていない物は手に入れ方を出す。
  */
-import { ACHIEVEMENTS, COLORWAYS, LEVEL_SKINS, LV_SKIN_EVERY, RARITY_LV, SERIES, SKINS, levelSkinAt, lvFuel, lvHp, skinDef, skinHow } from '../shared/progress';
+import { ACHIEVEMENTS, COLORWAYS, LEVEL_SKINS, LV_SKIN_EVERY, RARITY_LV, SERIES, SKINS, SKIN_DROP, XP, levelSkinAt, lvCredits, lvFuel, lvHp, skinDef, skinHow, xpToNext } from '../shared/progress';
 import { RARITY, RARITY_COLOR } from '../shared/defs';
 import { S, el } from './state';
 import { skinUrl } from './skins';
@@ -56,6 +56,38 @@ export function growthPage(body: HTMLElement) {
       el('small', {}, `次のレベルまで ${(P.next ?? 0) - (P.xp ?? 0)} XP（${P.xp ?? 0} / ${P.next ?? 0}）`),
       el('p', {}, `レベルのおまけ: 基礎体力 +${lvHp(lv)}・燃料のもち +${Math.round((lvFuel(lv) - 1) * 1000) / 10}%`),
       ns !== undefined && LEVEL_SKINS.includes(ns) ? el('p', { class: 'note' }, `レベル${nextSkinLv}でスキン「${skinDef(ns)!.name}」がもらえます`) : null)));
+  // ---- 経験値の手に入れ方 ----
+  body.append(el('h3', { class: 'skser' }, el('span', {}, '経験値の手に入れ方'), el('small', {}, 'Lv の高い敵・ダンジョンほど多い')));
+  const src: [string, string, string][] = [
+    ['ふつうの敵を倒す', `${XP.enemy(14, 1, false)}〜${XP.enemy(200, 10, false)} XP`, 'とどめを刺した人に入る。ハザードの奥・高Lvのダンジョンほど多い'],
+    ['ボスを倒す', `${XP.enemy(600, 1, true)}〜${XP.enemy(760, 10, true)} XP`, 'ダンジョンの部屋にいる全員に入る'],
+    ['ダンジョンを攻略', `${XP.clear(1)}〜${XP.clear(10)} XP`, 'ボスを倒した時、部屋にいる全員に入る（Lv1〜10のダンジョン）'],
+    ['プレイヤーを倒す', `${XP.player} XP`, 'ハザードエリアでの対人戦'],
+    ['製作する', `1回 ${XP.craft} XP`, '中間素材の製作でも入る'],
+  ];
+  body.append(el('div', { class: 'xpsrc' }, ...src.map(([a, b, c]) => el('div', {}, el('b', {}, a), el('span', {}, b), el('small', {}, c)))));
+  // ---- レベルのロードマップ ----
+  body.append(el('h3', { class: 'skser' }, el('span', {}, 'レベルでもらえる物・強くなる所'), el('small', {}, '★ = 大きな節目')));
+  const rows: number[] = [];
+  for (let l = Math.max(2, lv - 2); l <= lv + 12; l++) rows.push(l);
+  for (const m of [5, 10, 15, 20, 25, 30, 40, 50, 60, 75, 100, 150, 200]) if (m > lv + 12) rows.push(m);
+  const total = (l: number) => { let t = 0; for (let i = 1; i < l; i++) t += xpToNext(i); return t; };
+  const myTotal = total(lv) + (P.xp ?? 0);
+  body.append(el('div', { class: 'road' }, ...rows.map(l => {
+    const got: HTMLElement[] = [];
+    got.push(el('span', { class: 'rw cr' }, `${lvCredits(l).toLocaleString()} cr`));
+    const sk = levelSkinAt(l); if (sk !== undefined) got.push(el('span', { class: 'rw sk' }, `スキン「${skinDef(sk)!.name}」`));
+    else if (l % LV_SKIN_EVERY === 0) got.push(el('span', { class: 'rw' }, 'スキン（レベル報酬はすべて受け取り済みの範囲）'));
+    const ri = RARITY_LV.indexOf(l as never); if (ri > 0) got.push(el('span', { class: 'rw safe', style: `border-color:${RARITY_COLOR[ri]};color:${RARITY_COLOR[ri]}` }, `${RARITY[ri]}が安全に`));
+    if (lvHp(l) > lvHp(l - 1)) got.push(el('span', { class: 'rw hp' }, `基礎体力 +1（計+${lvHp(l)}）`));
+    const ach = ACHIEVEMENTS.find(a => a.stat === 'lv' && a.need === l); if (ach) got.push(el('span', { class: 'rw sk' }, `実績「${ach.name}」→スキン`));
+    const big = ri > 0 || !!ach || l % 25 === 0, done = l <= lv, now = l === lv + 1;
+    const need = total(l) - myTotal;
+    return el('div', { class: 'rd' + (done ? ' done' : '') + (now ? ' now' : '') + (big ? ' big' : '') },
+      el('div', { class: 'rdl' }, el('b', {}, `${big ? '★' : ''}Lv${l}`), el('small', {}, done ? '達成' : `あと ${need.toLocaleString()} XP`)),
+      el('div', { class: 'rdr' }, ...got, el('span', { class: 'rw fu' }, `燃料のもち +${Math.round((lvFuel(l) - 1) * 1000) / 10}%`)));
+  })));
+  body.append(el('p', { class: 'note' }, `毎レベル: クレジット（20＋レベル×10）・燃料のもち +0.3%。約3レベルごとに基礎体力 +1。5レベルごとにスキン。スキンは敵（${SKIN_DROP.enemy * 100}%）・ボス（${SKIN_DROP.boss * 100}%）・宝箱（${SKIN_DROP.chest * 100}%）からも出ます。`));
   body.append(el('h3', { class: 'skser' }, el('span', {}, 'レア度の安全レベル')));
   body.append(el('div', { class: 'safetbl' }, ...RARITY.map((r, i) => el('div', { class: lv >= RARITY_LV[i] ? 'ok' : 'ng' },
     el('b', { style: `color:${RARITY_COLOR[i]}` }, r), el('span', {}, `Lv${RARITY_LV[i]}〜`), el('small', {}, lv >= RARITY_LV[i] ? '安全' : '撃墜で落とす')))));

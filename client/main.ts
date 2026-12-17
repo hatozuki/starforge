@@ -96,6 +96,7 @@ $('#tReg').onclick = () => { openSettings('reg'); setTimeout(() => ($<HTMLInputE
 setupAccount({ inGame: () => !!game, start: () => { lockLandscape(); closeSettings(); $('#lstatus').textContent = '接続中…'; wantOnline = true; connect(); }, go: p => goSettings(p) });
 if (location.hostname === 'localhost') (window as any).__S = S;   // 開発中の確認用
 if (TOUCH) setupTouchScroll(toApp);   // スマホのスクロールは自前で（画面を回していても指どおりに動く）
+$('#lvRow').addEventListener('click', () => openSettings('grow'));   // 左上のレベルを押すと、レベルの進み具合
 setupSettings({ inGame: () => !!game, news: () => { renderNews(); $('#news').classList.remove('hide'); }, skin: id => S.send({ t: 'act', k: 'skin', id }) });
 setScene('safe');
 let transferCode = '';
