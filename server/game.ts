@@ -17,7 +17,9 @@ import { TIER_JA, hasTracer, isMythic, stageOf, ACHIEVEMENTS, RARITY_LV, SKIN_DR
 export interface Conn { send(m: ServerMsg): void; close(): void; busy?(): boolean; }
 
 /** 自分の状態のうち、あまり変わらない物（変わった時だけ送る） */
-const SLOW_YOU = ['lost', 'stg', 'sh', 'afk', 'wcd', 'cargo', 'ammo', 'safeHold', 'near', 'fac', 'safe', 'docked', 'alive', 'rs', 'inv', 'cb', 'stun', 'ar', 'hp'];
+/** セーフティにこの秒数いると透明化 */
+const CLOAK_SEC = 60;
+const SLOW_YOU = ['ck', 'lost', 'stg', 'sh', 'afk', 'wcd', 'cargo', 'ammo', 'safeHold', 'near', 'fac', 'safe', 'docked', 'alive', 'rs', 'inv', 'cb', 'stun', 'ar', 'hp'];
 /** 敵の位置を覚えておくtick数（約0.5秒。ラグの補正はここまで） */
 const HIST = 16;
 /** 入力が途切れたとき、その機体の計算を待つ最大tick数（200ミリ秒） */
@@ -27,7 +29,7 @@ export interface Player extends ShipState {
   hp: number; inv: number; alive: boolean; rs: number; wcd: Record<string, number>; flareCd: number; stun: number;
   cargo: Cargo; ammo: Cargo; safe: Cargo; equip: Equip; st: ShipStats; home: number; docked: boolean; fac: FacKind | ''; openBox: number; fuelLoad: number;
   inputs: Input[]; last: Input; ack: number; combat: number; conn: Conn | null; dcAt: number; ev: GameEvent[];
-  knownB: Set<number>; knownP: Set<number>; team: number; saveT: number; chatT: number; warnT: number; lastHitBy: number; credit: number; starve: number; owed?: number; idle?: number; rttMs?: number; bp?: number; /** 撃墜された時に残ったロストボックス（ドロップ品） */ lost?: { room: Room; id: number; x: number; y: number; exp: number; d: number }; pdCd?: number; autoT?: number; magT?: number; useCd?: Record<string, number>; openDrop?: number; /** 直してもらう必要がある名前・ID（あれば遊べない） */ fix?: { name?: string; id?: string }; renameT?: number; /** レベル・選んだスキン（輝く個体か）・出撃してからの撃墜数（ミシックの進化） */ lvl?: number; skin?: number; shiny?: boolean; streak?: number; /** シールドの残り（undefined=満タン）・割れているか・最後に攻撃を受けた時刻 */ sh?: number; shBroke?: boolean; hitAt?: number; token?: string; lagMs?: number;
+  knownB: Set<number>; knownP: Set<number>; team: number; saveT: number; chatT: number; warnT: number; lastHitBy: number; credit: number; starve: number; owed?: number; idle?: number; rttMs?: number; bp?: number; /** 撃墜された時に残ったロストボックス（ドロップ品） */ lost?: { room: Room; id: number; x: number; y: number; exp: number; d: number }; pdCd?: number; autoT?: number; magT?: number; useCd?: Record<string, number>; openDrop?: number; /** 直してもらう必要がある名前・ID（あれば遊べない） */ fix?: { name?: string; id?: string }; renameT?: number; /** レベル・選んだスキン（輝く個体か）・出撃してからの撃墜数（ミシックの進化） */ lvl?: number; skin?: number; shiny?: boolean; streak?: number; /** シールドの残り（undefined=満タン）・割れているか・最後に攻撃を受けた時刻 */ sh?: number; shBroke?: boolean; hitAt?: number; token?: string; lagMs?: number; /** セーフティに入った時刻・透明化しているか */ safeIn?: number; cloak?: boolean;
   /** 前回その人に送った中身（変わっていない物は送らない） */ sentE?: Map<number, string>; sentY?: Record<string, string>; snapN?: number;
 }
 /** lag = 撃った人の画面の遅れ（tick）。敵には、その人の画面に見えていた位置でも当たる（ラグの補正） */
@@ -977,6 +979,9 @@ export class World {
     stepShip(p, i, DT, this.env(p));
     const safe = room === this.space ? safeAt(p.x, p.y) : null;
     const canFire = !safe && p.stun <= 0 && !(room.match?.over);
+    // セーフティに CLOAK_SEC 秒いると透明化（ほかの人の画面から消える）。出た瞬間に解除
+    if (safe && p.alive) p.safeIn ??= now; else p.safeIn = undefined;
+    p.cloak = p.safeIn !== undefined && now - p.safeIn >= CLOAK_SEC * 1000;
     for (const k in p.wcd) p.wcd[k] = Math.max(0, p.wcd[k] - DT);
     // 武器の種類ごとにボタンが1つ。押されたボタンの武器を、付けている枠からそれぞれ撃つ
     weaponGroups(p.equip).forEach((g, gi) => {
@@ -1261,7 +1266,7 @@ export class World {
   /** 地図に出す位置（ダンジョンの中は入口、コロシアムは出さない） */
   private whereIs(p: Player) {
     if (!p.alive && p.room === this.space) return null;
-    if (p.room === this.space) return { x: p.x, y: p.y, place: safeAt(p.x, p.y) ? 'safe' : 'hazard' };
+    if (p.room === this.space) { const st = safeAt(p.x, p.y); return st ? { x: st.x, y: st.y, place: 'safe' } : { x: p.x, y: p.y, place: 'hazard' }; }   // セーフティの中は拠点の位置だけ（どこにいるかは出さない）
     if (p.room.dungeon) return { x: p.room.dungeon.x, y: p.room.dungeon.y, place: 'dungeon' };
     return null;
   }
@@ -1305,7 +1310,7 @@ export class World {
       if (isMythic(by.skin)) { const sd = skinDef(by.skin!)!; for (const q of this.players.values()) q.ev.push({ k: 'msg', m: `✦ ${by.name}［${sd.name}］が ${v.name} を撃墜した ✦` }); }   // ミシックの撃墜アナウンス
     }
     v.streak = 0;
-    v.rs = rules.respawnSec;
+    v.safeIn = undefined; v.cloak = false; v.rs = rules.respawnSec;
     const drop: Cargo = {};
     for (const [def, q] of Object.entries(v.cargo)) { const n = Math.floor(q * rules.cargoDropRate); if (n > 0) { drop[def] = n; this.store.log(v.acc, def, n, 'cargo', 'wreck', 'killed'); } }
     for (const [def, q] of Object.entries(v.ammo)) { const n = Math.floor(q * rules.ammoDropRate); if (n > 0) { drop[def] = (drop[def] ?? 0) + n; v.ammo[def] = q - n; if (!v.ammo[def]) delete v.ammo[def]; this.store.log(v.acc, def, n, 'ammo', 'wreck', 'killed'); } }
@@ -1507,7 +1512,7 @@ export class World {
         const e: Ent[] = [], keys: string[] = [], seenP = new Set<number>();
         for (const o of room.grid.near(p.x, p.y, AOI)) {
           if (o === p || d2(p, o) > AOI ** 2) continue;
-          if (o.kind === 1 && !o.alive) continue;
+          if (o.kind === 1 && (!o.alive || o.cloak)) continue;   // 透明化中の人はほかの人に送らない
           let c = cache.get(o);
           if (!c) { const en = this.entOf(o, p); c = [en, o.kind === 8 ? '' : en.join('|')]; if (o.kind !== 8) cache.set(o, c); }   // 保管箱は見る人で中身が変わる
           let en = c[0];
@@ -1527,6 +1532,7 @@ export class World {
           hp: Math.ceil(p.hp), alive: p.alive ? 1 : 0, rs: +p.rs.toFixed(1), safe: room === this.space && safeAt(p.x, p.y) ? 1 : 0,
           docked: p.docked ? 1 : 0, afk: afk(p) ? 1 : 0, stg: isMythic(p.skin) ? stageOf(p.streak ?? 0) : 1,
           sh: [Math.ceil(Math.min(p.sh ?? p.st.shield, p.st.shield)), p.st.shield, p.shBroke ? 1 : 0, p.sh === undefined ? 0 : Math.max(0, Math.ceil(SHIELD_REGEN_SEC - (Date.now() - (p.hitAt ?? 0)) / 1000))], inv: +p.inv.toFixed(1), cb: +p.combat.toFixed(1), stun: +p.stun.toFixed(1), wcd: weaponGroups(p.equip).map(g => +Math.max(...g.slots.map(s => p.wcd[s] ?? 0)).toFixed(1)),
+          ck: p.safeIn === undefined ? undefined : p.cloak ? 0 : Math.ceil(CLOAK_SEC - (Date.now() - p.safeIn) / 1000),
           cargo: p.cargo, ammo: p.ammo, safeHold: p.safe, near: this.nearHint(p), fac: p.fac, lost: this.lostOf(p),
           ar: m ? { s0: m.score[0], s1: m.score[1], left: Math.max(0, Math.round((m.endAt - Date.now()) / 1000)), goal: m.goal } : undefined,
         };

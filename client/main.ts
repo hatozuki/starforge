@@ -873,7 +873,7 @@ class Space extends Phaser.Scene {
     corr.x *= Math.pow(0.004, dt); corr.y *= Math.pow(0.004, dt);   // ずれは一瞬で戻さず、約0.2秒かけてなめらかに吸収（ロールバック感をなくす）
     const mx = me.x + corr.x, my = me.y + corr.y, y = S.you;
     const alive = !!y?.alive;
-    this.meSpr.setVisible(alive).setPosition(mx, my).setRotation(me.a).setTexture(skinKey(this, S.prof.skin, S.color)).setAlpha((y?.inv ?? 0) > 0 && (performance.now() / 120 | 0) % 2 ? 0.4 : 1);
+    this.meSpr.setVisible(alive).setPosition(mx, my).setRotation(me.a).setTexture(skinKey(this, S.prof.skin, S.color)).setAlpha((y?.inv ?? 0) > 0 && (performance.now() / 120 | 0) % 2 ? 0.4 : y?.ck === 0 ? 0.45 : 1);   // 透明化中は半透明（自分だけに見える）
     // スキンのエフェクト（オーラ・炎・残像など）
     const myShiny = !!S.prof.skinInfo?.find(r => r[0] === S.prof.skin)?.[1], myFk = S.prof.skin + (myShiny ? 1000 : 0);
     if (myShiny && S.prof.skin >= 0) this.meSpr.setTexture(skinKeyShiny(this, S.prof.skin));
@@ -1075,7 +1075,7 @@ setInterval(() => {
   const st = moveEnv().st;
   soundState(y, st.hp);
   const z = $('#zone');
-  if (S.layout.kind === 'space') { z.textContent = y.safe ? 'セーフティ' : 'ハザード'; z.className = 'zone ' + (y.safe ? 'safe' : 'haz'); }
+  if (S.layout.kind === 'space') { z.textContent = y.safe ? (y.ck === 0 ? 'セーフティ・透明化中' : y.ck != null && y.ck <= 50 ? `セーフティ・あと${y.ck}秒で透明化` : 'セーフティ') : 'ハザード'; z.className = 'zone ' + (y.safe ? 'safe' : 'haz'); }
   else { z.textContent = S.layout.kind === 'arena' ? 'コロシアム' : `${S.layout.title}（PvP可）`; z.className = 'zone haz'; }
   $('#ping').textContent = `${pingMs}ms`;
   $('#cr').textContent = `${S.prof.credits.toLocaleString()} cr`;

@@ -658,5 +658,11 @@ assert.equal((await import('../server/rules.json', { with: { type: 'json' } })).
   place(A, st.x + 9000, st.y + 6000); A.cargo = { scrap: 10 }; store.setLoc(A.acc, 'cargo', A.cargo); A.alive = true; A.inv = 0; A.idle = 0;
   (w as any).killPlayer(sp, A, null); assert.ok(A.lost); const lo = (w as any).lostOf(A); assert.ok(lo && lo[2] > 0 && lo[2] <= 600);
   sp.wrecks.delete(A.lost!.id); assert.equal((w as any).lostOf(A), undefined);
-  ok('撃墜されるとロストボックスの場所と残り時間が届き、回収されると消える'); }
+  ok('撃墜されるとロストボックスの場所と残り時間が届き、回収されると消える');
+  // セーフティに1分いると透明化
+  if (!A.alive) { A.alive = true; A.hp = A.st.hp; }
+  place(A, st.x + 300, st.y + 300); hold(A); w.step(); assert.ok(A.safeIn !== undefined && !A.cloak);
+  A.safeIn = Date.now() - 61_000; hold(A); w.step(); assert.ok(A.cloak, '1分で透明化しない');
+  place(A, st.x + 9000, st.y + 6000); hold(A); w.step(); assert.ok(!A.cloak && A.safeIn === undefined, '出ても透明化が解けない');
+  ok('セーフティに1分いると透明化し、出た瞬間に解ける'); }
 store.close(); console.log('すべて合格');

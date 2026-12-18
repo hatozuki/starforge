@@ -4,7 +4,7 @@
  *  先端: 攻撃と防御が1つずつ ×3、左右の翼の胴: カスタム ×2、中央の下: エンジン・ブースター・後部防御 */
 import { SKINS, lvFuel, lvHp, skinItem } from './progress';
 /** バリア1つぶんのシールド耐久。受けたダメージがこれを超えると割れる */
-export const SHIELD_HP = 70;
+export const SHIELD_HP = 35;
 /** 攻撃を受けない時間がこの秒数続くと、割れたシールドが回復する */
 export const SHIELD_REGEN_SEC = 30;
 export type Slot = 'atkL' | 'atkC' | 'atkR' | 'defL' | 'defC' | 'defR' | 'defB' | 'cusL' | 'cusR' | 'engine' | 'booster' | 'chip1' | 'chip2' | 'chip3' | 'chip4' | 'chip5';
@@ -65,7 +65,7 @@ export interface PartStats {
   /** 貫通して当たる数 */ pierce?: number; /** 当たる・届くと爆発する範囲 */ aoe?: number;
   /** 当たると止める秒 */ stunHit?: number; /** 当たった相手から近くの敵へ連鎖する数 */ chain?: number;
   // ---- 防御 ----
-  /** バリアの耐久（標準70） */ shieldHp?: number; /** 受けたダメージの一部を相手へ返す割合 */ reflect?: number; /** 防いだダメージの一部をブーストのエネルギーにする割合 */ absorb?: number;
+  /** バリアの耐久（標準35） */ shieldHp?: number; /** 受けたダメージの一部を相手へ返す割合 */ reflect?: number; /** 防いだダメージの一部をブーストのエネルギーにする割合 */ absorb?: number;
   /** 最大HPを増やす */ addHp?: number;
   // ---- 機動 ----
   /** 燃料のもち（倍） */ fuelMul?: number; /** 加速（倍） */ accelMul?: number; /** ブーストのエネルギー回復（倍） */ enRegen?: number;
@@ -159,7 +159,7 @@ export const ITEMS: Record<string, ItemDef> = {
     stats: { kind: 'missile', aoe: 130, dmg: 70, cd: 3, speed: 330, life: 3.5, ammo: 'ammo_torpedo' } },
   // ===== 追加の防御部品 =====
   barrier_hi: { id: 'barrier_hi', name: '重バリア', weight: PART_KG, price: 220, part: 'def', desc: '軽減55%・耐久110の分厚いバリア。割れると30秒攻撃を受けなければ回復',
-    stats: { kind: 'barrier', guard: 0.55, shieldHp: 110 } },
+    stats: { kind: 'barrier', guard: 0.55, shieldHp: 55 } },
   reflect_shield: { id: 'reflect_shield', name: '反射シールド', weight: PART_KG, price: 210, part: 'def', desc: '軽減35%。受けたダメージの30%を撃った相手へ返す（Nova Drift の反射シールド）',
     stats: { kind: 'barrier', guard: 0.35, reflect: 0.3 } },
   absorb_shield: { id: 'absorb_shield', name: '吸収シールド', weight: PART_KG, price: 190, part: 'def', desc: '軽減30%。防いだダメージをブーストのエネルギーに変える',
