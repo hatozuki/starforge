@@ -6,7 +6,7 @@ import '@fontsource/orbitron/latin-500.css'; import '@fontsource/orbitron/latin-
 import '@fontsource/rajdhani/latin-500.css'; import '@fontsource/rajdhani/latin-600.css'; import '@fontsource/rajdhani/latin-700.css';
 import { COLORS, DT, PROTOCOL_VERSION, SHIP, SNAP_EVERY, TICK_HZ } from '../shared/constants';
 import { angDiff, stepShip, type Input, type MoveEnv, type ShipState } from '../shared/physics';
-import { DUNGEONS, DUNGEON_LABEL, FACILITIES, FAC_COLOR, FAC_DESC, FAC_LABEL, PCELL, STATIONS, propHit, propsInCell, propsNear, safeAt, type FacKind } from '../shared/world';
+import { cloakVis, DUNGEONS, DUNGEON_LABEL, FACILITIES, FAC_COLOR, FAC_DESC, FAC_LABEL, PCELL, STATIONS, propHit, propsInCell, propsNear, safeAt, type FacKind } from '../shared/world';
 import { bulletFx, DIR_SLOT, baseOf, item, itemName, kg, shipStats, weaponGroups } from '../shared/defs';
 import type { Ent, GameEvent, SSnap, ServerMsg } from '../shared/protocol';
 import { appSize, viewSize } from './viewport';
@@ -907,7 +907,7 @@ class Space extends Phaser.Scene {
     corr.x *= Math.pow(0.004, dt); corr.y *= Math.pow(0.004, dt);   // ずれは一瞬で戻さず、約0.2秒かけてなめらかに吸収（ロールバック感をなくす）
     const mx = me.x + corr.x, my = me.y + corr.y, y = S.you;
     const alive = !!y?.alive;
-    this.meSpr.setVisible(alive).setPosition(mx, my).setRotation(me.a).setTexture(skinKey(this, S.prof.skin, S.color)).setAlpha((y?.inv ?? 0) > 0 && (performance.now() / 120 | 0) % 2 ? 0.4 : y?.ck === 0 ? 0.45 : 1);   // 透明化中は半透明（自分だけに見える）
+    this.meSpr.setVisible(alive).setPosition(mx, my).setRotation(me.a).setTexture(skinKey(this, S.prof.skin, S.color)).setAlpha((y?.inv ?? 0) > 0 && (performance.now() / 120 | 0) % 2 ? 0.4 : y?.ck === 0 ? 0.45 + 0.55 * cloakVis(mx, my) : 1);   // 透明化中は半透明（自分だけに見える）
     if (warpActive() || (y?.wc ?? 0) > 0) { // ワープドライブ: ためている機体の行き先とルート（だれもためていない時は何もしない）
       const ships = [...(alive ? [{ id: S.myId, x: mx, y: my, a: me.a, mine: true }] : [])];
       for (const [id, v] of this.views) if (v.t === 1 && v.spr.visible) ships.push({ id, x: v.spr.x, y: v.spr.y, a: v.spr.rotation, mine: false });
@@ -998,11 +998,12 @@ class Space extends Phaser.Scene {
       if (type === 5) v.spr.setAlpha(0.5 + 0.5 * Math.sin(performance.now() / 150));
       if (type === 1) {
         const mv = Math.hypot((eb[2] as number) - (ea[2] as number), (eb[3] as number) - (ea[3] as number)) > 1;
-        const fl = Number(eb[6]) | 0, boost = !!(fl & 1), idle = !!(fl & 2), stage = (fl >> 2) || 1;   // ビット: 1=ブースト 2=放置中 3〜=ミシックの進化段階
-        if (mv) this.fx.trail(x - Math.cos(v.spr.rotation) * 26, yy - Math.sin(v.spr.rotation) * 26, HEX[pmeta.get(id)?.color ?? 'blue'] ?? 0x7fd4ff, 1, boost);
-        v.spr.setAlpha(idle ? 0.55 : 1);
-        { const pm = pmeta.get(id); v.label!.setText(`Lv${pm?.lv ?? 1} ${pm?.name ?? ''}` + (idle ? '  [放置中・無敵]' : '')); if (pm) { const tk = pm.shiny && pm.skin >= 0 ? skinKeyShiny(this, pm.skin) : skinKey(this, pm.skin, pm.color); if (v.spr.texture.key !== tk) v.spr.setTexture(tk); const fk = pm.skin + (pm.shiny ? 1000 : 0); if (v.fxSkin !== fk) { v.fx?.destroy(); v.fx = makeSkinFx(this, pm.skin, pm.shiny); v.fxSkin = fk; v.spr.clearTint(); } v.fx?.update(x, yy, v.spr.rotation, mv, dt, v.spr, stage); } }
-        v.flame!.setVisible(mv).setTexture(boost ? 'flameB' : 'flame').setPosition(x - Math.cos(v.spr.rotation) * 22, yy - Math.sin(v.spr.rotation) * 22).setRotation(v.spr.rotation);
+        const fl = Number(eb[6]) | 0, boost = !!(fl & 1), idle = !!(fl & 2), stage = ((fl >> 2) & 3) || 1, vis = fl & 32 ? cloakVis(x, yy) : 1;   // ビット: 1=ブースト 2=放置中 4・8=ミシックの進化段階 32=透明化中（拠点の中心から離れるほど薄く）
+        if (mv && vis > 0.3) this.fx.trail(x - Math.cos(v.spr.rotation) * 26, yy - Math.sin(v.spr.rotation) * 26, HEX[pmeta.get(id)?.color ?? 'blue'] ?? 0x7fd4ff, 1, boost);
+        v.spr.setAlpha(idle ? 0.55 : 1); v.label!.setAlpha(vis); v.ring!.setAlpha(vis); v.bar?.setAlpha(vis);
+        { const pm = pmeta.get(id); v.label!.setText(`Lv${pm?.lv ?? 1} ${pm?.name ?? ''}` + (idle ? '  [放置中・無敵]' : '')); if (pm) { const tk = pm.shiny && pm.skin >= 0 ? skinKeyShiny(this, pm.skin) : skinKey(this, pm.skin, pm.color); if (v.spr.texture.key !== tk) v.spr.setTexture(tk); const fk = pm.skin + (pm.shiny ? 1000 : 0); if (v.fxSkin !== fk) { v.fx?.destroy(); v.fx = makeSkinFx(this, pm.skin, pm.shiny); v.fxSkin = fk; v.spr.clearTint(); } if (vis >= 0.5) v.fx?.update(x, yy, v.spr.rotation, mv, dt, v.spr, stage); } }
+        if (vis < 1) v.spr.setAlpha(v.spr.alpha * vis);   // 透明化中: 拠点の中心から離れるとだんだん見えなくなる
+        v.flame!.setVisible(mv && vis > 0.3).setTexture(boost ? 'flameB' : 'flame').setPosition(x - Math.cos(v.spr.rotation) * 22, yy - Math.sin(v.spr.rotation) * 22).setRotation(v.spr.rotation);
         const team = eb[8] as number;
         tcol(v.label!.setPosition(x, yy - 46).setScale(1 / cam.zoom), team ? (team === S.team ? '#7fd4ff' : '#ff8a8a') : '#ffffff');
         drawBarrier(v.ring!, x, yy, v.spr.rotation, Number(eb[7]) || 0);
@@ -1137,7 +1138,7 @@ setInterval(() => {
   const st = moveEnv().st;
   soundState(y, st.hp);
   const z = $('#zone');
-  if (S.layout.kind === 'space') { z.textContent = y.safe ? (y.ck === 0 ? 'セーフティ・透明化中' : y.ck != null && y.ck <= 50 ? `セーフティ・あと${y.ck}秒で透明化` : 'セーフティ') : 'ハザード'; z.className = 'zone ' + (y.safe ? 'safe' : 'haz'); }
+  if (S.layout.kind === 'space') { z.textContent = y.safe ? (y.ck === 0 ? (cloakVis(me.x, me.y) > 0 ? 'セーフティ・透明化中（中心付近は見える）' : 'セーフティ・透明化中') : y.ck != null && y.ck <= 50 ? `セーフティ・あと${y.ck}秒で透明化` : 'セーフティ') : 'ハザード'; z.className = 'zone ' + (y.safe ? 'safe' : 'haz'); }
   else { z.textContent = S.layout.kind === 'arena' ? 'コロシアム' : `${S.layout.title}（PvP可）`; z.className = 'zone haz'; }
   $('#ping').textContent = `${pingMs}ms`;
   $('#cr').textContent = `${S.prof.credits.toLocaleString()} cr`;

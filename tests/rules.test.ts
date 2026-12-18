@@ -668,7 +668,13 @@ assert.equal((await import('../server/rules.json', { with: { type: 'json' } })).
   place(A, st.x + 300, st.y + 300); hold(A); w.step(); assert.ok(A.safeIn !== undefined && !A.cloak);
   A.safeIn = Date.now() - 61_000; hold(A); w.step(); assert.ok(A.cloak, '1分で透明化しない');
   place(A, st.x + 9000, st.y + 6000); hold(A); w.step(); assert.ok(!A.cloak && A.safeIn === undefined, '出ても透明化が解けない');
-  ok('セーフティに1分いると透明化し、出た瞬間に解ける'); }
+  ok('セーフティに1分いると透明化し、出た瞬間に解ける');
+  { const { cloakVis, CLOAK_SHOW, CLOAK_HIDE } = await import('../shared/world');
+    assert.equal(cloakVis(st.x + 1000, st.y), 1); assert.equal(cloakVis(st.x + 2200, st.y), 0); const mid = cloakVis(st.x + (CLOAK_SHOW + CLOAK_HIDE) / 2, st.y); assert.ok(mid > 0 && mid < 1);
+    place(A, st.x + 2200, st.y); A.safeIn = Date.now() - 61_000; hold(A); w.step(); assert.ok(A.cloak);
+    place(A, st.x + 500, st.y); hold(A); w.step(); assert.ok(A.cloak, '中心に来たら透明化が解けた');
+    ok('透明化中でも拠点の中心付近では見え、外側では見えない（境目はだんだん）。中心に来ても透明化中のまま'); }
+  place(A, st.x + 9000, st.y + 6000); hold(A); w.step(); }
 // --- ダンジョンごとの落とし物 ---
 { const { DUNGEON_LOOT, ENEMY_LOOT, rollDrops } = await import('../shared/loot');
   const all = [...Object.values(DUNGEON_LOOT).flatMap(t => [...t.chest, ...t.special, ...t.boss].map(x => x.d)), ...Object.values(ENEMY_LOOT).flat().map(x => x.d), ...Object.values(DUNGEON_LOOT).flatMap(t => t.parts)];

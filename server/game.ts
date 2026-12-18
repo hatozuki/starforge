@@ -1,7 +1,7 @@
 import { NG_MSG, isNg, maskNg } from '../shared/ngwords';
 import { AOI, BULLET_RADIUS, COLORS, COMBAT_FLAG_SEC, DT, INTERACT_RADIUS, SECTOR, SHIP, SNAP_EVERY, TICK_HZ } from '../shared/constants';
 import { WARP_COST, WARP_CD, warpDest, angDiff, collide, inWall, stepShip, type Input, type MoveEnv, type ShipState } from '../shared/physics';
-import { DUNGEONS, DUNGEON_LABEL, FAC_LABEL, STATIONS, WRECK_VARIANTS, facilityAt, propHit, propsNear, safeAt, sectorOf, type Dungeon, type FacKind } from '../shared/world';
+import { DUNGEONS, DUNGEON_LABEL, FAC_LABEL, STATIONS, WRECK_VARIANTS, facilityAt, propHit, propsNear, safeAt, cloakVis, sectorOf, type Dungeon, type FacKind } from '../shared/world';
 import { bulletFx, SHIELD_REGEN_SEC, RARITY, rollRarity, item, rollKey, baseOf, RECIPES, BOX_REVEAL_MIN, BOX_SLOTS, CHEST_SLOTS, MAX_BOXES, dailyShop, shopDay, DIR_SLOT, ITEMS, KIND_JA, LOADOUT_SLOTS, SLOT_JA, canFit, fitsSlot, fuelKg, isAmmo, itemName, kg, shipStats, slotsUsed, weaponGroups, type Cargo, type Equip, type ShipStats, type Slot, SLOTS, EXTRA_PARENT, isExpander, slotOpen } from '../shared/defs';
 import { ARENA, ARENA_SPAWNS, SPACE, STYLE_JA, dungeonLayout, findDungeon, freeNear, type RoomLayout } from '../shared/rooms';
 import type { CAct, CStation, Ent, GameEvent, ServerMsg, YouState } from '../shared/protocol';
@@ -1553,7 +1553,7 @@ export class World {
   private entOf(o: any, p: Player): Ent {
     const X = Math.round(o.x), Y = Math.round(o.y), A = o.a === undefined ? 0 : Math.round(Math.atan2(Math.sin(o.a), Math.cos(o.a)) * 100) / 100;   // 向きは -π〜π に（桁を減らす）
     switch (o.kind) {
-      case 1: return [o.id, 1, X, Y, A, Math.ceil(100 * o.hp / o.st.hp), (o.bst ? 1 : 0) | (afk(o) ? 2 : 0) | (isMythic(o.skin) ? stageOf(o.streak ?? 0) << 2 : 0), o.shBroke ? 0 : barrierBits(o.equip), o.team];
+      case 1: return [o.id, 1, X, Y, A, Math.ceil(100 * o.hp / o.st.hp), (o.bst ? 1 : 0) | (afk(o) ? 2 : 0) | (isMythic(o.skin) ? stageOf(o.streak ?? 0) << 2 : 0) | (o.cloak ? 32 : 0), o.shBroke ? 0 : barrierBits(o.equip), o.team];
       case 3: return [o.id, 3, X, Y, A, Math.ceil(100 * o.hp / o.max), o.t, o.gr, o.shielded ? 1 : 0];
       case 4: { let n = 0; for (const k in o.cargo) n += o.cargo[k]; return [o.id, 4, X, Y, n]; }
       case 5: return [o.id, 5, X, Y, o.owner];
@@ -1575,7 +1575,7 @@ export class World {
         const e: Ent[] = [], keys: string[] = [], seenP = new Set<number>();
         for (const o of room.grid.near(p.x, p.y, AOI)) {
           if (o === p || d2(p, o) > AOI ** 2) continue;
-          if (o.kind === 1 && (!o.alive || o.cloak)) continue;   // 透明化中の人はほかの人に送らない
+          if (o.kind === 1 && (!o.alive || (o.cloak && cloakVis(o.x, o.y) <= 0))) continue;   // 透明化中の人はほかの人に送らない（拠点の中心の近くでは見える）
           let c = cache.get(o);
           if (!c) { const en = this.entOf(o, p); c = [en, o.kind === 8 ? '' : en.join('|')]; if (o.kind !== 8) cache.set(o, c); }   // 保管箱は見る人で中身が変わる
           let en = c[0];

@@ -24,6 +24,13 @@ export const STATIONS: Station[] = [
   { id: 5, name: '西辺拠点 ゼフィロス', x: 30_000, y: C, safeR: 2500 },
 ];
 
+/** 透明化していても見える、拠点の中心からの距離（施設の輪まで）と、そこから見えなくなるまでの距離（その間はだんだん薄くなる） */
+export const CLOAK_SHOW = 1550, CLOAK_HIDE = 1850;
+/** 透明化中の機体がどれだけ見えるか（1=見える 0=見えない）。拠点の中心の近くでは見える */
+export function cloakVis(x: number, y: number) {
+  let d = Infinity; for (const s of STATIONS) d = Math.min(d, Math.hypot(x - s.x, y - s.y));
+  return d <= CLOAK_SHOW ? 1 : d >= CLOAK_HIDE ? 0 : 1 - (d - CLOAK_SHOW) / (CLOAK_HIDE - CLOAK_SHOW);
+}
 export function safeAt(x: number, y: number): Station | null {
   for (const s of STATIONS) if ((x - s.x) ** 2 + (y - s.y) ** 2 < s.safeR ** 2) return s;
   return null;
