@@ -5,7 +5,7 @@ import { clearPick, paint, setupPick } from './pick';
 import { S, el, stn as st } from './state';
 import { icon } from './icons';
 import { shipPanel } from './inv';
-import { skinsPage } from './growth';
+import { cosShopPage, petsPage, setFacGetter, skinsPage } from './growth';
 
 const $ = (s: string) => document.querySelector(s) as HTMLElement;
 let tab = 'ship';
@@ -16,6 +16,13 @@ export const menuOpen = () => !$('#menu').classList.contains('hide');
  * 運営からのお知らせ（新しい順）。更新のたびに一番上へ足す。d = 日付
  */
 const NEWS: { d: string; t: string; m: string[] }[] = [
+  { d: '2026-12-19', t: 'ペット100種・スキン100種を追加', m: [
+    'ペットを100種類追加: ドローン・宇宙人・ロボット・宇宙生物（形20種 × 色違い5）が機体についてきます。見た目だけで、攻略や戦闘には何の効果もありません。ほかのプレイヤーにも見えます',
+    'ペットは レベル報酬（Lv2〜99で30匹）・実績（30匹）・トレーディングポストの「スキン・ペット」（40匹）で手に入ります。アウトフィッターの「ペット」で連れて歩けます',
+    'スキンを100種類追加（全300種）: スワロー・ランサー・ドラグーン・クリスタルウィング・イクリプス・セイバー・スカラベ・リヴァイアサン・セラフ・ツートン塗装。新しいエフェクト（イオンの輪・竜の火の粉・結晶片・黒い太陽のコロナ・溶岩・オーロラの帯・光の翼と花びら）付き',
+    '新しいスキンは レベル報酬（Lv3〜96で30種）・新しい実績30個・トレーディングポストの「スキン・ペット」（40種）で手に入ります',
+    'すでにそのレベル・実績に届いている人には、次に入った時に新しいスキン・ペットが自動で届きます',
+  ] },
   { d: '2026-12-18', t: 'お知らせの切り替え', m: [
     'スマホの画面を見直し: ファブリケーターの「作る」ボタンが縦に潰れるのを直し（回数のボタンの下に横長で）、上に固定した説明を1行に。使うアイテムのボタン（修理など）が上のメニューに重なるので、初期の位置を画面の下中央へ。ショップも売る画面と同じカード表示に',
     'チャットの伏字が、ふつうの言葉まで伏せていたのを直しました（「見えた」「消えろ」の送りがな、「あ、なるほど」「しょうがいじゃない」「かたわら」「びっちり」のような言葉の一部など）。悪い言葉そのものは今まで通り伏せます',
@@ -268,10 +275,11 @@ import { itemInfo, placeOf } from './iteminfo';
 export { itemInfo, placeOf };
 
 /* ---------- 格納庫と拠点メニュー ---------- */
-const TABS: [string, string][] = [['ship', 'アウトフィッター'], ['skin', 'スキン'], ['craft', 'ファブリケーター'], ['shop', 'ショップ'], ['sell', '売る'], ['market', '取引所'], ['arena', 'コロシアム']];
+const TABS: [string, string][] = [['ship', 'アウトフィッター'], ['skin', 'スキン'], ['pet', 'ペット'], ['craft', 'ファブリケーター'], ['shop', 'ショップ'], ['cos', 'スキン・ペット'], ['sell', '売る'], ['market', '取引所'], ['arena', 'コロシアム']];
 /** 施設ごとに開けるタブ */
-const FAC_TABS: Record<string, string[]> = { outfit: ['ship', 'skin'], fab: ['craft'], trade: ['shop', 'sell', 'market'], arena: ['arena'] };
+const FAC_TABS: Record<string, string[]> = { outfit: ['ship', 'skin', 'pet'], fab: ['craft'], trade: ['shop', 'cos', 'sell', 'market'], arena: ['arena'] };
 let facNow = '';
+setFacGetter(() => (menuOpen() ? facNow : ''));
 export function openMenu(fac: string, t?: string) {
   facNow = fac; const ok = FAC_TABS[fac] ?? [];
   tab = t && ok.includes(t) ? t : ok.includes(tab) ? tab : ok[0];
@@ -289,7 +297,9 @@ export function renderMenu() {
   $('#menuCredits').textContent = `${S.prof.credits.toLocaleString()} cr`;
   const body = $('#menuBody'); body.textContent = ''; body.className = 'pbody';
   if (tab === 'ship') return renderShipTab(body);
-  if (tab === 'skin') return skinsPage(body, id => S.send({ t: 'act', k: 'skin', id }));   // 機体の見た目（スキン）はアウトフィッターで変える
+  if (tab === 'skin') return skinsPage(body, id => S.send({ t: 'act', k: 'skin', id }));
+  if (tab === 'pet') return petsPage(body, id => S.send({ t: 'act', k: 'pet', id }));   // 連れて歩くペット（見た目だけ）
+  if (tab === 'cos') return cosShopPage(body);   // 機体の見た目（スキン）はアウトフィッターで変える
   const P = S.prof;
   if (tab === 'craft') {
     renderFab(body);

@@ -486,7 +486,22 @@ assert.equal((await import('../server/rules.json', { with: { type: 'json' } })).
   const sk = SKINS.find(k => k.src === 'drop' && !store.skinsOf(A.acc).includes(k.id))!.id;
   const left = g.loot(A, { [skinItem(sk)]: 1 }); assert.deepEqual(left, {}); assert.ok(store.skinsOf(A.acc).includes(sk)); assert.equal(A.cargo[skinItem(sk)], undefined);
   ok('ドロップしたスキンデータは拾うとすぐにスキンになる');
-  assert.equal(SKINS.length, 200); assert.equal(ACHIEVEMENTS.length, 50); assert.equal(new Set(ACHIEVEMENTS.map(x => x.skin)).size, 50); ok('スキンは200種類、実績は50個（それぞれ専用スキン）');
+  assert.equal(SKINS.length, 300); assert.equal(ACHIEVEMENTS.length, 80); assert.equal(new Set(ACHIEVEMENTS.map(x => x.skin)).size, 80); ok('スキンは300種類、実績は80個（それぞれ専用スキン）');
+  // 追加のスキン・ペット: 届いているレベル・実績の分は入った時に自動でもらえる
+  { const { PETS, levelSkinsAt, levelPetsAt } = await import('../shared/progress');
+    assert.equal(PETS.length, 100); assert.equal(ACHIEVEMENTS.filter(a => a.pet !== undefined).length, 30); ok('ペットは100種類（うち30匹は実績でもらえる）');
+    const lv = levelOf(store.xpOf(A.acc)).lv; g.syncRewards(A);
+    for (let l = 2; l <= lv; l++) { for (const k of levelSkinsAt(l)) assert.ok(store.skinsOf(A.acc).includes(k), `Lv${l}のスキン`); for (const k of levelPetsAt(l)) assert.ok(store.petsOf(A.acc).includes(k), `Lv${l}のペット`); }
+    for (const a of ACHIEVEMENTS) if ((store.stat(A.acc, a.stat) ?? 0) >= a.need) { assert.ok(store.achievedOf(A.acc).includes(a.id), a.id); if (a.pet !== undefined) assert.ok(store.petsOf(A.acc).includes(a.pet)); }
+    ok('すでに届いているレベル・実績のスキンとペットは、後から増えた物も自動でもらえる');
+    const pet = store.petsOf(A.acc)[0]; w.act(A, { t: 'act', k: 'pet', id: pet } as any); assert.equal(A.pet, pet); assert.equal(store.petSel(A.acc), pet);
+    const notP = PETS.find(p => !store.petsOf(A.acc).includes(p.id))!.id; w.act(A, { t: 'act', k: 'pet', id: notP } as any); assert.equal(A.pet, pet); ok('持っているペットだけ連れて歩ける');
+    const shopPet = PETS.find(p => p.src === 'shop' && p.tier === 1 && !store.petsOf(A.acc).includes(p.id))!.id;
+    store.addCredits(A.acc, 5000); const c0 = store.account(A.acc).credits as number; A.fac = 'trade';
+    w.station(A, { t: 'st', k: 'buyCos', cos: 'pet', id: shopPet } as any); assert.ok(store.petsOf(A.acc).includes(shopPet)); assert.equal(store.account(A.acc).credits, c0 - 1500);
+    w.station(A, { t: 'st', k: 'buyCos', cos: 'pet', id: shopPet } as any); assert.equal(store.account(A.acc).credits, c0 - 1500);
+    const lvPet = PETS.find(p => p.src === 'level')!.id; w.station(A, { t: 'st', k: 'buyCos', cos: 'pet', id: lvPet } as any); assert.equal(store.account(A.acc).credits, c0 - 1500);
+    A.fac = ''; ok('ショップのペット・スキンはトレーディングポストで買える（二重に買えない・ショップ以外の物は買えない）'); }
   // 敵を倒すと経験値と実績
   const k0 = store.stat(A.acc, 'kills'), x0 = store.xpOf(A.acc);
   g.spawnEnemy(w.space, A.x + 300, A.y, 2, 'sentry'); const e = [...w.space.enemies.values()].find((x: any) => Math.hypot(x.x - A.x - 300, x.y - A.y) < 1)!;

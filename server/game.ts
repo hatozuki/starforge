@@ -14,7 +14,7 @@ import { participated, ratingGain, rewardFor, weekEnd, weekKey, REWARD_XP } from
 /** 報酬のうち倉庫に入らないもの（経験値・スキン） */
 const rewardSpecial = (d: string) => d === REWARD_XP || d.startsWith('skin_');
 import type { RankRow, STop } from '../shared/protocol';
-import { TIER_JA, hasTracer, isMythic, stageOf, ACHIEVEMENTS, RARITY_LV, SKIN_DROP, XP, isSkinItem, levelOf, lvCredits, levelSkinAt, rollDropSkin, safeFor, skinDef, skinItem, skinOfItem, SKINS, type StatKey } from '../shared/progress';
+import { TIER_JA, hasTracer, isMythic, stageOf, ACHIEVEMENTS, RARITY_LV, SKIN_DROP, XP, isSkinItem, levelOf, lvCredits, levelSkinsAt, levelPetsAt, petDef, petPrice, skinPrice, rollDropSkin, safeFor, skinDef, skinItem, skinOfItem, SKINS, type StatKey } from '../shared/progress';
 
 /** busy: 回線が詰まっている（まだ送れていないデータが多い）。そのときは古くなる画面更新を送らずに待つ */
 export interface Conn { send(m: ServerMsg): void; close(): void; busy?(): boolean; }
@@ -33,7 +33,7 @@ export interface Player extends ShipState {
   hp: number; inv: number; alive: boolean; rs: number; wcd: Record<string, number>; flareCd: number; stun: number;
   cargo: Cargo; ammo: Cargo; safe: Cargo; equip: Equip; st: ShipStats; home: number; docked: boolean; fac: FacKind | ''; openBox: number; fuelLoad: number;
   inputs: Input[]; last: Input; ack: number; combat: number; conn: Conn | null; dcAt: number; ev: GameEvent[];
-  knownB: Set<number>; knownP: Set<number>; team: number; saveT: number; chatT: number; warnT: number; lastHitBy: number; credit: number; starve: number; owed?: number; idle?: number; rttMs?: number; bp?: number; /** 撃墜された時に残ったロストボックス（ドロップ品） */ lost?: { room: Room; id: number; x: number; y: number; exp: number; d: number }; pdCd?: number; autoT?: number; magT?: number; useCd?: Record<string, number>; openDrop?: number; /** 直してもらう必要がある名前・ID（あれば遊べない） */ fix?: { name?: string; id?: string }; renameT?: number; /** レベル・選んだスキン（輝く個体か）・出撃してからの撃墜数（ミシックの進化） */ lvl?: number; skin?: number; shiny?: boolean; streak?: number; /** シールドの残り（undefined=満タン）・割れているか・最後に攻撃を受けた時刻 */ sh?: number; shBroke?: boolean; hitAt?: number; token?: string; lagMs?: number; /** セーフティに入った時刻・透明化しているか */ safeIn?: number; cloak?: boolean; /** ワープ: ためている残り秒・前にブーストを押していたか・次に使えるまで */ /** 戦闘中（攻撃した・受けた）の残り秒。この間は回復・燃料補給ができない */ fight?: number; /** 拠点の外で使った回数（修理キット・燃料缶）。拠点に戻ると0 */ uses?: { heal: number; fuel: number }; /** 過去の位置（弾の当たり判定の巻き戻し用） */ tr?: Float32Array; warpT?: number; warpEnd?: number; wbp?: number; warpCd?: number;
+  knownB: Set<number>; knownP: Set<number>; team: number; saveT: number; chatT: number; warnT: number; lastHitBy: number; credit: number; starve: number; owed?: number; idle?: number; rttMs?: number; bp?: number; /** 撃墜された時に残ったロストボックス（ドロップ品） */ lost?: { room: Room; id: number; x: number; y: number; exp: number; d: number }; pdCd?: number; autoT?: number; magT?: number; useCd?: Record<string, number>; openDrop?: number; /** 直してもらう必要がある名前・ID（あれば遊べない） */ fix?: { name?: string; id?: string }; renameT?: number; /** レベル・選んだスキン（輝く個体か）・出撃してからの撃墜数（ミシックの進化） */ lvl?: number; skin?: number; shiny?: boolean; streak?: number; /** 連れているペット（-1 なし） */ pet?: number; /** シールドの残り（undefined=満タン）・割れているか・最後に攻撃を受けた時刻 */ sh?: number; shBroke?: boolean; hitAt?: number; token?: string; lagMs?: number; /** セーフティに入った時刻・透明化しているか */ safeIn?: number; cloak?: boolean; /** ワープ: ためている残り秒・前にブーストを押していたか・次に使えるまで */ /** 戦闘中（攻撃した・受けた）の残り秒。この間は回復・燃料補給ができない */ fight?: number; /** 拠点の外で使った回数（修理キット・燃料缶）。拠点に戻ると0 */ uses?: { heal: number; fuel: number }; /** 過去の位置（弾の当たり判定の巻き戻し用） */ tr?: Float32Array; warpT?: number; warpEnd?: number; wbp?: number; warpCd?: number;
   /** 前回その人に送った中身（変わっていない物は送らない） */ sentE?: Map<number, string>; sentY?: Record<string, string>; snapN?: number;
 }
 /** lag = 撃った人の画面の遅れ（tick）。敵には、その人の画面に見えていた位置でも当たる（ラグの補正） */
@@ -124,7 +124,7 @@ export class World {
       // 同じ口座で別の端末から入ったら、前の端末は切る（自動でつなぎ直して取り合いにならないよう、理由を伝える）
       if (p.conn && p.conn !== conn) { p.conn.send({ t: 'err', m: 'ほかの端末で同じ口座にログインしたため、この端末は切断しました。こちらで続けるには「出撃」を押してください。' }); p.conn.close(); }
       // ack=0: 画面を開き直すと入力の通し番号が1から始まるので、受け取り済みの番号も戻す（戻さないと操作が全部捨てられる）
-      Object.assign(p, { lvl: levelOf(this.store.xpOf(acc.id)).lv, skin: this.store.skinSel(acc.id), shiny: this.store.isShiny(acc.id, this.store.skinSel(acc.id)) });
+      Object.assign(p, { lvl: levelOf(this.store.xpOf(acc.id)).lv, skin: this.store.skinSel(acc.id), shiny: this.store.isShiny(acc.id, this.store.skinSel(acc.id)), pet: this.store.petSel(acc.id) });
       for (const q of this.players.values()) q.knownP.delete(p.id);   // 入り直したら（端末・名前・色が変わっているかも）周りの人へ名前などを送り直す
       Object.assign(p, { conn, dcAt: 0, dev, name, color, inputs: [], last: { ...IDLE, a: p.a }, ack: 0, knownB: new Set(), knownP: new Set(), credit: 1, starve: 0, idle: 0, openDrop: 0, sentE: new Map(), sentY: {} });
     } else {
@@ -135,7 +135,7 @@ export class World {
         cargo: this.store.get(acc.id, 'cargo'), ammo: this.store.get(acc.id, 'ammo'), safe: this.store.get(acc.id, 'safe'), equip: this.store.equip(acc.id),
         st: shipStats({}), home: row.home, docked: false, fac: '', openBox: 0, fuelLoad: row.fuel_load ?? 100, inputs: [], last: { ...IDLE }, ack: 0, combat: 0, conn, dcAt: 0, ev: [],
         knownB: new Set(), knownP: new Set(), team: 0, saveT: 0, chatT: 0, warnT: 0, lastHitBy: 0, credit: 1, starve: 0,
-        lvl: levelOf(this.store.xpOf(acc.id)).lv, skin: this.store.skinSel(acc.id), shiny: this.store.isShiny(acc.id, this.store.skinSel(acc.id)), streak: 0,
+        lvl: levelOf(this.store.xpOf(acc.id)).lv, skin: this.store.skinSel(acc.id), shiny: this.store.isShiny(acc.id, this.store.skinSel(acc.id)), streak: 0, pet: this.store.petSel(acc.id),
       };
       this.recalc(p);
       p.hp = Math.min(p.st.hp, row.hp ?? p.st.hp);
@@ -150,6 +150,7 @@ export class World {
     // 名前・ログインIDに使えない言葉があれば、直すまで遊べない
     p.fix = {}; if (badName) p.fix.name = name0; const lid = this.store.acctInfo(p.acc).loginId; if (lid && isNg(lid)) p.fix.id = lid;
     this.sendFix(p);
+    this.syncRewards(p);
     this.sendRoom(p); this.sendProf(p); this.sendMap(p);
     this.onlineDirty = true;
     return p;
@@ -196,7 +197,9 @@ export class World {
     else if (cmd === 'xp') this.gainXp(p, Number(a) || 1000);
     else if (cmd === 'enemy') this.spawnEnemy(p.room, p.x + 250, p.y - 200, 1, 'sentry');
     else if (cmd === 'skin') { this.store.addSkin(p.acc, Number(a)); this.setSkin(p, Number(a)); this.sendProf(p); }
-    else if (cmd === 'skins') { for (let i = 0; i < 200; i += 3) this.store.addSkin(p.acc, i); this.sendProf(p); }
+    else if (cmd === 'skins') { for (let i = 0; i < 300; i += 3) this.store.addSkin(p.acc, i); this.sendProf(p); }
+    else if (cmd === 'pet') { this.store.addPet(p.acc, Number(a)); this.store.setPet(p.acc, Number(a)); p.pet = Number(a); for (const q of this.players.values()) q.knownP.delete(p.id); this.sendProf(p); }
+    else if (cmd === 'cr') { this.store.addCredits(p.acc, Number(a) || 10000); this.sendProf(p); }
     else if (cmd === 'hurt') { p.inv = 0; this.hurtPlayer(p.room, p, Number(a) || 10, null, { x: p.x + Math.cos(p.a) * 100, y: p.y + Math.sin(p.a) * 100 }); }
     else if (cmd === 'bar') { p.equip = { ...p.equip, defC: 'barrier' }; this.recalc(p); this.sendProf(p); }
     else if (cmd === 'ping') (this as any).everyMinute(Date.now());
@@ -219,7 +222,7 @@ export class World {
   /** レベル・スキン・実績（プロフィールに付けて送る） */
   private growth(p: Player) {
     const L = levelOf(this.store.xpOf(p.acc));
-    return { lv: L.lv, xp: L.xp, next: L.next, skins: this.store.skinsOf(p.acc), skinInfo: this.store.skinInfo(p.acc), skin: p.skin ?? -1, stats: this.store.statsOf(p.acc), ach: this.store.achievedOf(p.acc) };
+    return { lv: L.lv, xp: L.xp, next: L.next, skins: this.store.skinsOf(p.acc), skinInfo: this.store.skinInfo(p.acc), skin: p.skin ?? -1, pets: this.store.petsOf(p.acc), pet: p.pet ?? -1, stats: this.store.statsOf(p.acc), ach: this.store.achievedOf(p.acc) };
   }
   private sendMap(p: Player) { p.conn?.send({ t: 'map', found: this.store.discoveries(p.acc), cl: this.store.clearedDungeons() }); }
   /** 近づいたダンジョンを「発見」として記録する（1800以内） */
@@ -278,6 +281,11 @@ export class World {
       const left = this.loot(p, c.loot);
       if (Object.keys(left).length) this.dropWreck(room, c.x + 40, c.y, left);
       this.near(room, c, { k: 'boom', x: Math.round(c.x), y: Math.round(c.y) });
+    } else if (m.k === 'pet') {   // 連れて歩くペットを選ぶ（-1 で連れない）
+      const id = Math.floor(Number(m.id));
+      if (id !== -1 && !this.store.petsOf(p.acc).includes(id)) this.toast(p, 'まだ持っていないペットです', false);
+      else { this.store.setPet(p.acc, id); p.pet = id; for (const q of this.players.values()) q.knownP.delete(p.id); }
+      this.sendProf(p);
     } else if (m.k === 'skin') {
       try { this.setSkin(p, Number(m.id)); } catch (e) { if (e instanceof Refuse) this.toast(p, e.message, false); else throw e; }
       this.sendProf(p);
@@ -545,7 +553,8 @@ export class World {
       p.lvl = now;
       for (let lv = before + 1; lv <= now; lv++) {
         this.store.addCredits(p.acc, lvCredits(lv));
-        const sk = levelSkinAt(lv); if (sk !== undefined) this.giveSkin(p, sk, `レベル${lv}の報酬`);
+        for (const sk of levelSkinsAt(lv)) this.giveSkin(p, sk, `レベル${lv}の報酬`);
+        for (const pt of levelPetsAt(lv)) this.givePet(p, pt, `レベル${lv}の報酬`);
       }
       this.recalc(p);
       p.ev.push({ k: 'lvup', lv: now, id: p.id, x: Math.round(p.x), y: Math.round(p.y) });
@@ -562,16 +571,57 @@ export class World {
     for (const a of ACHIEVEMENTS) if (a.stat === k && v >= a.need && this.store.markAch(acc, a.id)) {
       if (p) { p.ev.push({ k: 'msg', m: `実績「${a.name}」を達成！` }); p.ev.push({ k: 'ach', name: a.name, desc: a.desc, skin: a.skin }); }
       if (p) this.giveSkin(p, a.skin, `実績「${a.name}」`); else if (this.store.addSkin(acc, a.skin)) this.progressAcc(acc, undefined, 'skins');
+      if (a.pet !== undefined) { if (p) this.givePet(p, a.pet, `実績「${a.name}」`); else if (this.store.addPet(acc, a.pet)) this.progressAcc(acc, undefined, 'pets'); }
     }
   }
-  /** スキンを渡す（持っていなければ） */
-  giveSkin(p: Player, id: number, why: string) {
-    const s = skinDef(id); if (!s || !this.store.addSkin(p.acc, id)) return;
+  /**
+   * 入った時: もうそのレベル・実績に届いているのにまだ持っていない報酬（後から増えたスキン・ペットなど）を渡す。
+   * 実績も、数がもう届いていれば達成にする（新しく増えた実績）
+   */
+  syncRewards(p: Player) {
+    const lv = levelOf(this.store.xpOf(p.acc)).lv, st = this.store.statsOf(p.acc);
+    let nS = 0, nP = 0; const quiet = true;
+    for (let l = 2; l <= lv; l++) { for (const sk of levelSkinsAt(l)) nS += this.giveSkin(p, sk, `レベル${l}の報酬`, quiet) ? 1 : 0; for (const pt of levelPetsAt(l)) nP += this.givePet(p, pt, `レベル${l}の報酬`, quiet) ? 1 : 0; }
+    if ((st.lv ?? 0) < lv) this.store.bump(p.acc, 'lv', lv, true);
+    for (let round = 0; round < 3; round++) {   // スキン・ペットの数の実績は、渡した分で届くことがあるので数回
+      const s2 = this.store.statsOf(p.acc), done = new Set(this.store.achievedOf(p.acc));
+      let changed = false;
+      for (const a of ACHIEVEMENTS) {
+        if (!done.has(a.id) && (s2[a.stat] ?? 0) >= a.need && this.store.markAch(p.acc, a.id)) { changed = true; p.ev.push({ k: 'msg', m: `実績「${a.name}」を達成！` }); }
+        if (done.has(a.id) || (s2[a.stat] ?? 0) >= a.need) {
+          if (this.giveSkin(p, a.skin, `実績「${a.name}」`, quiet)) { nS++; changed = true; }
+          if (a.pet !== undefined && this.givePet(p, a.pet, `実績「${a.name}」`, quiet)) { nP++; changed = true; }
+        }
+      }
+      if (!changed) break;
+    }
+    if (nS || nP) p.ev.push({ k: 'msg', m: `到達済みのレベル・実績の報酬を受け取りました: ${[nS ? `スキン${nS}種` : '', nP ? `ペット${nP}匹` : ''].filter(Boolean).join('・')}（アウトフィッターで使えます）` });
+  }
+  /** ペットを渡す（持っていなければ。渡したら true） */
+  givePet(p: Player, id: number, why: string, quiet = false) {
+    if (!petDef(id) || !this.store.addPet(p.acc, id)) return false;
+    this.afterPet(p, id, why, quiet); return true;
+  }
+  private afterPet(p: Player, id: number, why: string, quiet = false) {
+    const d = petDef(id)!;
+    if (!quiet) p.ev.push({ k: 'msg', m: `ペット「${d.name}」が仲間になった（${why}）。アウトフィッターの「ペット」で連れて歩けます` });
+    if (!quiet && d.tier >= 3) for (const q of this.players.values()) if (q !== p) q.ev.push({ k: 'msg', m: `${p.name} が${TIER_JA[d.tier]}のペット「${d.name}」を手に入れた！` });
+    this.progress(p, 'pets');
+    if (!quiet) this.sendProf(p);
+  }
+  /** スキンを渡す（持っていなければ。渡したら true） */
+  giveSkin(p: Player, id: number, why: string, quiet = false) {
+    const s = skinDef(id); if (!s || !this.store.addSkin(p.acc, id)) return false;
+    this.afterSkin(p, id, why, quiet); return true;
+  }
+  private afterSkin(p: Player, id: number, why: string, quiet = false) {
+    const s = skinDef(id)!;
     const info = this.store.skinInfo(p.acc).find(r => r[0] === id), shiny = !!info?.[1];
-    p.ev.push({ k: 'msg', m: `${shiny ? '✦輝く個体✦ ' : ''}スキン「${s.name}」No.${String(info?.[2] ?? 0).padStart(4, '0')} を手に入れた（${why}）` });
-    if (shiny || s.tier >= 3) for (const q of this.players.values()) if (q !== p) q.ev.push({ k: 'msg', m: `${p.name} が${shiny ? '輝く個体の' : ''}${TIER_JA[s.tier]}スキン「${s.name}」を手に入れた！` });
-    p.ev.push({ k: 'skin', id });
+    if (!quiet) p.ev.push({ k: 'msg', m: `${shiny ? '✦輝く個体✦ ' : ''}スキン「${s.name}」No.${String(info?.[2] ?? 0).padStart(4, '0')} を手に入れた（${why}）` });
+    if (!quiet && (shiny || s.tier >= 3)) for (const q of this.players.values()) if (q !== p) q.ev.push({ k: 'msg', m: `${p.name} が${shiny ? '輝く個体の' : ''}${TIER_JA[s.tier]}スキン「${s.name}」を手に入れた！` });
+    if (!quiet) p.ev.push({ k: 'skin', id });
     this.progress(p, 'skins');
+    if (!quiet) this.sendProf(p);
   }
   /** レア度の高い部品を手に入れた */
   foundPart(p: Player, key: string) {
@@ -677,7 +727,7 @@ export class World {
     if (m.k === 'market') return this.sendMarket(p);
     // 施設ごとにできることが違う。その施設の円の中にいるときだけ
     const need: Partial<Record<CStation['k'], FacKind>> = { move: 'storage', depositAll: 'storage', restock: 'storage', fuel: 'outfit', loadSet: 'outfit', nameSet: 'outfit', craft: 'fab',
-      sell: 'trade', buy: 'trade', list: 'trade', buyl: 'trade', cancel: 'trade', queue: 'arena', unqueue: 'arena' };
+      sell: 'trade', buy: 'trade', buyCos: 'trade', list: 'trade', buyl: 'trade', cancel: 'trade', queue: 'arena', unqueue: 'arena' };
     const f = need[m.k];
     if (f && p.fac !== f) return this.toast(p, `拠点の「${FAC_LABEL[f]}」でだけ使えます`, false);
     try {
@@ -726,6 +776,12 @@ export class World {
           p.conn?.send({ t: 'made', items: keys ? keys.map(k => [k, 1] as [string, number]) : [[def, n]], dest, why: 'buy' });
           for (const k of keys ?? []) this.foundPart(p, k);
           this.toast(p, `${itemName(def)}×${n}を買った（${dest === 'cargo' ? '倉庫がいっぱいなので戦利品・物資保管庫へ' : '物資保管倉庫へ'}）`); break; }
+        case 'buyCos': {   // スキン・ペットを買う（見た目だけ）
+          const id = Math.floor(Number(m.id)), isPet = m.cos === 'pet', price = isPet ? petPrice(id) : skinPrice(id);
+          if (!price) throw new Refuse('店では買えません');
+          if (!this.store.buyCos(p.acc, isPet ? 'pet' : 'skin', id, price)) throw new Refuse('もう持っています');
+          if (isPet) this.afterPet(p, id, `${price.toLocaleString()}クレジットで購入`); else this.afterSkin(p, id, `${price.toLocaleString()}クレジットで購入`);
+          break; }
         case 'buyl': {
           const want = this.store.market().find((x: any) => x.id === Number(m.id)) as any;
           const dest = want ? this.buyDest(p, [[want.def, want.qty]]) : 'storage';
@@ -1583,7 +1639,7 @@ export class World {
           let c = cache.get(o);
           if (!c) { const en = this.entOf(o, p); c = [en, o.kind === 8 ? '' : en.join('|')]; if (o.kind !== 8) cache.set(o, c); }   // 保管箱は見る人で中身が変わる
           let en = c[0];
-          if (o.kind === 1) { seenP.add(o.id); if (!p.knownP.has(o.id)) en = [...en, 'frame', o.color, o.name, (o.skin ?? -1) >= 0 ? (o.skin ?? 0) + (o.shiny ? 1000 : 0) : -1, o.lvl ?? 1, o.dev === 'MO' ? 1 : 0]; }   // 初めて見る相手だけ名前など。輝く個体は +1000
+          if (o.kind === 1) { seenP.add(o.id); if (!p.knownP.has(o.id)) en = [...en, 'frame', o.color, o.name, (o.skin ?? -1) >= 0 ? (o.skin ?? 0) + (o.shiny ? 1000 : 0) : -1, o.lvl ?? 1, o.dev === 'MO' ? 1 : 0, o.pet ?? -1]; }   // 初めて見る相手だけ名前など。輝く個体は +1000
           e.push(en); keys.push(en === c[0] && c[1] ? c[1] : en.join('|'));
         }
         const now = new Set<number>(), g: number[] = [];

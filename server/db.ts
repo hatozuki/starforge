@@ -84,7 +84,9 @@ export class Store {
     try { this.db.exec('ALTER TABLE skins ADD COLUMN serial INTEGER NOT NULL DEFAULT 0'); } catch { /* 追加済み・まだ表がない */ }
     this.db.exec(`CREATE TABLE IF NOT EXISTS skins(account_id INTEGER NOT NULL, skin INTEGER NOT NULL, got_at INTEGER NOT NULL, shiny INTEGER NOT NULL DEFAULT 0, serial INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(account_id, skin));
       CREATE TABLE IF NOT EXISTS stats(account_id INTEGER NOT NULL, k TEXT NOT NULL, v INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(account_id, k));
-      CREATE TABLE IF NOT EXISTS achieved(account_id INTEGER NOT NULL, ach TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(account_id, ach));`);
+      CREATE TABLE IF NOT EXISTS achieved(account_id INTEGER NOT NULL, ach TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(account_id, ach));
+      CREATE TABLE IF NOT EXISTS pets(account_id INTEGER NOT NULL, pet INTEGER NOT NULL, got_at INTEGER NOT NULL, PRIMARY KEY(account_id, pet));`);
+    try { this.db.exec('ALTER TABLE accounts ADD COLUMN pet INTEGER NOT NULL DEFAULT -1'); } catch { /* 追加済み */ }
     this.db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS accounts_login ON accounts(login_id) WHERE login_id IS NOT NULL;
       CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY, account_id INTEGER NOT NULL, created_at INTEGER NOT NULL, last_seen INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS sessions_acc ON sessions(account_id);`);
@@ -293,6 +295,23 @@ export class Store {
   isShiny(acc: number, skin: number) { return !!(this.db.prepare('SELECT shiny FROM skins WHERE account_id=? AND skin=?').get(acc, skin) as any)?.shiny; }
   skinSel(acc: number): number { return (this.db.prepare('SELECT skin FROM accounts WHERE id=?').get(acc) as any)?.skin ?? -1; }
   setSkin(acc: number, skin: number) { this.db.prepare('UPDATE accounts SET skin=? WHERE id=?').run(skin, acc); }
+  // ---- ペット（見た目だけ） ----
+  /** スキン・ペットを買う（クレジットを引いてから持たせる）。持っていれば断る */
+  buyCos(acc: number, kind: 'skin' | 'pet', id: number, price: number) {
+    let ok = false;
+    this.tx(() => {
+      if (kind === 'skin' ? this.db.prepare('SELECT 1 FROM skins WHERE account_id=? AND skin=?').get(acc, id) : this.db.prepare('SELECT 1 FROM pets WHERE account_id=? AND pet=?').get(acc, id)) throw new Refuse('もう持っています');
+      if ((this.account(acc).credits as number) < price) throw new Refuse('クレジットが足りません');
+      this.db.prepare('UPDATE accounts SET credits=credits-? WHERE id=?').run(price, acc);
+      ok = kind === 'skin' ? this.addSkin(acc, id) : this.addPet(acc, id);
+    });
+    return ok;
+  }
+  petsOf(acc: number): number[] { return (this.db.prepare('SELECT pet FROM pets WHERE account_id=? ORDER BY got_at').all(acc) as any[]).map(r => r.pet); }
+  /** 持っていなかったペットなら true */
+  addPet(acc: number, pet: number) { return this.db.prepare('INSERT OR IGNORE INTO pets(account_id, pet, got_at) VALUES(?,?,?)').run(acc, pet, Date.now()).changes > 0; }
+  petSel(acc: number): number { return (this.db.prepare('SELECT pet FROM accounts WHERE id=?').get(acc) as any)?.pet ?? -1; }
+  setPet(acc: number, pet: number) { this.db.prepare('UPDATE accounts SET pet=? WHERE id=?').run(pet, acc); }
   stat(acc: number, k: string): number { return (this.db.prepare('SELECT v FROM stats WHERE account_id=? AND k=?').get(acc, k) as any)?.v ?? 0; }
   statsOf(acc: number): Record<string, number> { return Object.fromEntries((this.db.prepare('SELECT k, v FROM stats WHERE account_id=?').all(acc) as any[]).map(r => [r.k, r.v])); }
   /** 数を足す（max=true なら大きい方を残す） */

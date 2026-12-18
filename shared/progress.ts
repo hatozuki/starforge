@@ -39,16 +39,20 @@ export const safeFor = (rarity: number | undefined, lv: number) => rarity === un
 // ---------------- スキン ----------------
 /** スキンの模様（描き方は画面側の skins.ts） */
 export type Pattern = 'plain' | 'stripe' | 'camo' | 'digi' | 'carbon' | 'hex' | 'tiger' | 'flame' | 'bolt' | 'nebula'
-  | 'stars' | 'circuit' | 'checker' | 'chevron' | 'splat' | 'fade' | 'chrome' | 'gold' | 'stealth' | 'holo';
+  | 'stars' | 'circuit' | 'checker' | 'chevron' | 'splat' | 'fade' | 'chrome' | 'gold' | 'stealth' | 'holo'
+  | 'twotone' | 'wave' | 'grid' | 'scale' | 'crystal' | 'void' | 'tribal' | 'magma' | 'aurora' | 'sakura';
 /** 機体の形。base = 標準の機体の絵を塗り替える。それ以外は形から描く */
 export type Hull = 'base' | 'dart' | 'delta' | 'twin' | 'xwing' | 'manta' | 'hornet' | 'gunship' | 'crescent' | 'trident'
-  | 'needle' | 'phoenix' | 'shard' | 'ring' | 'star' | 'arrow' | 'stealth' | 'royal' | 'prism';
+  | 'needle' | 'phoenix' | 'shard' | 'ring' | 'star' | 'arrow' | 'stealth' | 'royal' | 'prism'
+  | 'swallow' | 'lancer' | 'dragon' | 'crystalwing' | 'eclipse' | 'saber' | 'scarab' | 'leviathan' | 'seraph';
 /** ゲーム中に動くエフェクト */
-export type SkinFx = 'none' | 'thruster' | 'glow' | 'pulse' | 'sparks' | 'afterimage' | 'flames' | 'stardust' | 'shine' | 'cloak' | 'aura' | 'holo' | 'cosmic';
+export type SkinFx = 'none' | 'thruster' | 'glow' | 'pulse' | 'sparks' | 'afterimage' | 'flames' | 'stardust' | 'shine' | 'cloak' | 'aura' | 'holo' | 'cosmic'
+  | 'ion' | 'embers' | 'shards' | 'eclipse' | 'magma' | 'aurora' | 'halo';
 export const FX_JA: Record<SkinFx, string> = {
   none: '', thruster: '専用カラーの航跡', glow: '機体の発光', pulse: '光の波紋', sparks: '電撃がほとばしる', afterimage: '残像',
   flames: '不死鳥の炎', stardust: '星屑の航跡', shine: '鏡面のきらめき', cloak: '光学迷彩のゆらぎ', aura: '黄金のオーラ', holo: '七色に変わる機体と残像',
   cosmic: '星雲をまとう・銀河の渦',
+  ion: 'イオンの輪', embers: '竜の火の粉', shards: '舞い散る結晶片', eclipse: '黒い太陽のコロナ', magma: 'したたる溶岩', aurora: 'オーロラの帯', halo: '光の翼と花びら',
 };
 /**
  * レア度（5段階）。上のランクほどできることが増える（Valorant・Brawl Stars のように、ランクで中身がはっきり違う）
@@ -72,7 +76,7 @@ export const EVOLVE_AT = [0, 3, 8] as const;
 export const stageOf = (streak: number) => (streak >= EVOLVE_AT[2] ? 3 : streak >= EVOLVE_AT[1] ? 2 : 1);
 /** 輝く個体（CS2 の柄のように、同じスキンでもまれに特別な個体が出る） */
 export const SHINY_RATE = 0.04;
-export interface Series { id: Pattern; name: string; tier: number; src: 'level' | 'drop' | 'ach'; hull: Hull; fx: SkinFx; desc: string }
+export interface Series { id: Pattern; name: string; tier: number; src: 'level' | 'drop' | 'ach' | 'shop'; hull: Hull; fx: SkinFx; desc: string }
 /** 20のシリーズ。並び（番号）はスキンの id に使うので変えない */
 export const SERIES: Series[] = [
   { id: 'plain', name: '標準塗装', tier: 0, src: 'level', hull: 'base', fx: 'none', desc: '配備されたばかりの標準機。好きな色で飛び立とう' },
@@ -95,6 +99,17 @@ export const SERIES: Series[] = [
   { id: 'stealth', name: 'ファントム', tier: 3, src: 'ach', hull: 'stealth', fx: 'cloak', desc: '全翼のステルス機。光学迷彩で姿がゆらぐ' },
   { id: 'gold', name: 'ロイヤルゴールド', tier: 4, src: 'ach', hull: 'royal', fx: 'aura', desc: '王の紋章を抱く黄金の機体。撃墜するほどオーラが輝く' },
   { id: 'holo', name: 'ホロプリズム', tier: 4, src: 'ach', hull: 'prism', fx: 'holo', desc: '光を分ける六角の結晶。七色に変わり、進化すると虹の残像' },
+  // ---- 追加の10シリーズ（id 200〜299）。レベル報酬・実績・ショップ ----
+  { id: 'twotone', name: 'ツートン塗装', tier: 0, src: 'level', hull: 'base', fx: 'none', desc: '前と後ろで色を塗り分けた、編隊飛行で映える塗装' },
+  { id: 'wave', name: 'スワロー', tier: 1, src: 'level', hull: 'swallow', fx: 'thruster', desc: '燕のように二股に分かれた尾翼。波の模様で風を切る' },
+  { id: 'grid', name: 'ランサー', tier: 2, src: 'level', hull: 'lancer', fx: 'ion', desc: '長い槍の機首を持つ突撃機。イオンの輪を次々に放つ' },
+  { id: 'scale', name: 'ドラグーン', tier: 2, src: 'ach', hull: 'dragon', fx: 'embers', desc: '鱗の装甲と竜の翼。翼の先から火の粉がこぼれる' },
+  { id: 'crystal', name: 'クリスタルウィング', tier: 3, src: 'ach', hull: 'crystalwing', fx: 'shards', desc: '透き通った結晶の翼。飛ぶたびに結晶片が舞い散る' },
+  { id: 'void', name: 'イクリプス', tier: 4, src: 'ach', hull: 'eclipse', fx: 'eclipse', desc: '日食の輪のような機体。撃墜するほど黒い太陽のコロナが燃え広がる' },
+  { id: 'tribal', name: 'セイバー', tier: 1, src: 'shop', hull: 'saber', fx: 'thruster', desc: '片刃の剣のように反った翼。部族の紋様を刻んだ格闘機' },
+  { id: 'magma', name: 'スカラベ', tier: 2, src: 'shop', hull: 'scarab', fx: 'magma', desc: '甲虫の殻のような丸い装甲。ひび割れから溶岩がしたたる' },
+  { id: 'aurora', name: 'リヴァイアサン', tier: 3, src: 'shop', hull: 'leviathan', fx: 'aurora', desc: '海竜のようにうねる長い胴体。通った後にオーロラの帯がたなびく' },
+  { id: 'sakura', name: 'セラフ', tier: 4, src: 'shop', hull: 'seraph', fx: 'halo', desc: '六枚の光の翼を持つ天使の機体。撃墜するほど翼が増え、花びらが舞う' },
 ];
 export const seriesOf = (id: number) => SERIES[Math.floor(id / 10)];
 /**
@@ -114,14 +129,33 @@ export const COLORWAYS = [
   { name: '白銀', h: 210, s: 12, l: 86, h2: 45, s2: 85, l2: 55, a: '#ffd36a', g: '#ffffff' },
 ] as const;
 export interface SkinDef { id: number; name: string; series: Pattern; seriesName: string; color: number; tier: number; src: Series['src']; fx: SkinFx }
-/** 全200種（柄20 × 色10）。id = 柄の番号×10 + 色の番号 */
+/** 全300種（柄30 × 色10）。id = 柄の番号×10 + 色の番号 */
 export const SKINS: SkinDef[] = SERIES.flatMap((s, si) => COLORWAYS.map((c, ci) => ({
   id: si * 10 + ci, name: `${s.name}「${c.name}」`, series: s.id, seriesName: s.name, color: ci, tier: s.tier, src: s.src, fx: s.fx,
 })));
 export const skinDef = (id: number) => (id >= 0 && id < SKINS.length ? SKINS[id] : undefined);
 /** レベル報酬のスキン（Lv5, 10, 15 … で順番に1つずつ） */
-export const LEVEL_SKINS = SKINS.filter(s => s.src === 'level').map(s => s.id);
-export const levelSkinAt = (lv: number) => (lv % LV_SKIN_EVERY === 0 ? LEVEL_SKINS[lv / LV_SKIN_EVERY - 1] : undefined);
+export const LEVEL_SKINS = SKINS.filter(s => s.src === 'level' && s.id < 200).map(s => s.id);
+/** 追加のレベル報酬スキン（30種）。Lv3 から Lv96 までの間に順番に（5の倍数の報酬とは別に） */
+export const LEVEL_SKINS2 = SKINS.filter(s => s.src === 'level' && s.id >= 200).map(s => s.id);
+export const levelOfSkin2 = (i: number) => 3 + Math.floor((i * 93) / 29);
+/** そのレベルでもらえるスキン（0〜2個） */
+export function levelSkinsAt(lv: number): number[] {
+  const out: number[] = [];
+  if (lv % LV_SKIN_EVERY === 0 && LEVEL_SKINS[lv / LV_SKIN_EVERY - 1] !== undefined) out.push(LEVEL_SKINS[lv / LV_SKIN_EVERY - 1]);
+  LEVEL_SKINS2.forEach((id, i) => { if (levelOfSkin2(i) === lv) out.push(id); });
+  return out;
+}
+export const levelSkinAt = (lv: number) => levelSkinsAt(lv)[0];
+/** スキンをもらえるレベル（レベル報酬でなければ undefined） */
+export function skinLevel(id: number) {
+  const a = LEVEL_SKINS.indexOf(id); if (a >= 0) return (a + 1) * LV_SKIN_EVERY;
+  const b = LEVEL_SKINS2.indexOf(id); return b >= 0 ? levelOfSkin2(b) : undefined;
+}
+/** ショップ（トレーディングポスト）で買えるスキンの値段。レア度で決まる */
+export const SKIN_PRICE = [0, 2500, 7000, 18000, 45000] as const;
+export const SHOP_SKINS = SKINS.filter(s => s.src === 'shop').map(s => s.id);
+export const skinPrice = (id: number) => { const s = skinDef(id); return s && s.src === 'shop' ? SKIN_PRICE[s.tier] : 0; };
 /** 敵・宝箱から出るスキン。珍しい柄ほど出にくい */
 export const DROP_SKINS = SKINS.filter(s => s.src === 'drop');
 export function rollDropSkin(rnd: () => number): number {
@@ -137,9 +171,9 @@ export const skinOfItem = (def: string) => Number(def.slice(5));
 
 // ---------------- 実績 ----------------
 /** 実績で数えるもの */
-export type StatKey = 'kills' | 'pvp' | 'clears' | 'bosses' | 'crafts' | 'chests' | 'drops' | 'sold' | 'epic' | 'legend' | 'top1' | 'top10' | 'skins' | 'lv'
+export type StatKey = 'kills' | 'pvp' | 'clears' | 'bosses' | 'crafts' | 'chests' | 'drops' | 'sold' | 'epic' | 'legend' | 'top1' | 'top10' | 'skins' | 'lv' | 'pets'
   | 'clear_planet' | 'clear_mining' | 'clear_station' | 'clear_military' | 'clear_research' | 'clear_derelict';
-export interface Achievement { id: string; name: string; desc: string; stat: StatKey; need: number; skin: number; }
+export interface Achievement { id: string; name: string; desc: string; stat: StatKey; need: number; skin: number; /** ペットももらえる実績 */ pet?: number }
 const ACH_RAW: [string, string, StatKey, number][] = [
   ['初撃墜', '敵を1体倒す', 'kills', 1], ['ハンター', '敵を50体倒す', 'kills', 50], ['エース', '敵を300体倒す', 'kills', 300],
   ['掃討者', '敵を1000体倒す', 'kills', 1000], ['殲滅者', '敵を3000体倒す', 'kills', 3000], ['伝説の撃墜王', '敵を10000体倒す', 'kills', 10000],
@@ -159,18 +193,37 @@ const ACH_RAW: [string, string, StatKey, number][] = [
   ['一人前', 'レベル10になる', 'lv', 10], ['ベテラン', 'レベル20になる', 'lv', 20], ['エリート', 'レベル30になる', 'lv', 30],
   ['達人', 'レベル50になる', 'lv', 50], ['英雄', 'レベル75になる', 'lv', 75], ['生ける伝説', 'レベル100になる', 'lv', 100],
 ];
-const ACH_SKINS = SKINS.filter(s => s.src === 'ach').sort((a, b) => a.tier - b.tier || a.id - b.id).map(s => s.id);
-/** 実績50個。1つ達成するごとに専用スキンが1つもらえる（難しい実績ほど珍しい柄） */
-export const ACHIEVEMENTS: Achievement[] = ACH_RAW
-  .map(([name, desc, stat, need]) => ({ name, desc, stat, need }))
-  .map((a, i, all) => ({ ...a, rank: [...all].sort((x, y) => x.need / maxOf(x.stat) - y.need / maxOf(y.stat))
-    .indexOf(a) }))
-  .map(a => ({ id: `${a.stat}_${a.need}`, name: a.name, desc: a.desc, stat: a.stat, need: a.need, skin: ACH_SKINS[a.rank] }));
-function maxOf(stat: StatKey) { return Math.max(...ACH_RAW.filter(r => r[2] === stat).map(r => r[3])); }
+/** 追加の実績30個（追加のスキン30種と対応） */
+const ACH_RAW2: [string, string, StatKey, number][] = [
+  ['掃除屋', '敵を150体倒す', 'kills', 150], ['撃墜王の卵', '敵を600体倒す', 'kills', 600], ['銀河の守護者', '敵を6000体倒す', 'kills', 6000],
+  ['決闘者', 'プレイヤーを25人倒す', 'pvp', 25], ['ハザードの王', 'プレイヤーを300人倒す', 'pvp', 300],
+  ['常連', 'ダンジョンを25回攻略', 'clears', 25], ['攻略マスター', 'ダンジョンを100回攻略', 'clears', 100], ['踏破の伝説', 'ダンジョンを300回攻略', 'clears', 300],
+  ['惑星開拓者', '惑星ダンジョンを20回攻略', 'clear_planet', 20], ['鉱山の主', '採掘基地を20回攻略', 'clear_mining', 20], ['ステーションの守り手', 'ステーションを20回攻略', 'clear_station', 20],
+  ['軍事の覇者', '軍事施設を20回攻略', 'clear_military', 20], ['禁断の研究者', '研究所を20回攻略', 'clear_research', 20], ['亡霊払い', '廃船を20回攻略', 'clear_derelict', 20],
+  ['ボスハンター', 'ボスを40体倒す', 'bosses', 40], ['巨獣の天敵', 'ボスを150体倒す', 'bosses', 150],
+  ['職人', '100回製作する', 'crafts', 100], ['工房の伝説', '1200回製作する', 'crafts', 1200],
+  ['宝の山', '宝箱を75個開ける', 'chests', 75], ['伝説の宝探し', '宝箱を300個開ける', 'chests', 300], ['拾い物名人', 'ドロップ品を500回開ける', 'drops', 500],
+  ['大富豪', '売却で合計1,000,000クレジット稼ぐ', 'sold', 1000000],
+  ['スキン愛好家', 'スキンを70種類集める', 'skins', 70], ['スキンマスター', 'スキンを150種類集める', 'skins', 150], ['全機体制覇', 'スキンを250種類集める', 'skins', 250],
+  ['ペット好き', 'ペットを5匹集める', 'pets', 5], ['ペット仲間', 'ペットを20匹集める', 'pets', 20], ['ペット博士', 'ペットを50匹集める', 'pets', 50],
+  ['熟練パイロット', 'レベル40になる', 'lv', 40], ['伝説の先へ', 'レベル150になる', 'lv', 150],
+];
+/** 難しさの順位（同じ数えるものの中での比）を付けて、順にスキンを割り当てる */
+function ranked(raw: [string, string, StatKey, number][], skins: number[]): Achievement[] {
+  const maxOf = (stat: StatKey) => Math.max(...raw.filter(r => r[2] === stat).map(r => r[3]));
+  return raw.map(([name, desc, stat, need]) => ({ name, desc, stat, need }))
+    .map((a, i, all) => ({ ...a, rank: [...all].sort((x, y) => x.need / maxOf(x.stat) - y.need / maxOf(y.stat)).indexOf(a) }))
+    .map(a => ({ id: `${a.stat}_${a.need}`, name: a.name, desc: a.desc, stat: a.stat, need: a.need, skin: skins[a.rank] }));
+}
+const ACH_SKINS = SKINS.filter(s => s.src === 'ach' && s.id < 200).sort((a, b) => a.tier - b.tier || a.id - b.id).map(s => s.id);
+const ACH_SKINS2 = SKINS.filter(s => s.src === 'ach' && s.id >= 200).sort((a, b) => a.tier - b.tier || a.id - b.id).map(s => s.id);
+/** 実績80個。1つ達成するごとに専用スキンが1つもらえる（難しい実績ほど珍しい柄）。30個はペットももらえる */
+export const ACHIEVEMENTS: Achievement[] = [...ranked(ACH_RAW, ACH_SKINS), ...ranked(ACH_RAW2, ACH_SKINS2)];
 /** スキンの手に入れ方（画面の説明用） */
 export function skinHow(id: number): string {
   const s = skinDef(id); if (!s) return '';
-  if (s.src === 'level') return `レベル${(LEVEL_SKINS.indexOf(id) + 1) * LV_SKIN_EVERY}の報酬`;
+  if (s.src === 'level') return `レベル${skinLevel(id)}の報酬（すでにそのレベルなら自動でもらえます）`;
+  if (s.src === 'shop') return `トレーディングポストの「スキン・ペット」で ${skinPrice(id).toLocaleString()} クレジット`;
   if (s.src === 'ach') { const a = ACHIEVEMENTS.find(x => x.skin === id); return a ? `実績「${a.name}」（${a.desc}）` : '実績'; }
   return `敵・ボス・宝箱からまれにドロップ（${['よく出る', 'ふつう', '少ない', 'まれ', 'とてもまれ'][s.tier]}）`;
 }
@@ -178,3 +231,78 @@ export function skinHow(id: number): string {
 /** 曳光弾（弾の色）が付くか・撃墜エフェクトや出撃エフェクトが付くか */
 export const hasTracer = (id: number | undefined) => id !== undefined && id >= 0 && (skinDef(id)?.tier ?? 0) >= 3;
 export const isMythic = (id: number | undefined) => id !== undefined && id >= 0 && (skinDef(id)?.tier ?? 0) >= 4;
+
+// ---------------- ペット ----------------
+/**
+ * 機体についてくるペット（100種 = 形20 × 色違い5）。攻略・戦闘には何の効果もない見た目だけのもの。
+ * 色違いの番号がそのままレア度（0コモン〜4ミシック）。レア度が高いほど動きやエフェクトが増える。
+ * 手に入れ方: レベル報酬30・実績30・ショップ40
+ */
+export type PetShape = 'quad' | 'eye' | 'ufo' | 'probe' | 'wing' | 'slime' | 'grey' | 'squid' | 'cyclops' | 'jelly'
+  | 'cube' | 'tv' | 'heli' | 'mech' | 'orbbot' | 'star' | 'comet' | 'koi' | 'owl' | 'dragon';
+/** 動き方: follow=後ろをついてくる orbit=周りを回る hover=斜め後ろに浮かぶ bob=はねる zip=すばやく飛び回る drift=ゆったり漂う */
+export type PetMotion = 'follow' | 'orbit' | 'hover' | 'bob' | 'zip' | 'drift';
+export interface PetKind { id: PetShape; name: string; cat: 'ドローン' | '宇宙人' | 'ロボット' | '宇宙生物'; motion: PetMotion; hue: number; desc: string }
+export const PET_KINDS: PetKind[] = [
+  { id: 'quad', name: 'クアッドドローン', cat: 'ドローン', motion: 'hover', hue: 200, desc: '4つのプロペラで機体の斜め後ろにぴたりと浮かぶ' },
+  { id: 'eye', name: 'アイボール', cat: 'ドローン', motion: 'orbit', hue: 0, desc: '大きな目玉のついた監視ドローン。きょろきょろと周りを回る' },
+  { id: 'ufo', name: 'ミニUFO', cat: '宇宙人', motion: 'zip', hue: 120, desc: '小さな空飛ぶ円盤。ジグザグにすばやく飛び回る' },
+  { id: 'probe', name: '探査プローブ', cat: 'ドローン', motion: 'orbit', hue: 45, desc: '太陽電池の翼を広げた探査機。ゆっくり周りを回って観測する' },
+  { id: 'wing', name: 'ウィングビット', cat: 'ドローン', motion: 'follow', hue: 30, desc: '自機の軌跡をなぞってついてくる、小さな随伴機' },
+  { id: 'slime', name: 'スペーススライム', cat: '宇宙人', motion: 'bob', hue: 150, desc: 'ぷるぷる弾む宇宙のスライム。何でも食べるらしい' },
+  { id: 'grey', name: 'リトルグレイ', cat: '宇宙人', motion: 'hover', hue: 100, desc: '大きな頭と黒い目の小さな宇宙人。宇宙服がちょっと大きい' },
+  { id: 'squid', name: 'コズミックイカ', cat: '宇宙人', motion: 'follow', hue: 300, desc: '星の海を泳ぐイカ。足をなびかせてついてくる' },
+  { id: 'cyclops', name: 'ひとつ目くん', cat: '宇宙人', motion: 'bob', hue: 270, desc: 'ひとつ目の毛玉の宇宙人。まばたきが多い' },
+  { id: 'jelly', name: 'ソラクラゲ', cat: '宇宙生物', motion: 'drift', hue: 190, desc: '宇宙をただようクラゲ。ほのかに光りながらゆったりついてくる' },
+  { id: 'cube', name: 'キューブボット', cat: 'ロボット', motion: 'orbit', hue: 220, desc: '箱型の小さなロボット。回りながら顔の画面で表情を変える' },
+  { id: 'tv', name: 'モニターボット', cat: 'ロボット', motion: 'hover', hue: 160, desc: '古いテレビの顔をしたロボット。画面に映る顔がかわいい' },
+  { id: 'heli', name: 'プロペラボット', cat: 'ロボット', motion: 'hover', hue: 15, desc: '頭のプロペラで飛ぶ丸いロボット' },
+  { id: 'mech', name: 'ミニメカ', cat: 'ロボット', motion: 'follow', hue: 210, desc: '手のひらサイズの人型メカ。背中のブースターでついてくる' },
+  { id: 'orbbot', name: 'まるボット', cat: 'ロボット', motion: 'bob', hue: 50, desc: 'まんまるの体にアンテナが1本。うれしいと跳ねる' },
+  { id: 'star', name: 'ほしのこ', cat: '宇宙生物', motion: 'orbit', hue: 55, desc: '星のかけらから生まれた子。くるくる回ってきらきら光る' },
+  { id: 'comet', name: 'コメットテイル', cat: '宇宙生物', motion: 'zip', hue: 195, desc: '小さな彗星。長い尾を引いて飛び回る' },
+  { id: 'koi', name: '宇宙鯉', cat: '宇宙生物', motion: 'follow', hue: 10, desc: '天の川を泳いできた鯉。ひれをなびかせて泳ぐ' },
+  { id: 'owl', name: 'スターフクロウ', cat: '宇宙生物', motion: 'hover', hue: 35, desc: '星を見張るフクロウ。羽ばたいて斜め後ろを飛ぶ' },
+  { id: 'dragon', name: 'ちびドラゴン', cat: '宇宙生物', motion: 'follow', hue: 0, desc: '小さな竜の子ども。ときどき小さな火をふく' },
+];
+/** 色違い5つ（番号＝レア度）。h = 色相（-1 は形ごとの基本の色） */
+export const PET_VARIANTS = [
+  { name: 'スタンダード', h: -1, s: 45, l: 55 },
+  { name: 'アクア', h: 186, s: 75, l: 55 },
+  { name: 'ネオン', h: 305, s: 95, l: 62 },
+  { name: 'サンフレア', h: 38, s: 95, l: 56 },
+  { name: 'ギャラクシー', h: 252, s: 80, l: 52 },
+] as const;
+export interface PetDef { id: number; kind: PetShape; name: string; kindName: string; v: number; tier: number; src: 'level' | 'ach' | 'shop'; motion: PetMotion; hue: number; s: number; l: number }
+/** id = 形の番号×5 + 色違いの番号 */
+export const PETS: PetDef[] = PET_KINDS.flatMap((k, ki) => PET_VARIANTS.map((v, vi) => ({
+  id: ki * 5 + vi, kind: k.id, name: `${k.name}「${v.name}」`, kindName: k.name, v: vi, tier: vi,
+  // コモン=レベル、レア=ショップ、エピック=レベル(偶数の形)と実績(奇数の形)、レジェンダリー=実績、ミシック=ショップ
+  src: (vi === 0 ? 'level' : vi === 1 ? 'shop' : vi === 2 ? (ki % 2 ? 'ach' : 'level') : vi === 3 ? 'ach' : 'shop') as PetDef['src'],
+  motion: k.motion, hue: v.h < 0 ? k.hue : v.h, s: v.s, l: v.l,
+})));
+export const petDef = (id: number) => (id >= 0 && id < PETS.length ? PETS[id] : undefined);
+export const PET_TIER_PERKS: string[] = ['ついてくる', '＋光る目・ランプの点滅', '＋小さな光の粒', '＋光のオーラと光の航跡', '＋七色にきらめく星の航跡'];
+/** レベル報酬のペット（30匹）。Lv2 から Lv99 の間に順番に */
+export const LEVEL_PETS = PETS.filter(p => p.src === 'level').sort((a, b) => a.tier - b.tier || a.id - b.id).map(p => p.id);
+export const levelOfPet = (i: number) => 2 + Math.floor((i * 97) / 29);
+export const levelPetsAt = (lv: number) => LEVEL_PETS.filter((_, i) => levelOfPet(i) === lv);
+/** 実績でもらえるペット（30匹）: 80個の実績を難しさ順に並べ、30個に割り当てる（簡単な方にエピック、難しい方にレジェンダリー） */
+{
+  const pets = PETS.filter(p => p.src === 'ach').sort((a, b) => a.tier - b.tier || a.id - b.id).map(p => p.id);
+  const score = (a: Achievement) => { const same = ACHIEVEMENTS.filter(x => x.stat === a.stat); return (same.filter(x => x.need <= a.need).length) / same.length + a.need / Math.max(...same.map(x => x.need)); };
+  const order = [...ACHIEVEMENTS].sort((a, b) => score(a) - score(b) || a.id.localeCompare(b.id));
+  for (let k = 0; k < pets.length; k++) order[Math.round((k * (order.length - 1)) / (pets.length - 1))].pet = pets[k];
+}
+/** ショップの値段 */
+export const PET_PRICE = [0, 1500, 4000, 12000, 30000] as const;
+export const SHOP_PETS = PETS.filter(p => p.src === 'shop').map(p => p.id);
+export const petPrice = (id: number) => { const p = petDef(id); return p && p.src === 'shop' ? PET_PRICE[p.tier] : 0; };
+export function petLevel(id: number) { const i = LEVEL_PETS.indexOf(id); return i >= 0 ? levelOfPet(i) : undefined; }
+/** ペットの手に入れ方（画面の説明用） */
+export function petHow(id: number): string {
+  const p = petDef(id); if (!p) return '';
+  if (p.src === 'level') return `レベル${petLevel(id)}の報酬（すでにそのレベルなら自動でもらえます）`;
+  if (p.src === 'ach') { const a = ACHIEVEMENTS.find(x => x.pet === id); return a ? `実績「${a.name}」（${a.desc}）` : '実績'; }
+  return `トレーディングポストの「スキン・ペット」で ${petPrice(id).toLocaleString()} クレジット`;
+}

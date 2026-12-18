@@ -2,12 +2,13 @@
  * 設定画面の「スキン」「レベル・実績」ページ。
  * スキンは柄ごとにまとめて並べ、持っている物は選べる。持っていない物は手に入れ方を出す。
  */
-import { EVOLVE_AT, SHINY_RATE, TIER_COLOR, TIER_JA, TIER_PERKS, FX_JA, seriesOf, ACHIEVEMENTS, COLORWAYS, LEVEL_SKINS, LV_SKIN_EVERY, RARITY_LV, SERIES, SKINS, SKIN_DROP, XP, levelSkinAt, lvCredits, lvFuel, lvHp, skinDef, skinHow, xpToNext } from '../shared/progress';
+import { PETS, PET_KINDS, PET_TIER_PERKS, petDef, petHow, petPrice, skinPrice, levelSkinsAt, levelPetsAt, EVOLVE_AT, SHINY_RATE, TIER_COLOR, TIER_JA, TIER_PERKS, FX_JA, seriesOf, ACHIEVEMENTS, COLORWAYS, RARITY_LV, SERIES, SKINS, SKIN_DROP, XP, lvCredits, lvFuel, lvHp, skinDef, skinHow, xpToNext } from '../shared/progress';
 import { RARITY, RARITY_COLOR } from '../shared/defs';
 import { S, el } from './state';
 import { skinUrl, startPreview } from './skins';
+import { petUrl, startPetPreview } from './pets';
 
-const SRC = { level: 'レベル報酬', drop: 'ドロップ', ach: '実績' } as const;
+const SRC = { level: 'レベル報酬', drop: 'ドロップ', ach: '実績', shop: 'ショップ' } as const;
 let filter: 'all' | 'own' | 'lock' = 'all';
 
 /** 画像は見えてから描く（200枚を一度に作らない） */
@@ -29,7 +30,7 @@ export function skinsPage(body: HTMLElement, send: (id: number) => void) {
   const own = new Set(S.prof.skins ?? []), sel = S.prof.skin ?? -1;
   const info = new Map((S.prof.skinInfo ?? []).map(r => [r[0], r]));
   if (shown === null) shown = sel;
-  stopPv?.(); stopPv = null;
+  stopPv?.(); stopPv = null; stopPet?.(); stopPet = null;
   body.textContent = ''; body.classList.add('skpage');
   const rerender = () => { listTop = list.scrollTop; skinsPage(body, send); };
 
@@ -88,7 +89,7 @@ export function skinsPage(body: HTMLElement, send: (id: number) => void) {
       el('h2', { class: 'skname', style: `color:${tc}` }, sr.name, el('span', {}, `「${COLORWAYS[k.color].name}」`)),
       el('p', { class: 'skdesc' }, sr.desc),
       has ? (sel === id ? el('div', { class: 'skuse on' }, '✓ 使用中') : el('button', { class: 'skuse', onclick: () => send(id) }, 'このスキンを使う'))
-        : el('div', { class: 'skhow' }, el('b', {}, '🔒 手に入れ方'), el('span', {}, skinHow(id))),
+        : el('div', { class: 'skhow' }, el('b', {}, '🔒 手に入れ方'), el('span', {}, skinHow(id)), skinPrice(id) ? buyBtn('skin', id, skinPrice(id)) : null),
       el('div', { class: 'skperk' }, el('b', {}, 'このスキンの特典'),
         el('ul', {}, ...TIER_PERKS[sr.tier].map(t => el('li', {}, t === '常に動くエフェクト' && sr.fx !== 'none' ? `エフェクト「${FX_JA[sr.fx]}」` : t)), shiny ? el('li', { class: 'sh' }, '輝く個体（虹色の膜ときらめき）') : null)),
       el('p', { class: 'skfoot' }, `レア度が高いほど特典が増えます。同じスキンでも ${Math.round(SHINY_RATE * 100)}% で「輝く個体」になり、手に入れた順の番号が付きます。`));
@@ -98,9 +99,90 @@ export function skinsPage(body: HTMLElement, send: (id: number) => void) {
   list.addEventListener('scroll', () => { listTop = list.scrollTop; }, { passive: true });
 }
 
+/** 買うボタン（トレーディングポストにいる時だけ押せる） */
+function buyBtn(cos: 'skin' | 'pet', id: number, price: number) {
+  const here = facHere() === 'trade', short = (S.prof.credits ?? 0) < price;
+  const b = el('button', { class: 'skuse buy', onclick: () => { if (!here) return; S.send({ t: 'st', k: 'buyCos', cos, id }); } }, here ? `${price.toLocaleString()} クレジットで買う` : `トレーディングポストで ${price.toLocaleString()} cr`) as HTMLButtonElement;
+  b.disabled = !here || short; if (here && short) b.textContent = `クレジットが足りません（${price.toLocaleString()} cr）`;
+  return b;
+}
+let facHere: () => string = () => '';
+/** 今いる施設を教えてもらう（ui.ts から） */
+export function setFacGetter(f: () => string) { facHere = f; }
+
+let pShown: number | null = null, pFilter: 'all' | 'own' | 'lock' = 'all', pTier = -1, pTop = 0, stopPet: (() => void) | null = null;
+/** ペット画面（アウトフィッター）: 左に一覧、右に動く見本・連れて歩くボタン・手に入れ方 */
+export function petsPage(body: HTMLElement, send: (id: number) => void) {
+  const own = new Set(S.prof.pets ?? []), sel = S.prof.pet ?? -1;
+  if (pShown === null) pShown = sel >= 0 ? sel : 0;
+  stopPet?.(); stopPet = null; stopPv?.(); stopPv = null;
+  body.textContent = ''; body.classList.add('skpage');
+  const rerender = () => { pTop = list.scrollTop; petsPage(body, send); };
+  const list = el('div', { class: 'sklist' });
+  list.append(el('div', { class: 'sktop' }, el('div', { class: 'skbar' },
+    el('div', { class: 'skcount' }, el('b', {}, `${own.size}`), el('span', {}, ` / ${PETS.length}`)),
+    el('div', { class: 'segs' }, ...(['all', 'own', 'lock'] as const).map(f => el('button', { class: pFilter === f ? 'on' : '', onclick: () => { pFilter = f; rerender(); } }, { all: 'すべて', own: '持っている', lock: 'まだ' }[f])))),
+    el('div', { class: 'sktiers' }, ...[-1, 4, 3, 2, 1, 0].map(t => el('button', { class: 'tch' + (pTier === t ? ' on' : ''), style: t >= 0 ? `--tc:${TIER_COLOR[t]}` : '', onclick: () => { pTier = t; rerender(); } },
+      t >= 0 ? el('i', {}) : null, t < 0 ? '全レア度' : TIER_JA[t])))));
+  list.append(el('p', { class: 'note' }, 'ペットは機体についてくる仲間です。見た目だけで、攻略や戦闘には何の効果もありません。'));
+  const none = el('button', { class: 'skcard' + (pShown === -1 ? ' cur' : '') + (sel === -1 ? ' sel' : ''), style: '--tc:#7fd4ff', onclick: () => { pShown = -1; rerender(); } }, el('div', { class: 'skthumb petnone' }, '—'), el('b', {}, '連れない'), el('small', {}, ''));
+  if (sel === -1) none.append(el('span', { class: 'eq' }, '使用中'));
+  if (pFilter !== 'lock' && pTier < 0) list.append(el('div', { class: 'skgrid' }, none));
+  for (const k of PET_KINDS) {
+    const items = PETS.filter(p => p.kind === k.id && (pTier < 0 || p.tier === pTier) && (pFilter === 'all' || (pFilter === 'own') === own.has(p.id)));
+    if (!items.length) continue;
+    list.append(el('h3', { class: 'skser' }, el('span', {}, k.name, el('small', { class: 'tn' }, k.cat)), el('small', {}, `${PETS.filter(p => p.kind === k.id && own.has(p.id)).length}/5`)));
+    list.append(el('div', { class: 'skgrid' }, ...items.map(p => {
+      const has = own.has(p.id), b = el('button', { class: 'skcard' + (has ? '' : ' lock') + (pShown === p.id ? ' cur' : '') + (sel === p.id ? ' sel' : ''), style: `--tc:${TIER_COLOR[p.tier]}`, onclick: () => { pShown = p.id; rerender(); } },
+        el('img', { class: 'skthumb', alt: '', src: petUrl(p.id) }), el('b', {}, p.name.replace(/^.*「|」$/g, '')), el('small', {}, has ? TIER_JA[p.tier] : '未入手'));
+      if (sel === p.id) b.append(el('span', { class: 'eq' }, '使用中'));
+      if (!has) b.append(el('span', { class: 'locktag' }, '🔒'));
+      return b;
+    })));
+  }
+  if (list.querySelectorAll('.skcard').length === 0) list.append(el('p', { class: 'note' }, '当てはまるペットはいません'));
+  const side = el('div', { class: 'skside' }), id = pShown;
+  if (id < 0) side.append(el('h2', { class: 'skname' }, 'ペットを連れない'), el('p', { class: 'skdesc' }, '機体だけで飛びます。'),
+    sel === -1 ? el('div', { class: 'skuse on' }, '✓ 使用中') : el('button', { class: 'skuse', onclick: () => send(-1) }, 'ペットを連れない'));
+  else {
+    const p = petDef(id)!, k = PET_KINDS.find(x => x.id === p.kind)!, has = own.has(id), tc = TIER_COLOR[p.tier];
+    const cv = el('canvas', { class: 'skcanvas', width: '440', height: '260' }) as HTMLCanvasElement;
+    const shipImg = new Image(); shipImg.src = `assets/ships/frame_${S.color}_128.png`;
+    stopPet = startPetPreview(cv, id, shipImg);
+    side.append(el('div', { class: 'skstage', style: `--tc:${tc}` }, cv),
+      el('div', { class: 'skmeta' }, el('span', { class: 'tierbadge', style: `background:${tc}` }, TIER_JA[p.tier]), el('small', {}, `${SRC[p.src]}・${k.cat}`)),
+      el('h2', { class: 'skname', style: `color:${tc}` }, p.kindName, el('span', {}, `「${p.name.replace(/^.*「|」$/g, '')}」`)),
+      el('p', { class: 'skdesc' }, k.desc),
+      has ? (sel === id ? el('div', { class: 'skuse on' }, '✓ 連れている') : el('button', { class: 'skuse', onclick: () => send(id) }, 'このペットを連れて歩く'))
+        : el('div', { class: 'skhow' }, el('b', {}, '🔒 手に入れ方'), el('span', {}, petHow(id)), petPrice(id) ? buyBtn('pet', id, petPrice(id)) : null),
+      el('div', { class: 'skperk' }, el('b', {}, 'このレア度の見た目'), el('ul', {}, ...PET_TIER_PERKS.slice(0, p.tier + 1).map(t => el('li', {}, t.replace(/^＋/, ''))))),
+      el('p', { class: 'skfoot' }, 'ペットは見た目だけです。ほかのプレイヤーにも見えます。'));
+  }
+  body.append(list, side);
+  requestAnimationFrame(() => { list.scrollTop = pTop; });
+  list.addEventListener('scroll', () => { pTop = list.scrollTop; }, { passive: true });
+}
+/** トレーディングポストの「スキン・ペット」: ショップで買えるスキンとペットの一覧 */
+export function cosShopPage(body: HTMLElement) {
+  const ownS = new Set(S.prof.skins ?? []), ownP = new Set(S.prof.pets ?? []);
+  body.textContent = '';
+  body.append(el('p', { class: 'note' }, 'ショップ限定のスキンとペット。買うとすぐ手に入り、アウトフィッターの「スキン」「ペット」で使えます（見た目だけ。強さは変わりません）。'));
+  const card = (img: HTMLElement, name: string, sub: string, tier: number, price: number, own: boolean, buy: () => void) => el('div', { class: 'scard', style: `--rc:${TIER_COLOR[tier]}` },
+    el('div', { class: 'shead' }, img, el('div', {}, el('b', {}, name), el('small', {}, `${TIER_JA[tier]}・${sub}　${price.toLocaleString()} cr`))),
+    el('div', { class: 'sbtns' }, own ? el('span', { class: 'owned' }, '✓ 持っている') : (() => { const b = el('button', { class: 'pri', onclick: buy }, '買う') as HTMLButtonElement; b.disabled = (S.prof.credits ?? 0) < price; return b; })()));
+  body.append(el('h3', {}, 'ペット'));
+  const gp = el('div', { class: 'sellgrid' });
+  for (const p of PETS.filter(x => x.src === 'shop').sort((a, b) => a.tier - b.tier || a.id - b.id)) gp.append(card(el('img', { class: 'sicon', src: petUrl(p.id), alt: '' }), p.name, PET_KINDS.find(k => k.id === p.kind)!.cat, p.tier, petPrice(p.id), ownP.has(p.id), () => S.send({ t: 'st', k: 'buyCos', cos: 'pet', id: p.id })));
+  body.append(gp, el('h3', {}, 'スキン'));
+  const gs = el('div', { class: 'sellgrid' });
+  for (const k of SKINS.filter(x => x.src === 'shop').sort((a, b) => a.tier - b.tier || a.id - b.id)) gs.append(card(thumb(k.id, 'sicon'), k.name, '機体の見た目', k.tier, skinPrice(k.id), ownS.has(k.id), () => S.send({ t: 'st', k: 'buyCos', cos: 'skin', id: k.id })));
+  body.append(gs);
+}
+
 export function growthPage(body: HTMLElement) {
   const P = S.prof, lv = P.lv ?? 1, st = P.stats ?? {}, done = new Set(P.ach ?? []);
-  const nextSkinLv = Math.ceil((lv + 1) / LV_SKIN_EVERY) * LV_SKIN_EVERY, ns = levelSkinAt(nextSkinLv);
+  let nextLv = lv + 1; while (nextLv < lv + 300 && !levelSkinsAt(nextLv).length && !levelPetsAt(nextLv).length) nextLv++;
+  const nextGot = [...levelSkinsAt(nextLv).map(k => `スキン「${skinDef(k)!.name}」`), ...levelPetsAt(nextLv).map(k => `ペット「${petDef(k)!.name}」`)];
   body.textContent = '';
   body.append(el('div', { class: 'lvcard' },
     el('div', { class: 'lvbig' }, el('small', {}, 'LEVEL'), el('b', {}, String(lv))),
@@ -108,7 +190,7 @@ export function growthPage(body: HTMLElement) {
       el('div', { class: 'xpbar' }, el('i', { style: `width:${(100 * (P.xp ?? 0)) / Math.max(1, P.next ?? 1)}%` })),
       el('small', {}, `次のレベルまで ${(P.next ?? 0) - (P.xp ?? 0)} XP（${P.xp ?? 0} / ${P.next ?? 0}）`),
       el('p', {}, `レベルのおまけ: 基礎体力 +${lvHp(lv)}・燃料のもち +${Math.round((lvFuel(lv) - 1) * 1000) / 10}%`),
-      ns !== undefined && LEVEL_SKINS.includes(ns) ? el('p', { class: 'note' }, `レベル${nextSkinLv}でスキン「${skinDef(ns)!.name}」がもらえます`) : null)));
+      nextGot.length ? el('p', { class: 'note' }, `レベル${nextLv}で ${nextGot.join('・')} がもらえます`) : null)));
   // ---- 経験値の手に入れ方 ----
   body.append(el('h3', { class: 'skser' }, el('span', {}, '経験値の手に入れ方'), el('small', {}, 'Lv の高い敵・ダンジョンほど多い')));
   const src: [string, string, string][] = [
@@ -124,23 +206,25 @@ export function growthPage(body: HTMLElement) {
   const rows: number[] = [];
   for (let l = Math.max(2, lv - 2); l <= lv + 12; l++) rows.push(l);
   for (const m of [5, 10, 15, 20, 25, 30, 40, 50, 60, 75, 100, 150, 200]) if (m > lv + 12) rows.push(m);
+  for (let l = lv + 13; l <= lv + 40 && rows.length < 40; l++) if (!rows.includes(l) && (levelSkinsAt(l).length || levelPetsAt(l).length)) rows.push(l);
+  rows.sort((a, b) => a - b);
   const total = (l: number) => { let t = 0; for (let i = 1; i < l; i++) t += xpToNext(i); return t; };
   const myTotal = total(lv) + (P.xp ?? 0);
   body.append(el('div', { class: 'road' }, ...rows.map(l => {
     const got: HTMLElement[] = [];
     got.push(el('span', { class: 'rw cr' }, `${lvCredits(l).toLocaleString()} cr`));
-    const sk = levelSkinAt(l); if (sk !== undefined) got.push(el('span', { class: 'rw sk' }, `スキン「${skinDef(sk)!.name}」`));
-    else if (l % LV_SKIN_EVERY === 0) got.push(el('span', { class: 'rw' }, 'スキン（レベル報酬はすべて受け取り済みの範囲）'));
+    for (const sk of levelSkinsAt(l)) got.push(el('span', { class: 'rw sk' }, `スキン「${skinDef(sk)!.name}」`));
+    for (const pt of levelPetsAt(l)) got.push(el('span', { class: 'rw sk' }, `ペット「${petDef(pt)!.name}」`));
     const ri = RARITY_LV.indexOf(l as never); if (ri > 0) got.push(el('span', { class: 'rw safe', style: `border-color:${RARITY_COLOR[ri]};color:${RARITY_COLOR[ri]}` }, `${RARITY[ri]}が安全に`));
     if (lvHp(l) > lvHp(l - 1)) got.push(el('span', { class: 'rw hp' }, `基礎体力 +1（計+${lvHp(l)}）`));
-    const ach = ACHIEVEMENTS.find(a => a.stat === 'lv' && a.need === l); if (ach) got.push(el('span', { class: 'rw sk' }, `実績「${ach.name}」→スキン`));
+    const ach = ACHIEVEMENTS.find(a => a.stat === 'lv' && a.need === l); if (ach) got.push(el('span', { class: 'rw sk' }, `実績「${ach.name}」→スキン${ach.pet !== undefined ? '・ペット' : ''}`));
     const big = ri > 0 || !!ach || l % 25 === 0, done = l <= lv, now = l === lv + 1;
     const need = total(l) - myTotal;
     return el('div', { class: 'rd' + (done ? ' done' : '') + (now ? ' now' : '') + (big ? ' big' : '') },
       el('div', { class: 'rdl' }, el('b', {}, `${big ? '★' : ''}Lv${l}`), el('small', {}, done ? '達成' : `あと ${need.toLocaleString()} XP`)),
       el('div', { class: 'rdr' }, ...got, el('span', { class: 'rw fu' }, `燃料のもち +${Math.round((lvFuel(l) - 1) * 1000) / 10}%`)));
   })));
-  body.append(el('p', { class: 'note' }, `毎レベル: クレジット（20＋レベル×10）・燃料のもち +0.3%。約3レベルごとに基礎体力 +1。5レベルごとにスキン。スキンは敵（${SKIN_DROP.enemy * 100}%）・ボス（${SKIN_DROP.boss * 100}%）・宝箱（${SKIN_DROP.chest * 100}%）からも出ます。`));
+  body.append(el('p', { class: 'note' }, `毎レベル: クレジット（20＋レベル×10）・燃料のもち +0.3%。約3レベルごとに基礎体力 +1。5レベルごとにスキン、ほかにも Lv3〜96 でスキン30種・Lv2〜99 でペット30匹（届いたレベルの分は後からでも自動でもらえます）。スキンは敵（${SKIN_DROP.enemy * 100}%）・ボス（${SKIN_DROP.boss * 100}%）・宝箱（${SKIN_DROP.chest * 100}%）からも出ます。`));
   body.append(el('h3', { class: 'skser' }, el('span', {}, 'レア度の安全レベル')));
   body.append(el('div', { class: 'safetbl' }, ...RARITY.map((r, i) => el('div', { class: lv >= RARITY_LV[i] ? 'ok' : 'ng' },
     el('b', { style: `color:${RARITY_COLOR[i]}` }, r), el('span', {}, `Lv${RARITY_LV[i]}〜`), el('small', {}, lv >= RARITY_LV[i] ? '安全' : '撃墜で落とす')))));
@@ -152,6 +236,6 @@ export function growthPage(body: HTMLElement) {
     const v = Math.min(a.need, st[a.stat] ?? 0), ok = done.has(a.id);
     return el('div', { class: 'ach' + (ok ? ' done' : '') }, thumb(a.skin, 'achthumb'),
       el('div', {}, el('b', {}, (ok ? '✓ ' : '') + a.name), el('small', {}, a.desc),
-        el('div', { class: 'achbar' }, el('i', { style: `width:${(100 * v) / a.need}%` })), el('small', { class: 'achn' }, `${v.toLocaleString()} / ${a.need.toLocaleString()}　報酬: スキン「${skinDef(a.skin)!.name}」`)));
+        el('div', { class: 'achbar' }, el('i', { style: `width:${(100 * v) / a.need}%` })), el('small', { class: 'achn' }, `${v.toLocaleString()} / ${a.need.toLocaleString()}　報酬: スキン「${skinDef(a.skin)!.name}」${a.pet !== undefined ? `・ペット「${petDef(a.pet)!.name}」` : ''}`)));
   })));
 }

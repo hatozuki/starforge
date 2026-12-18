@@ -161,6 +161,73 @@ const HULLS: Record<Exclude<Hull, 'base'>, () => HullDef> = {
     glass: [[64, 64, 9, 9]], engines: [[12, 64, 5]], lights: [[88, 28], [88, 100]],
     lines: [[[88, 26], [64, 40], [40, 26]], [[88, 102], [64, 88], [40, 102]], [[124, 64], [88, 64]], [[8, 64], [40, 64]]],
   }),
+  // ---- 追加の機体 ----
+  // スワロー: 燕のような二股の尾と後退翼
+  swallow: () => ({
+    parts: [...P('fin', ...mirror([[36, 58], [8, 30], [2, 32], [22, 60]])), ...P('wing', ...mirror([[84, 58], [54, 20], [42, 18], [48, 57]])),
+      ...P('body', sym([[124, 64], [102, 58], [62, 55], [30, 58], [20, 62]]))],
+    glass: [[92, 64, 12, 4.5]], engines: [[22, 64, 5]], lights: [[4, 32], [4, 96]],
+    lines: [[[54, 22], [70, 56]], [[54, 106], [70, 72]], [[40, 64], [110, 64]]],
+  }),
+  // ランサー: 長い槍の機首と胴の中ほどの輪
+  lancer: () => {
+    const ring = new Path2D(); ring.arc(54, 64, 17, 0, Math.PI * 2); ring.arc(54, 64, 11, 0, Math.PI * 2, true);
+    return { parts: [...P('wing', ...mirror([[60, 57], [40, 30], [28, 30], [32, 57]])), ...P('fin', ...mirror([[26, 59], [12, 46], [8, 48], [16, 61]])),
+      ...P('body', sym([[127, 64], [96, 61.5], [66, 57], [40, 55], [22, 58], [14, 62]])), ...P('pod', ring)],
+      glass: [[78, 64, 10, 3.8]], engines: [[14, 64, 5]], lights: [[30, 31], [30, 97]], lines: [[[66, 64], [122, 64]], [[40, 30], [50, 56]], [[40, 98], [50, 72]]] };
+  },
+  // ドラグーン: こうもりのような竜の翼・角・長い尾
+  dragon: () => ({
+    parts: [...P('wing', ...mirror([[78, 56], [64, 30], [56, 8], [50, 24], [42, 14], [38, 30], [28, 22], [30, 40], [20, 42], [42, 56]])),
+      ...P('fin', ...mirror([[112, 58], [98, 44], [96, 50]])), ...P('dark', ...mirror([[16, 61], [2, 54], [6, 60]])),
+      ...P('body', sym([[122, 64], [110, 58], [96, 57], [70, 54], [44, 57], [22, 60], [6, 62]]))],
+    glass: [[100, 64, 8, 4]], engines: [[36, 58, 4], [36, 70, 4]], lights: [[56, 10], [56, 118]],
+    lines: [[[56, 12], [62, 54]], [[42, 16], [52, 54]], [[28, 24], [44, 54]], [[56, 116], [62, 74]], [[42, 112], [52, 74]], [[28, 104], [44, 74]]],
+  }),
+  // クリスタルウィング: 透き通った結晶の大きな翼
+  crystalwing: () => ({
+    parts: [...P('wing', ...mirror([[84, 56], [72, 26], [46, 4], [54, 30], [34, 18], [44, 40], [26, 38], [44, 56]])),
+      ...P('body', sym([[124, 64], [98, 54], [52, 54], [28, 60]])), ...P('pod', poly([[78, 64], [66, 54], [54, 64], [66, 74]]))],
+    glass: [[100, 64, 10, 4.5]], engines: [[28, 64, 5]], lights: [[46, 6], [46, 122]],
+    lines: [[[72, 26], [60, 56]], [[46, 4], [54, 56]], [[34, 18], [48, 56]], [[72, 102], [60, 72]], [[46, 124], [54, 72]], [[34, 110], [48, 72]]],
+  }),
+  // イクリプス: 日食のような輪の機体
+  eclipse: () => {
+    const ring = new Path2D(); ring.arc(58, 64, 48, 0, Math.PI * 2); ring.arc(58, 64, 32, 0, Math.PI * 2, true);
+    const core = new Path2D(); core.arc(58, 64, 22, 0, Math.PI * 2);
+    return { parts: [...P('wing', ring), ...P('dark', core), ...P('body', sym([[126, 64], [100, 58], [76, 57], [66, 60]]))],
+      glass: [[58, 64, 9, 9]], engines: [[12, 50, 4], [12, 78, 4]], lights: [[58, 17], [58, 111]], lines: [[[10, 64], [26, 64]]] };
+  },
+  // セイバー: 片刃の剣のように反った左右ちがいの翼
+  saber: () => {
+    const top = new Path2D(); top.moveTo(92, 58); top.bezierCurveTo(70, 40, 44, 16, 14, 8); top.bezierCurveTo(32, 26, 40, 44, 44, 57); top.closePath();
+    const bot = new Path2D(); bot.moveTo(80, 70); bot.bezierCurveTo(62, 82, 48, 98, 30, 108); bot.bezierCurveTo(38, 92, 42, 80, 44, 71); bot.closePath();
+    return { parts: [...P('wing', top, bot), ...P('body', sym([[124, 64], [98, 58], [46, 56], [22, 60]])), ...P('fin', poly([[34, 60], [16, 52], [12, 56], [26, 62]]))],
+      glass: [[90, 64, 11, 4.5]], engines: [[22, 64, 5]], lights: [[16, 9], [32, 107]], lines: [[[30, 18], [80, 56]], [[40, 98], [70, 72]]] };
+  },
+  // スカラベ: 甲虫の丸い殻と頭
+  scarab: () => ({
+    parts: [...P('fin', ...mirror([[70, 30], [84, 18], [88, 22], [76, 34]]), ...mirror([[52, 30], [56, 14], [60, 16], [58, 32]]), ...mirror([[36, 34], [26, 22], [30, 20], [40, 32]])),
+      ...P('wing', ell(58, 50, 42, 18, -0.08), ell(58, 78, 42, 18, 0.08)), ...P('body', ell(104, 64, 15, 14)), ...P('dark', poly([[100, 64], [18, 62], [18, 66]]))],
+    glass: [[108, 64, 6, 7]], engines: [[16, 56, 4], [16, 72, 4]], lights: [[86, 20], [86, 108]],
+    lines: [[[30, 50], [90, 50]], [[30, 78], [90, 78]], [[58, 34], [58, 94]]],
+  }),
+  // リヴァイアサン: 海竜のようにうねる長い胴とひれ
+  leviathan: () => {
+    const b = new Path2D();
+    b.moveTo(126, 64); b.bezierCurveTo(116, 52, 100, 50, 88, 54); b.bezierCurveTo(70, 60, 60, 44, 44, 46); b.bezierCurveTo(28, 48, 20, 58, 4, 56);
+    b.bezierCurveTo(16, 66, 26, 74, 44, 76); b.bezierCurveTo(62, 78, 70, 68, 88, 72); b.bezierCurveTo(100, 76, 116, 74, 126, 64); b.closePath();
+    return { parts: [...P('fin', poly([[92, 54], [80, 30], [72, 34], [78, 56]]), poly([[60, 50], [46, 26], [38, 32], [50, 50]]), poly([[60, 76], [48, 100], [42, 94], [52, 76]]), poly([[28, 52], [14, 40], [10, 46], [22, 56]])),
+      ...P('body', b)], glass: [[110, 64, 9, 5]], engines: [[8, 56, 4]], lights: [[80, 32], [48, 98]],
+      lines: [[[100, 58], [80, 62], [60, 54], [40, 56], [16, 58]], [[100, 70], [80, 70], [60, 70], [40, 68]]] };
+  },
+  // セラフ: 3対の光の翼
+  seraph: () => ({
+    parts: [...P('wing', ...mirror([[80, 56], [74, 34], [66, 10], [60, 30], [62, 56]]), ...mirror([[60, 56], [48, 30], [34, 14], [36, 34], [44, 56]]), ...mirror([[44, 58], [28, 42], [12, 36], [20, 50], [30, 58]])),
+      ...P('body', sym([[124, 64], [100, 57], [60, 55], [32, 58], [22, 62]])), ...P('pod', ell(70, 64, 9, 9))],
+    glass: [[96, 64, 11, 4.5]], engines: [[22, 64, 5]], lights: [[66, 12], [66, 116]],
+    lines: [[[66, 14], [70, 54]], [[36, 18], [52, 54]], [[14, 38], [36, 56]], [[66, 114], [70, 74]], [[36, 110], [52, 74]], [[14, 90], [36, 72]]],
+  }),
 };
 const hullCache = new Map<Hull, HullDef>();
 export function hullOf(h: Hull): HullDef | null { if (h === 'base') return null; let d = hullCache.get(h); if (!d) { d = HULLS[h](); hullCache.set(h, d); } return d; }
@@ -213,6 +280,10 @@ function recolorBase(g: CanvasRenderingContext2D, src: CanvasImageSource, pat: P
   g.putImageData(im, 0, 0);
   g.save(); g.scale(size / 128, size / 128); g.globalCompositeOperation = 'source-atop';
   if (pat === 'stripe') { for (const y of [57, 71]) line(g, [[8, y], [120, y]], 4, cw.a, 0.85); line(g, [[8, 64], [120, 64]], 1.5, '#fff', 0.5); }
+  else if (pat === 'twotone') {   // 後ろ半分を2つ目の色で塗り分け、境目に差し色の線
+    g.globalCompositeOperation = 'source-atop'; g.globalAlpha = 0.62; g.fillStyle = css(cw.h2, Math.max(25, cw.s2), Math.min(70, Math.max(30, cw.l2))); g.beginPath(); g.moveTo(0, 0); g.lineTo(58, 0); g.lineTo(70, 128); g.lineTo(0, 128); g.closePath(); g.fill();
+    g.globalAlpha = 1; line(g, [[58, 0], [70, 128]], 3, cw.a, 0.95); line(g, [[80, 64], [114, 64]], 2, cw.a, 0.6);
+  }
   else line(g, [[78, 64], [112, 64]], 2, cw.a, 0.55);
   g.restore();
 }
@@ -286,6 +357,16 @@ function drawPattern(g: CanvasRenderingContext2D, pat: Pattern, acc: string, hue
     case 'stealth': for (let y = 14; y < 120; y += 16) line(g, [[10, y], [64, y + 6], [118, 64]], 1, acc, 0.6); break;
     case 'gold': { const gr = g.createLinearGradient(0, 30, 0, 98); gr.addColorStop(0, 'rgba(255,230,150,.35)'); gr.addColorStop(1, 'rgba(120,70,0,.25)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); for (let x = 20; x < 120; x += 12) line(g, [[x, 40], [x + 6, 64], [x, 88]], 1.2, '#ffd36a', 0.7); break; }
     case 'holo': { const gr = g.createLinearGradient(0, 0, 128, 128); for (let k = 0; k <= 6; k++) gr.addColorStop(k / 6, `hsla(${(hue + k * 60) % 360},100%,65%,0.7)`); g.globalAlpha = 0.6; g.fillStyle = gr; g.fillRect(0, 0, 128, 128); g.globalAlpha = 1; for (let y = 6; y < 140; y += 5) line(g, [[0, y], [128, y - 24]], 0.8, '#ffffff', 0.22); break; }
+    case 'wave': for (let k = 0; k < 7; k++) { const pts: number[][] = []; for (let x = 0; x <= 128; x += 6) pts.push([x, 22 + k * 14 + Math.sin(x / 10 + k) * 4]); line(g, pts, k % 2 ? 1.4 : 3, k % 2 ? '#ffffff' : acc, k % 2 ? 0.35 : 0.7); } break;
+    case 'grid': { g.globalAlpha = 0.5; g.strokeStyle = acc; g.lineWidth = 0.8; for (let x = 4; x < 128; x += 10) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 128); g.stroke(); } for (let y = 4; y < 128; y += 10) { g.beginPath(); g.moveTo(0, y); g.lineTo(128, y); g.stroke(); } g.globalAlpha = 1;
+      for (let i = 0; i < 14; i++) { const x = 4 + Math.floor(R() * 12) * 10, y = 4 + Math.floor(R() * 12) * 10; dot(g, x, y, 2.6, acc, 0.5); dot(g, x, y, 1.1, '#ffffff', 0.95); } break; }
+    case 'scale': for (let y = 0, row = 0; y < 140; y += 7, row++) for (let x = (row % 2) * 5; x < 140; x += 10) { g.globalAlpha = 0.5; g.strokeStyle = row % 3 ? '#0a0f0a' : acc; g.lineWidth = 1.2; g.beginPath(); g.arc(x, y, 5.5, 0.15, Math.PI - 0.15); g.stroke(); } g.globalAlpha = 1; break;
+    case 'crystal': for (let i = 0; i < 26; i++) { const x = R() * 128, y = R() * 128, r = 6 + R() * 14, a = R() * 6; g.globalAlpha = 0.18 + R() * 0.3; g.fillStyle = i % 3 ? '#ffffff' : acc; g.beginPath(); g.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r); g.lineTo(x + Math.cos(a + 2.2) * r * 0.6, y + Math.sin(a + 2.2) * r * 0.6); g.lineTo(x + Math.cos(a + 4) * r * 0.8, y + Math.sin(a + 4) * r * 0.8); g.closePath(); g.fill(); } g.globalAlpha = 1; break;
+    case 'void': { g.fillStyle = 'rgba(4,2,10,.72)'; g.fillRect(0, 0, 128, 128); const q = g.createRadialGradient(58, 64, 18, 58, 64, 52); q.addColorStop(0, 'rgba(0,0,0,0)'); q.addColorStop(0.55, acc); q.addColorStop(0.62, 'rgba(255,255,255,.85)'); q.addColorStop(0.7, acc); q.addColorStop(1, 'rgba(0,0,0,0)'); g.globalAlpha = 0.75; g.fillStyle = q; g.fillRect(0, 0, 128, 128); g.globalAlpha = 1; break; }
+    case 'tribal': for (let i = 0; i < 5; i++) { const x = 18 + i * 20; g.globalAlpha = 0.75; g.fillStyle = i % 2 ? '#0c0c10' : acc; g.beginPath(); g.moveTo(x, 64); g.quadraticCurveTo(x + 10, 40, x + 22, 30); g.quadraticCurveTo(x + 12, 46, x + 8, 64); g.quadraticCurveTo(x + 12, 82, x + 22, 98); g.quadraticCurveTo(x + 10, 88, x, 64); g.fill(); } g.globalAlpha = 1; break;
+    case 'magma': { g.fillStyle = 'rgba(20,8,4,.6)'; g.fillRect(0, 0, 128, 128); for (let i = 0; i < 12; i++) { let x = R() * 128, y = R() * 128; const pts: number[][] = [[x, y]]; for (let k = 0; k < 5; k++) { x += (R() - 0.5) * 30; y += (R() - 0.5) * 30; pts.push([x, y]); } line(g, pts, 4, '#ff5a1f', 0.55); line(g, pts, 1.4, '#ffd36a', 0.95); } break; }
+    case 'aurora': for (let k = 0; k < 6; k++) { const pts: number[][] = []; for (let x = 0; x <= 128; x += 8) pts.push([x, 20 + k * 17 + Math.sin(x / 18 + k * 1.3) * 9]); line(g, pts, 9, k % 2 ? '#5bffa0' : '#c77dff', 0.22); line(g, pts, 2, k % 2 ? '#bfffe0' : acc, 0.55); } break;
+    case 'sakura': for (let i = 0; i < 22; i++) { const x = R() * 128, y = R() * 128, a = R() * 6, r = 3 + R() * 4; g.save(); g.translate(x, y); g.rotate(a); g.globalAlpha = 0.75; for (let k = 0; k < 5; k++) { g.rotate((Math.PI * 2) / 5); g.fillStyle = k % 2 ? '#ffd0e4' : '#ffffff'; g.beginPath(); g.ellipse(r, 0, r, r * 0.55, 0, 0, 7); g.fill(); } g.fillStyle = acc; g.beginPath(); g.arc(0, 0, r * 0.35, 0, 7); g.fill(); g.restore(); } g.globalAlpha = 1; break;
     default: break;
   }
 }
@@ -318,6 +399,8 @@ export interface FxDraw {
 interface FPt { x: number; y: number; vx: number; vy: number; life: number; max: number; r0: number; r1: number; c: number; a: number; drag?: number }
 interface FArc { pts: number[][]; life: number; max: number; c: number }
 interface FGhost { x: number; y: number; rot: number; life: number; max: number; c: number }
+/** 広がる光の輪（イオンの輪など） */
+interface FRing { x: number; y: number; r0: number; r1: number; life: number; max: number; c: number; w: number }
 const hexOf = (c: string) => parseInt(c.slice(1), 16);
 const hslNum = (h: number, s: number, l: number) => { const [r, g, b] = hsl(((h % 360) + 360) % 360, s, l).map(Math.round); return (r << 16) | (g << 8) | b; };
 
@@ -327,6 +410,7 @@ const hslNum = (h: number, s: number, l: number) => { const [r, g, b] = hsl(((h 
  */
 export class SkinFxSim {
   t = 0; private acc = 0; private pts: FPt[] = []; private arcs: FArc[] = []; private ghosts: FGhost[] = []; private ghostT = 0;
+  private rings: FRing[] = []; private trail: number[][] = []; private trailT = 0; private rot0 = 0;
   readonly fx: SkinFx; readonly tier: number; readonly main: number; readonly sub: number; readonly accent: number; readonly glow: number;
   private eng: number[][]; private tips: number[][]; hue: number;
   /** 機体の見た目への影響（透明度・色） */
@@ -347,6 +431,8 @@ export class SkinFxSim {
     for (let i = this.pts.length - 1; i >= 0; i--) { const p = this.pts[i]; p.life -= dt; if (p.life <= 0) { this.pts.splice(i, 1); continue; } const d = p.drag ?? 0; p.vx *= 1 - d * dt; p.vy *= 1 - d * dt; p.x += p.vx * dt; p.y += p.vy * dt; }
     for (let i = this.arcs.length - 1; i >= 0; i--) { this.arcs[i].life -= dt; if (this.arcs[i].life <= 0) this.arcs.splice(i, 1); }
     for (let i = this.ghosts.length - 1; i >= 0; i--) { this.ghosts[i].life -= dt; if (this.ghosts[i].life <= 0) this.ghosts.splice(i, 1); }
+    for (let i = this.rings.length - 1; i >= 0; i--) { this.rings[i].life -= dt; if (this.rings[i].life <= 0) this.rings.splice(i, 1); }
+    this.rot0 = rot;
     const back = (sp: number) => [-Math.cos(rot) * sp, -Math.sin(rot) * sp];
     // レア以上: 専用カラーの航跡（エンジンから出る光の粒）
     if (this.tier >= 1 && moving && this.every(this.tier >= 3 ? 0.018 : 0.028)) for (const [ox, oy] of this.eng) {
@@ -385,6 +471,24 @@ export class SkinFxSim {
         if (moving && this.every(0.03)) { const [px, py] = this.rot(-22, (R() - 0.5) * 30, rot, x, y); this.add({ x: px, y: py, vx: 0, vy: 0, life: 1.4, max: 1.4, r0: 1.8, r1: 0.2, c: 0xffffff, a: 1 }); }
         break;
       }
+      case 'ion': if (this.every(moving ? 0.28 : 0.6)) { const [px, py] = this.rot(-20, 0, rot, x, y); this.rings.push({ x: px, y: py, r0: 6, r1: 30, life: 0.7, max: 0.7, c: R() < 0.5 ? this.glow : this.accent, w: 2 }); } break;
+      case 'embers': if (this.every(0.03)) for (const [ox, oy] of this.tips) {
+        if (R() < 0.5) continue; const [px, py] = this.rot(ox, oy, rot, x, y), [vx, vy] = back(20 + R() * 40);
+        this.add({ x: px, y: py, vx: vx + (R() - 0.5) * 30, vy: vy + (R() - 0.5) * 30, life: 0.9, max: 0.9, r0: 2.2, r1: 0.3, c: R() < 0.5 ? 0xff7a1f : 0xffd36a, a: 1, drag: 1 });
+      } break;
+      case 'shards': if (this.every(moving ? 0.04 : 0.12)) {   // 小さなひし形の結晶片が後ろへ舞う
+        const [px, py] = this.rot(-10 + (R() - 0.5) * 30, (R() - 0.5) * 50, rot, x, y), s = 3 + R() * 3, a = R() * 6;
+        this.arcs.push({ pts: [[px + Math.cos(a) * s, py + Math.sin(a) * s], [px + Math.cos(a + 1.6) * s * 0.5, py + Math.sin(a + 1.6) * s * 0.5], [px - Math.cos(a) * s, py - Math.sin(a) * s], [px - Math.cos(a + 1.6) * s * 0.5, py - Math.sin(a + 1.6) * s * 0.5], [px + Math.cos(a) * s, py + Math.sin(a) * s]], life: 0.6, max: 0.6, c: R() < 0.5 ? this.glow : this.accent });
+      } break;
+      case 'eclipse': {   // 黒い太陽: コロナの光が渦を巻いて中心へ吸いこまれる。進化で大きく
+        const rr = 34 + st * 8;
+        if (this.every(st === 3 ? 0.008 : st === 2 ? 0.012 : 0.02)) { const a = R() * Math.PI * 2, d = rr * (1 + R() * 0.4); this.add({ x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, vx: -Math.cos(a) * d * 1.1 - Math.sin(a) * 40, vy: -Math.sin(a) * d * 1.1 + Math.cos(a) * 40, life: 0.8, max: 0.8, r0: 2.4, r1: 0.4, c: R() < 0.6 ? this.glow : 0xffffff, a: 1 }); }
+        if (st >= 2 && this.every(0.5)) this.rings.push({ x, y, r0: rr * 1.6, r1: rr * 0.4, life: 0.7, max: 0.7, c: this.accent, w: 1.6 });
+        break;
+      }
+      case 'magma': if (this.every(0.07)) { const [px, py] = this.rot((R() - 0.5) * 40, (R() - 0.5) * 34, rot, x, y); this.add({ x: px, y: py, vx: 0, vy: 26, life: 0.9, max: 0.9, r0: 2.6, r1: 0.5, c: R() < 0.6 ? 0xff5a1f : 0xffb02e, a: 1, drag: 0.2 }); } break;
+      case 'aurora': this.trailT += dt; if (this.trailT > 0.05) { this.trailT = 0; this.trail.unshift([x, y, rot]); if (this.trail.length > 22) this.trail.pop(); } break;
+      case 'halo': if (this.every(0.12)) { const a = R() * Math.PI * 2; this.add({ x: x + Math.cos(a) * 30, y: y + Math.sin(a) * 30, vx: (R() - 0.5) * 20, vy: 12 + R() * 14, life: 1.4, max: 1.4, r0: 2.6, r1: 0.6, c: R() < 0.6 ? 0xffb0d8 : 0xffffff, a: 1 }); } break;
       default: break;
     }
     // 輝く個体: ときどき機体の上で星がきらめく
@@ -400,6 +504,21 @@ export class SkinFxSim {
     if (this.fx === 'pulse') for (const off of [0, 0.7]) { const ph = ((t + off) % 1.4) / 1.4; d.ring(x, y, 18 + ph * 46, 2, off ? this.accent : this.glow, (1 - ph) * 0.7); }
     if (this.fx === 'aura') { d.ring(x, y, 40 + st * 4, 1.5, 0xffd36a, 0.35 + 0.2 * Math.sin(t * 3)); if (st >= 2) d.ring(x, y, 48 + st * 4 + 2 * Math.sin(t * 5), 1, 0xffffff, 0.3); if (st === 3) for (let k = 0; k < 6; k++) { const a = t * 1.5 + (k * Math.PI) / 3; d.dot(x + Math.cos(a) * 58, y + Math.sin(a) * 58, 5, 0xffd36a, 0.8); } }
     if (this.fx === 'cosmic') { d.ring(x, y, 30 + st * 10, 1.2, this.glow, 0.25 + 0.1 * Math.sin(t * 2)); if (st === 3) d.ring(x, y, 70 + 4 * Math.sin(t * 3), 2, this.sub, 0.3); }
+    if (this.fx === 'eclipse') { d.ring(x, y, 22 + st * 6, 5, this.glow, 0.32 + 0.12 * Math.sin(t * 4)); d.ring(x, y, 26 + st * 7, 1.5, 0xffffff, 0.5); if (st >= 2) for (let k = 0; k < 8; k++) { const a = t * 0.8 + (k * Math.PI) / 4, r1 = 30 + st * 7, r2 = r1 + 10 + 6 * Math.sin(t * 5 + k); d.line([[x + Math.cos(a) * r1, y + Math.sin(a) * r1], [x + Math.cos(a) * r2, y + Math.sin(a) * r2]], 2, this.glow, 0.5); } }
+    if (this.fx === 'aurora' && this.trail.length > 3) for (let b = 0; b < 3; b++) {   // 通った跡にゆらめく3本の光の帯
+      const off = (b - 1) * 9, pts = this.trail.map(([px, py, r], i) => [px - Math.sin(r) * (off + Math.sin(t * 3 + i * 0.5 + b) * 4), py + Math.cos(r) * (off + Math.sin(t * 3 + i * 0.5 + b) * 4)]);
+      d.line(pts, 7, b === 1 ? this.glow : b ? 0x5bffa0 : 0xc77dff, 0.16); d.line(pts, 2, b === 1 ? 0xffffff : b ? 0x5bffa0 : 0xc77dff, 0.45);
+    }
+    if (this.fx === 'halo') {   // 光の翼: 進化するほど枚数が増える
+      const n = st + 1, r = this.rot0;
+      for (const side of [-1, 1]) for (let k = 0; k < n; k++) {
+        const a = r + Math.PI + side * (0.9 + k * 0.32) + Math.sin(t * 2.2 + k) * 0.06, L = 34 + k * 7;
+        const pts = [[x + Math.cos(a) * 10, y + Math.sin(a) * 10], [x + Math.cos(a - side * 0.12) * L * 0.6, y + Math.sin(a - side * 0.12) * L * 0.6], [x + Math.cos(a) * L, y + Math.sin(a) * L]];
+        d.line(pts, 6, 0xffd6ea, 0.18); d.line(pts, 1.6, 0xffffff, 0.7);
+      }
+      d.ring(x - Math.cos(r) * 4, y - Math.sin(r) * 4, 30 + st * 4, 1.2, 0xffe6f2, 0.35);
+    }
+    for (const q of this.rings) { const k = q.life / q.max; d.ring(q.x, q.y, q.r1 + (q.r0 - q.r1) * k, q.w, q.c, 0.75 * k); }
     for (const g of this.ghosts) d.ghost(g.x, g.y, g.rot, 0.42 * (g.life / g.max), g.c);
     for (const a of this.arcs) { const k = a.life / a.max; d.line(a.pts, 4, a.c, 0.5 * k); d.line(a.pts, 1.4, 0xffffff, k); }
     for (const p of this.pts) { const k = p.life / p.max; d.dot(p.x, p.y, p.r1 + (p.r0 - p.r1) * k, p.c, p.a * k); }
