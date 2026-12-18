@@ -436,6 +436,21 @@ assert.ok(B.x > bx + 50, '再接続後、番号1からの操作が受け付け�
     (w as any).rooms.delete(`d${d.id}`);
   }
   ok('ダンジョンには、その種類の顔ぶれから小隊を組んで置かれる');
+  { // 再起動（アップデート）しても、ダンジョンの中・落とし物・ロストボックスは残る
+    const d = DUNGEONS.find(x => x.kind === 'mining' && x.level >= 2)!; (w as any).rooms.delete(`d${d.id}`); store.setDungeonCleared(d.id, 0);
+    const room = (w as any).dungeonRoom(d), es = [...room.enemies.values()] as any[], killed = es.length - 1;
+    for (const e of es.slice(1)) room.enemies.delete(e.id);
+    es[0].hp = 7; [...room.chests.values()][0].opened = true;
+    const wid = (w as any).dropWreck(room, 500, 600, { ore_iron: 9 }, 60, 1), sid = (w as any).dropWreck(w.space, A.x + 500, A.y, { scrap: 4 }, 600);
+    const acc = 987654; (w as any).pendingLost.set(acc, { key: room.key, id: wid, x: d.x, y: d.y, exp: 0, d: d.id });
+    (w as any).saveWorld();
+    const w2 = new World(store) as any, r2 = w2.rooms.get(room.key);
+    assert.ok(r2, 'ダンジョンが消えた'); assert.equal(r2.enemies.size, 1); assert.equal([...r2.enemies.values()][0].hp, 7);
+    assert.ok([...r2.chests.values()].some((c: any) => c.opened)); assert.ok([...r2.wrecks.values()].some((x: any) => x.cargo.ore_iron === 9));
+    assert.ok([...w2.space.wrecks.values()].some((x: any) => x.cargo.scrap === 4)); assert.ok(w2.pendingLost.has(acc) && r2.wrecks.has(w2.pendingLost.get(acc).id));
+    void killed; void sid; (w as any).rooms.delete(room.key);
+    ok('アップデートで再起動しても、ダンジョンの中（倒した敵・開けた宝箱）・落とし物・ロストボックスはそのまま残る');
+  }
   { // 道さがし: 壁の向こうの目標へ、ボスの大きさでも回りこんでたどり着く
     const { Nav } = await import('../server/nav');
     const walls = [{ x: 900, y: 0, w: 80, h: 1500 }, { x: 1500, y: 700, w: 80, h: 1300 }], nav = new Nav(2400, 2000, walls);

@@ -120,6 +120,7 @@ export class World {
     this.space = new Room('space', SPACE); this.rooms.set('space', this.space);
     { const n = this.store.scrubNames(); if (n) console.log(`使えない言葉の名前を ${n} 件、預かりの名前にしました`); }
     this.weekCheck(); this.refreshTop();
+    this.loadWorld();
     for (const b of store.boxes()) this.boxes.set(b.id, { kind: 8, id: b.id, acc: b.account_id, x: b.x, y: b.y, v: b.v, rot: b.rot, exposedAt: b.exposed_at, n: slotsUsed(store.get(b.account_id, 'box:' + b.id)) });
   }
   private id() { return this.nextId++; }
@@ -152,6 +153,7 @@ export class World {
       this.recalc(p);
       p.hp = Math.min(p.st.hp, row.hp ?? p.st.hp);
       this.players.set(p.id, p); this.byAccount.set(acc.id, p);
+      { const L = this.pendingLost.get(acc.id), r = L && this.rooms.get(L.key); if (L && r?.wrecks.has(L.id)) p.lost = { room: r, id: L.id, x: L.x, y: L.y, exp: L.exp, d: L.d }; this.pendingLost.delete(acc.id); }   // 再起動の前のロストボックス
       this.space.players.add(p);
       if (row.pos_x != null && p.hp > 0) { p.x = row.pos_x; p.y = row.pos_y; } else this.spawnAtHome(p);
       this.broadcast({ k: 'msg', m: `${name} が接続しました` });
@@ -1432,7 +1434,7 @@ export class World {
   }
   /** 1分ごと: 位置を記録して全員に配る・与ダメージを書き込む・週の切り替わりを確かめる */
   everyMinute(now = Date.now()) {
-    this.flushDmg(); this.weekCheck(now);
+    this.flushDmg(); this.weekCheck(now); this.saveWorld();
     const rows: { acc: number; x: number; y: number; place: string }[] = [];
     for (const p of this.players.values()) { const w = this.whereIs(p); if (w) rows.push({ acc: p.acc, ...w }); }
     if (rows.length) this.store.logPos(rows, Math.floor(now / 60_000) * 60_000);
@@ -1791,7 +1793,54 @@ export class World {
     }
   }
   /** 終了前に全員の位置とHPを保存 */
-  saveAll() { for (const p of this.players.values()) this.savePos(p); }
+  saveAll() { for (const p of this.players.values()) this.savePos(p); this.saveWorld(); }
+  /** 入り直した人のロストボックスの場所（再起動の前に撃墜された分） */
+  private pendingLost = new Map<number, { key: string; id: number; x: number; y: number; exp: number; d: number }>();
+  /**
+   * 再起動（アップデート）でも消えないように、ダンジョンの中（残っている敵・宝箱・落とし物）と
+   * 宇宙の落とし物、だれのロストボックスがどれか を保存する（1分ごとと、止める時）
+   */
+  saveWorld() {
+    try {
+      const rooms: any[] = [];
+      for (const r of this.rooms.values()) {
+        const wrecks = [...r.wrecks.values()].filter(w => Object.keys(w.cargo).length).map(w => [w.id, Math.round(w.x), Math.round(w.y), w.cargo, w.expire, w.roll ?? null]);
+        if (r === this.space) { rooms.push({ key: 'space', wrecks }); continue; }
+        if (r.kind !== 'dungeon' || !r.dungeon) continue;
+        rooms.push({ key: r.key, d: r.dungeon.id, born: r.bornAt, wrecks,
+          enemies: [...r.enemies.values()].filter(e => !e.parent).map(e => [ENEMY_TYPES[e.t].id, Math.round(e.x), Math.round(e.y), Math.round(e.hp), e.max, e.lvl, e.gr, Math.round(e.hx), Math.round(e.hy)]),
+          chests: [...r.chests.values()].map(c => [Math.round(c.x), Math.round(c.y), c.opened ? 1 : 0, c.loot]) });
+      }
+      const lost: any[] = [];
+      for (const p of this.players.values()) if (p.lost) lost.push([p.acc, p.lost.room.key, p.lost.id, Math.round(p.lost.x), Math.round(p.lost.y), p.lost.exp, p.lost.d]);
+      for (const [acc, L] of this.pendingLost) if (!lost.some(x => x[0] === acc)) lost.push([acc, L.key, L.id, L.x, L.y, L.exp, L.d]);
+      this.store.setMeta('world', JSON.stringify({ at: Date.now(), rooms, lost }));
+    } catch (e) { console.error('saveWorld', e); }
+  }
+  private loadWorld() {
+    const raw = this.store.meta('world'); if (!raw) return;
+    try {
+      const W = JSON.parse(raw), idMap = new Map<string, number>();
+      for (const R0 of W.rooms ?? []) {
+        let room: Room | undefined;
+        if (R0.key === 'space') room = this.space;
+        else {
+          const d = findDungeon(Number(R0.d)); if (!d) continue;
+          if (this.store.dungeonRespawnAt(d.id) > 0 && this.store.dungeonRespawnAt(d.id) <= Date.now() && this.store.dungeonRespawnAt(d.id) > (R0.born ?? 0)) continue;   // 止まっている間にリセットの時刻が来た
+          const L = dungeonLayout(d); room = new Room(R0.key, { ...L, title: `${DUNGEON_LABEL[d.kind]} Lv${d.level}（${STYLE_JA[L.style as keyof typeof STYLE_JA] ?? ''}）` }, d);
+          room.bornAt = R0.born ?? Date.now(); room.emptySince = Date.now(); this.rooms.set(R0.key, room);
+          for (const [x, y, opened, loot] of R0.chests ?? []) { const id = this.id(); room.chests.set(id, { kind: 7, id, x, y, opened: !!opened, loot }); }
+          for (const [type, x, y, hp, max, lvl, gr, hx, hy] of R0.enemies ?? []) {
+            if (!ENEMY_INDEX.has(type)) continue; this.spawnEnemy(room, x, y, lvl, type, d, 0);
+            const e = [...room.enemies.values()].at(-1)!; e.hp = Math.min(max, hp); e.max = max; e.gr = gr; e.hx = hx; e.hy = hy;
+          }
+        }
+        for (const [oid, x, y, cargo, expire, roll] of R0.wrecks ?? []) { const id = this.id(); room.wrecks.set(id, { kind: 4, id, x, y, cargo, expire, roll: roll ?? undefined }); idMap.set(`${R0.key}:${oid}`, id); }
+      }
+      for (const [acc, key, oid, x, y, exp, d] of W.lost ?? []) { const id = idMap.get(`${key}:${oid}`); if (id) this.pendingLost.set(acc, { key, id, x, y, exp, d }); }
+      console.log(`前回の世界を復元: 部屋${(W.rooms ?? []).length}・ロストボックス${this.pendingLost.size}`);
+    } catch (e) { console.error('loadWorld', e); }
+  }
   /** 今の位置を保存（ダンジョンの中なら、そのダンジョンの入口の横。撃墜中・コロシアムは拠点から） */
   private savePos(p: Player) {
     const d = p.room.dungeon, alive = p.alive && p.hp > 0;
