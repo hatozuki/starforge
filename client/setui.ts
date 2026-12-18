@@ -2,6 +2,7 @@
  * 設定画面。最初はカテゴリの一覧 → 選ぶとその画面へ移る（戻るボタン・Escで一覧へ）
  * PCとスマホで同じ画面・同じ項目
  */
+import { comboOn } from './settings';
 import { growthPage, skinsPage } from './growth';
 import { $, el } from './state';
 import { diagText } from './viewport';
@@ -154,6 +155,11 @@ function render(dir = 0) {
             seg([['smart', 'おまかせ'], ['tank', '戦車式'], ['twin', 'ツインスティック'], ['tap', 'タップ移動']] as const, () => C.touchMove, v => { C.touchMove = v; saveSettings(); render(); })),
           row('ボタンの不透明度', '低くすると後ろが見やすい', slider(30, 100, 5, () => Math.round(T.opacity * 100), v => { T.opacity = v / 100; }, '%')),
           row('移動スティック', '「触った所」は左半分のどこを触っても出る', seg([['float', '触った所に出る'], ['fixed', '決まった位置']] as const, () => (T.stickFloat ? 'float' : 'fixed'), v => { T.stickFloat = v === 'float'; })),
+          el('h3', { class: 'ssec' }, '武器ボタンの統合'),
+          el('p', { class: 'note' }, '好きな武器を1つのボタンにまとめられます（2つ以上選ぶとボタンが出ます）。押すと選んだ武器をまとめて撃ちます。出したボタンは「ボタン配置を編集する」で好きな場所・大きさにできます。'),
+          ...[0, 1].map(ci => row(`統合ボタン${ci + 1}`, comboOn(T.combos[ci]) ? `武器${[0, 1, 2].filter(i => T.combos[ci] & (1 << i)).map(i => i + 1).join('+')} をまとめて撃つ` : '使わない（武器を2つ以上選ぶ）',
+            el('div', { class: 'seg' }, ...[0, 1, 2].map(i => el('button', { class: T.combos[ci] & (1 << i) ? 'on' : '', 'aria-pressed': String(!!(T.combos[ci] & (1 << i))), onclick: () => { T.combos[ci] ^= 1 << i; saveSettings(); sfx('ui_click'); render(); } }, `武器${i + 1}`))))),
+          row('まとめた武器の元のボタン', '統合ボタンに入れた武器の、ひとつずつのボタンを隠して画面を広くする', toggle(() => T.hideMerged, v => { T.hideMerged = v; })),
           row('手動照準砲の自動照準', '手動照準砲のボタンを押すだけで近くの敵を狙う（引っぱると手動）', toggle(() => T.autoAim, v => { T.autoAim = v; })),
           el('div', { class: 'btns' }, el('button', { onclick: () => { resetSettings('touch'); sfx('ui_ok'); render(); } }, 'タッチ操作を初期設定に戻す')),
         );

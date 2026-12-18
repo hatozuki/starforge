@@ -4,10 +4,10 @@
  */
 import { $, el } from './state';
 import { appSize, viewSize } from './viewport';
-import { CTL_JA, DEFAULT_LAYOUT, saveSettings, settings, type Ctl, type Place } from './settings';
+import { CTL_JA, DEFAULT_LAYOUT, comboOn, saveSettings, settings, type Ctl, type Place } from './settings';
 import { sfx } from './audio';
 
-const ELS: Record<Ctl, string> = { stick: '#stickL', atk0: '#atk0', atk1: '#atk1', atk2: '#atk2', boost: '#boostBtn', act: '#hudB' };
+const ELS: Record<Ctl, string> = { stick: '#stickL', atk0: '#atk0', atk1: '#atk1', atk2: '#atk2', cmb0: '#cmb0', cmb1: '#cmb1', boost: '#boostBtn', act: '#hudB' };
 let rotatedFn = () => false;
 export function setupLayout(isRotated: () => boolean) { rotatedFn = isRotated; addEventListener('resize', () => applyLayout()); }
 const appW = () => appSize()[0], appH = () => appSize()[1];
@@ -34,8 +34,8 @@ export function openLayoutEditor(done: () => void) {
   const added = !document.body.classList.contains('touch');
   document.body.classList.add('touch', 'layedit');
   const shown: HTMLElement[] = [];
-  for (const k of Object.keys(ELS) as Ctl[]) {    // 隠れているボタンも、編集中は全部見せる
-    const e = $(ELS[k]); if (e.classList.contains('hide')) { e.classList.remove('hide'); shown.push(e); }
+  for (const k of Object.keys(ELS) as Ctl[]) {    // 隠れているボタンも、編集中は全部見せる（使っていない統合ボタンは出さない）
+    const e = $(ELS[k]); if (k.startsWith('cmb') && !comboOn(settings.touch.combos[Number(k.slice(3))])) continue; if (e.classList.contains('hide')) { e.classList.remove('hide'); shown.push(e); }
     e.dataset.ctl = k; e.dataset.label = CTL_JA[k];
   }
   for (const id of ['#tact', '#actBtn']) { const e = $(id); if (e.classList.contains('hide')) { e.classList.remove('hide'); shown.push(e); } }

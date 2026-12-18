@@ -19,8 +19,9 @@ import { COLOR_HEX, KIND_COLOR, closeMap, coord, drawMap, mapOpen, openMap, setW
 import { closeMenu, closeSheet, feed, hasUnread, menuOpen, openChat, openMenu, renderMenu, renderNews, setupChat } from './ui';
 import { icon } from './icons';
 import { makeEnemyTextures } from './enemyArt';
+import { closeCodex, codexOpen, openCodex, setEnemyArt, setupCodex } from './codex';
 import { Backdrop, FONT, FONT_HEAD, Fx, makeFxTextures } from './fx';
-import { keyName, saveSettings, settings, onSettings } from './settings';
+import { comboOn, keyName, saveSettings, settings, onSettings } from './settings';
 import { engine as engineSnd, setCombat, setListener, setScene, sfx, unlockAudio, vibrate, type Sfx } from './audio';
 import { refreshGrowth, closeSettings, go as goSettings, openSettings, settingsOpen, setupSettings } from './setui';
 import { showMade } from './reveal';
@@ -96,7 +97,7 @@ document.addEventListener('click', e => {
 for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => unlockAudio(), true);
 document.addEventListener('click', e => { const b = (e.target as HTMLElement).closest('button'); if (b && !b.closest('#settings,#tact,#layEd,#menuTabs')) sfx('ui_click'); }, true);
 setupLayout(() => rotated);
-setupRank(); setupOnline(); setupUpdate();
+setupRank(); setupCodex(); setupOnline(); setupUpdate();
 setOpenAcct(() => openSettings('reg'));
 $('#tLogin').onclick = () => { openSettings('login'); setTimeout(() => $<HTMLInputElement>('#loginId').focus(), 250); };
 $('#tReg').onclick = () => { openSettings('reg'); setTimeout(() => ($<HTMLInputElement>('#name').value ? $<HTMLInputElement>('#regId') : $<HTMLInputElement>('#name')).focus(), 250); };
@@ -332,10 +333,11 @@ addEventListener('keydown', e => {
   if (c === K.map) { if (mapOpen()) { closeMap(); sfx('ui_close'); } else { openMap(mapMe, toApp); sfx('ui_open'); } }
   if (c === K.chat) { e.preventDefault(); openChat(); }
   if (c === K.rank) { if (rankOpen()) closeRank(); else openRank(); }
+  if (c === K.codex) { if (codexOpen()) closeCodex(); else openCodex(); }
   if (c === K.autoFire) toggleAutoFire();
   if (c === K.lootAll) lootAll();
   for (const [k, kind] of [['useHeal', 'heal'], ['useFuel', 'fuel'], ['useShield', 'shield'], ['useEnergy', 'energy']] as const) if (c === K[k]) useKind(kind);
-  if (e.code === 'Escape') { if (!$('#sheet').classList.contains('hide')) closeSheet(); else { closeMap(); closeMenu(); closeInv(); closeChest(); if (rankOpen()) closeRank(); if (onlineOpen()) closeOnline(); } }
+  if (e.code === 'Escape') { if (!$('#sheet').classList.contains('hide')) closeSheet(); else { closeMap(); closeMenu(); closeInv(); closeChest(); if (rankOpen()) closeRank(); if (onlineOpen()) closeOnline(); if (codexOpen()) closeCodex(); } }
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.l = mouse.r = false; });
@@ -354,6 +356,11 @@ function toggleAutoFire() {
 /** 近くのドロップ品と宝箱を、開かずにまとめて回収 */
 /** 使うアイテムの種類ごとに、持っている物を使う（修理キットは小さい方から） */
 const USE_KINDS = { heal: ['repair_kit', 'repair_kit_l'], fuel: ['fuel_can'], shield: ['shield_cell'], energy: ['energy_cell'] } as const;
+let lostKey = '', lostAt = 0;
+/** 統合ボタン ci を出すか（いま付けている武器のうち2つ以上が入っている時だけ） */
+const comboLive = (ci: number, n: number) => { const m = settings.touch.combos[ci]; return comboOn(m) && [0, 1, 2].filter(i => i < n && m & (1 << i)).length >= 2; };
+/** まだ押されている武器ボタン（統合ボタンと重なる武器を、離した時に止めないように） */
+const pressedMasks = () => [...document.querySelectorAll<HTMLElement>('.atk.on')].map(e => Number(e.dataset.m) || 0);
 const haveUse = (d: string) => { const y = S.you; return y ? (y.safeHold[d] ?? 0) + (y.cargo[d] ?? 0) + (y.ammo[d] ?? 0) : 0; };
 function useKind(kind: keyof typeof USE_KINDS) {
   const d = USE_KINDS[kind].find(x => haveUse(x) > 0);
@@ -608,12 +615,13 @@ function setupTouch() {
   modeCls(); onSettings(modeCls);
   t.onpointerup = end; t.onpointercancel = end;
   // 攻撃ボタン
-  ['#atk0', '#atk1', '#atk2'].forEach((id, gi) => {
-    const b = $(id); let pid = -1, cx = 0, cy = 0;
+  // 武器1〜3と、設定で作った統合ボタン（押すと選んだ武器をまとめて撃つ）
+  ([['#atk0', () => 1], ['#atk1', () => 2], ['#atk2', () => 4], ['#cmb0', () => settings.touch.combos[0]], ['#cmb1', () => settings.touch.combos[1]]] as [string, () => number][]).forEach(([id, maskOf]) => {
+    const b = $(id); let pid = -1, cx = 0, cy = 0, held = 0;
     b.onpointerdown = e => {
       e.preventDefault(); pid = e.pointerId; b.setPointerCapture(pid); b.classList.add('on');
       const r = b.getBoundingClientRect(), c = toApp(r.left + r.width / 2, r.top + r.height / 2); cx = c.x; cy = c.y;
-      touch.w |= 1 << gi; touch.manual = false; $('#hintR').classList.add('hide');
+      held = maskOf(); b.dataset.m = String(held); touch.w |= held; touch.manual = false; $('#hintR').classList.add('hide');
     };
     b.onpointermove = e => {
       if (e.pointerId !== pid) return;
@@ -624,7 +632,7 @@ function setupTouch() {
         const k = Math.min(d, 60) / d; (ring.firstElementChild as HTMLElement).style.transform = `translate(${dx * k}px,${dy * k}px)`;
       }
     };
-    const up = (e: PointerEvent) => { if (e.pointerId !== pid) return; pid = -1; b.classList.remove('on'); touch.w &= ~(1 << gi); if (!touch.w) { touch.manual = false; ring.classList.add('hide'); } };
+    const up = (e: PointerEvent) => { if (e.pointerId !== pid) return; pid = -1; b.classList.remove('on'); touch.w &= ~held; b.dataset.m = '0'; for (const o of pressedMasks()) touch.w |= o; held = 0; if (!touch.w) { touch.manual = false; ring.classList.add('hide'); } };
     b.onpointerup = up; b.onpointercancel = up;
   });
   const bb = $('#boostBtn');
@@ -739,7 +747,7 @@ class Space extends Phaser.Scene {
   fitZoom() { this.cameras.main.setZoom(Math.min(1.25, Math.max(TOUCH ? 0.7 : 0.55, Math.sqrt((this.scale.width * this.scale.height) / (1400 * 880))))); }
   makeTextures() {
     const mk = (key: string, w: number, h: number, draw: (g: Phaser.GameObjects.Graphics) => void) => { const g = this.make.graphics({}, false); draw(g); g.generateTexture(key, w, h); g.destroy(); };
-    makeEnemyTextures(this);
+    makeEnemyTextures(this); { const tx = this.textures, cache = new Map<string, string>(); setEnemyArt(id => { let u = cache.get(id); if (u === undefined) { u = tx.exists(`en_${id}`) ? String(tx.getBase64(`en_${id}`)) : ''; cache.set(id, u); } return u; }); }
     mk('wreck', 48, 48, g => { g.fillStyle(0x6b5a3a).fillRect(8, 10, 32, 28).lineStyle(3, 0xffb547).strokeRect(8, 10, 32, 28).lineBetween(8, 24, 40, 24); });
     // 宇宙施設の残骸（ハザードの遮蔽物。保管箱もこれと同じ見た目）
     const wreckArt = (g: Phaser.GameObjects.Graphics, v: number) => {
@@ -1104,12 +1112,20 @@ setInterval(() => {
     wl.append(el('div', {}, el('kbd', {}, KEYS[gi]), ` ${itemName(g.def)}${g.slots.length > 1 ? `×${g.slots.length}` : ''}${ammo}${(st.cd ?? 0) >= 1 && cd > 0 ? ` ${cd.toFixed(1)}s` : ''}`));
   });
   if (TOUCH && !layoutEditing()) for (let gi = 0; gi < 3; gi++) {             // 攻撃ボタン: 武器の絵・名前・弾数・待ち時間の輪
-    const g = groups[gi], btn = $(`#atk${gi}`); btn.classList.toggle('hide', !g && gi > 0); btn.classList.toggle('empty', !g);
+    const g = groups[gi], btn = $(`#atk${gi}`); btn.classList.toggle('hide', (!g && gi > 0) || (!!g && settings.touch.hideMerged && [0, 1].some(ci => comboLive(ci, groups.length) && settings.touch.combos[ci] & (1 << gi)))); btn.classList.toggle('empty', !g);
     if (!g) { if (gi === 0) { (btn.querySelector('small') as HTMLElement).textContent = '武器なし'; (btn.querySelector('img') as HTMLImageElement).removeAttribute('src'); } continue; }
     const it = item(g.def)!, st2 = it.stats!, cdMax = (st2.cd ?? 0.2), cd = y.wcd?.[gi] ?? 0, img = btn.querySelector('img') as HTMLImageElement, src = icon(g.def, it.name);
     if (img.getAttribute('src') !== src) img.src = src;
     (btn.querySelector('small') as HTMLElement).textContent = `${it.name.replace('追跡', '')}${g.slots.length > 1 ? '×' + g.slots.length : ''}${st2.ammo ? ` ${y.ammo[st2.ammo] ?? 0}` : ''}`;
     (btn.querySelector('.cd') as HTMLElement).style.setProperty('--cd', cdMax >= 1 && cd > 0 ? `${Math.round((cd / cdMax) * 100)}%` : '0%');
+  }
+  if (TOUCH && !layoutEditing()) for (let ci = 0; ci < 2; ci++) {           // 統合ボタン: まとめた武器の絵を並べる
+    const m = settings.touch.combos[ci], btn = $(`#cmb${ci}`), gs = groups.map((g, gi) => (m & (1 << gi) ? g : null)).filter(Boolean) as typeof groups;
+    btn.classList.toggle('hide', !comboLive(ci, groups.length));
+    if (!comboLive(ci, groups.length)) continue;
+    const key = gs.map(g => g.def).join(','), box = btn.querySelector('.cmbi') as HTMLElement;
+    if (box.dataset.k !== key) { box.dataset.k = key; box.textContent = ''; for (const g of gs) box.append(el('img', { src: icon(g.def, itemName(g.def)), alt: '' })); }
+    const lb = [0, 1, 2].filter(i => m & (1 << i)).map(i => i + 1).join('+'), sm = btn.querySelector('small') as HTMLElement; if (sm.textContent !== `武器${lb}`) sm.textContent = `武器${lb}`;
   }
   $('#afkBadge').classList.toggle('hide', !y.afk || !y.alive);
   if (!(menuOpen() || mapOpen() || invOpen() || chestOpen() || settingsOpen() || document.querySelector('.ovl:not(.hide)'))) $('#hitWarn').classList.add('hide');   // 画面を閉じたら警告も消す   // 1分動いていないと放置中（無敵）
@@ -1117,16 +1133,19 @@ setInterval(() => {
   if (S.layout.kind === 'space' && y.alive) for (const i of reachPins(me.x, me.y)) feed(`${pinName(i)}に到着`, 'ok');   // ゼルダと同じく、着いたピンは消える
   // ロストボックス（撃墜されて落とした戦利品）の残り時間。押すと地図でその場所を見る
   { const li = $('#lostInfo'), L = y.lost, left = lostLeft();
-    li.classList.toggle('hide', !L);
+    li.classList.toggle('hide', !L || !y.alive);
+    // 復活してから数秒だけ大きく出し、あとは小さな表示にする（邪魔にならないように）
+    const lk = L ? `${L[0]},${L[1]},${y.alive}` : ''; if (lk !== lostKey) { lostKey = lk; lostAt = performance.now(); }
+    const mini = performance.now() - lostAt > 8000; li.classList.toggle('mini', mini);
     if (L && left !== null) {
-      const dist = Math.round(Math.hypot(L[0] - me.x, L[1] - me.y) / 100), tx = `ロストボックス　${left < 0 ? 'ダンジョンのリセットまで残る' : `あと ${minSec(left)} で消える`}${L[3] ? '（ダンジョンの中）' : `　距離 ${dist}`}`;
+      const dist = Math.round(Math.hypot(L[0] - me.x, L[1] - me.y) / 100), tx = mini ? `📦 ${left < 0 ? 'ダンジョン内' : minSec(left)}` : `ロストボックス　${left < 0 ? 'ダンジョンのリセットまで残る' : `あと ${minSec(left)} で消える`}${L[3] ? '（ダンジョンの中）' : `　距離 ${dist}`}`;
       if (li.textContent !== tx) li.textContent = tx;
       li.classList.toggle('urgent', left >= 0 && left < 60);
     } }
   // 近くの「調べる」
   const n = y.near, ab = $('#actBtn');
   if (!layoutEditing()) ab.classList.toggle('hide', !n);
-  const lb = $('#lootBtn'), canLoot = n.startsWith('drop:') || n.startsWith('open:');
+  const lb = $('#lootBtn'), canLoot = !!y.lt || n.startsWith('drop:') || n.startsWith('open:');
   if (!layoutEditing()) lb.classList.toggle('hide', !canLoot);
   if (canLoot) { const tx = `まとめて回収${TOUCH ? '' : `（${keyName(settings.keys.lootAll)}）`}`; if (lb.textContent !== tx) lb.textContent = tx; }
   if (n.startsWith('enter:')) { const d = DUNGEONS.find(x => x.id === Number(n.slice(6))), ct = d ? clearedText(d.id) : ''; ab.textContent = `${d ? DUNGEON_LABEL[d.kind] : ''}に入る${ct ? `（${ct}）` : ''}${TOUCH ? '' : `（${keyName(settings.keys.interact)}）`}`; }

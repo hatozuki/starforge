@@ -9,6 +9,7 @@ import { Grid } from './grid';
 import { ENEMY_TYPES, ENEMY_INDEX, ROSTER, SPACE_ROSTER, GEAR, LEVEL } from '../shared/enemies';
 import { Refuse, type Store } from './db';
 import rules from './rules.json' with { type: 'json' };
+import { DUNGEON_LOOT, DUNGEON_PART_BIAS, ENEMY_DROP_CHANCE, ENEMY_LOOT, rollDrops } from '../shared/loot';
 import { participated, ratingGain, rewardFor, weekEnd, weekKey, REWARD_XP } from '../shared/rank';
 /** 報酬のうち倉庫に入らないもの（経験値・スキン） */
 const rewardSpecial = (d: string) => d === REWARD_XP || d.startsWith('skin_');
@@ -787,16 +788,7 @@ export class World {
     return r;
   }
   private chestLoot(d: Dungeon): Cargo {
-    const L = d.level, out: Cargo = {}, add = (k: string, n: number) => { if (n > 0) out[k] = (out[k] ?? 0) + n; };
-    const tbl: Record<string, () => void> = {
-      planet: () => { add('ore_iron', 3 + L); add('ore_copper', 1 + (L >> 1)); add('bio_tissue', 2 + (L >> 1)); add('ore_crystal', R() < 0.5 ? 1 : 0); },
-      mining: () => { add('ore_iron', 3 + L); add('ore_copper', 2 + (L >> 1)); add('ore_titan', R() < 0.3 + L * 0.05 ? 1 + (L >> 2) : 0); add('ore_crystal', 1 + (L >> 2)); },
-      station: () => { add('scrap', 2 + (L >> 1)); add('copper_wire', 1 + (L >> 2)); add('alloy', R() < 0.4 ? 1 : 0); },
-      military: () => { add('scrap', 2 + (L >> 1)); add('ammo_missile', 2); add('ammo_mine', 1); add('ore_titan', R() < 0.25 ? 1 : 0); },
-      research: () => { add('ore_crystal', 1 + (L >> 1)); add('plasma_gel', 1 + (L >> 2)); add('core_chip', R() < 0.15 + L * 0.03 ? 1 : 0); },
-      derelict: () => { add('scrap', 3 + (L >> 1)); add('ore_iron', 1 + (L >> 1)); add('ore_copper', 1 + (L >> 1)); },
-    };
-    tbl[d.kind](); return out;
+    const out: Cargo = {}; rollDrops(DUNGEON_LOOT[d.kind].chest, d.level, R, (k, n) => { if (n > 0) out[k] = (out[k] ?? 0) + n; }); return out;
   }
   /** 敵を1体置く。装備のレアリティはレベルと luck（奥ほど・ボスほど大きい）で決まる */
   private spawnEnemy(room: Room, x: number, y: number, lvl: number, type: string, d?: Dungeon, luck = 0) {
@@ -1170,22 +1162,18 @@ export class World {
     if (by) by.streak = (by.streak ?? 0) + 1;   // ミシックの進化
     if (by && T.boss) this.progress(by, 'kills');
     const L = e.lvl, loot: Cargo = {}, add = (k: string, n: number) => { if (n > 0) loot[k] = (loot[k] ?? 0) + n; };
+    const DL = e.dungeon ? DUNGEON_LOOT[e.dungeon.kind] : undefined;
     if (T.boss && e.dungeon && room.dungeon) {
-      add('boss_core', 1); add('core_chip', 1 + (L >> 3)); add('ore_crystal', 2 + (L >> 1));
+      rollDrops(DL!.boss, L, R, add);
       this.store.setDungeonCleared(e.dungeon!.id, Date.now() + rules.dungeonRespawnMin * 60_000);
       for (const p of room.players) { p.ev.push({ k: 'msg', m: `${T.name}を撃破！ ダンジョン攻略（${rules.dungeonRespawnMin}分後にリセット）` }); this.store.markCleared(p.acc, e.dungeon!.id); this.gainXp(p, XP.clear(L)); this.progress(p, 'clears'); this.progress(p, `clear_${e.dungeon!.kind}` as StatKey); }
       for (const p of this.players.values()) this.sendMap(p);   // 攻略済みとリセットまでの時間を全員の地図へ
-      add('ore_titan', 2 + (L >> 1)); add('plasma_gel', 1 + (L >> 2));
-    } else if (R() < (T.hp >= 120 ? 0.85 : 0.5)) {   // ふつうの敵は半分くらいしか物を落とさない。落としても少しだけ
-      const big = T.hp >= 120 ? 1 : 0, rn = (n: number) => Math.floor(R() * (n + 1));
-      if (T.loot === 'ore') { add('ore_iron', 1 + rn(1 + big)); add('ore_copper', rn(1 + big)); if (R() < 0.08 + L * 0.02) add('ore_titan', 1); if (R() < 0.25) add('ore_crystal', 1); }
-      else if (T.loot === 'tech') { add('scrap', 1 + rn(big)); if (R() < 0.15) add('plasma_gel', 1); if (R() < 0.03 + L * 0.008) add('core_chip', 1); }
-      else if (T.loot === 'ammo') { add('scrap', rn(1)); add(R() < 0.5 ? 'ammo_missile' : 'ammo_mine', 1 + rn(1)); }
-      else if (T.loot === 'bio') { add('bio_tissue', 1 + rn(1 + big)); if (R() < 0.12) add('plasma_gel', 1); if (R() < 0.2) add('ore_crystal', 1); }
-      else { add('scrap', 1 + rn(big)); if (R() < 0.35) add('ore_copper', 1); if (R() < 0.25) add('ore_iron', 1); }
+    } else {
+      if (R() < (T.hp >= 120 ? ENEMY_DROP_CHANCE.big : ENEMY_DROP_CHANCE.small)) rollDrops(ENEMY_LOOT[T.loot], L, R, add);   // ふつうの敵は半分くらいしか物を落とさない
+      if (DL && room.dungeon) rollDrops(DL.special, L, R, add);   // ダンジョンの特産素材
     }
-    // 部品を落とすことがある（ボスは必ず）。敵の装備が良いほど落としやすく、拾ったときのレアリティも上がりやすい
-    if (T.boss || R() < 0.012 + L * 0.004 + e.gr * 0.025) add(DROP_PARTS[Math.floor(R() * DROP_PARTS.length)], 1);
+    // 部品を落とすことがある（ボスは必ず）。ダンジョンの中は、そのダンジョンの得意な部品が出やすい
+    if (T.boss || R() < 0.012 + L * 0.004 + e.gr * 0.025) add(DL && room.dungeon && R() < DUNGEON_PART_BIAS ? DL.parts[Math.floor(R() * DL.parts.length)] : DROP_PARTS[Math.floor(R() * DROP_PARTS.length)], 1);
     if (R() < (T.boss ? SKIN_DROP.boss : SKIN_DROP.enemy)) add(skinItem(rollDropSkin(R)), 1);   // まれにスキンデータ
     if (!Object.keys(loot).length) { this.near(room, e, { k: 'boom', x: Math.round(e.x), y: Math.round(e.y), big: T.boss || T.r >= 30 ? 1 : undefined, sk: by && hasTracer(by.skin) ? by.skin : undefined }); return; }
     this.dropWreck(room, e.x, e.y, loot, rules.wreckLifetimeSec, (T.boss ? 2 : 0) + L * 0.3 + e.gr * 0.9);
@@ -1479,6 +1467,15 @@ export class World {
     this.players.delete(p.id); this.byAccount.delete(p.acc);
     this.broadcast({ k: 'msg', m: `${p.name} が離脱しました` });
   }
+  /** まとめて回収できる物が近くにあるか（入口や保管箱の近くでも、ボタンを出すため「調べる」とは別に見る） */
+  private canLootAll(p: Player) {
+    const room = p.room;
+    for (const o of room.grid.near(p.x, p.y, INTERACT_RADIUS + 80)) {
+      if (o.kind === 7 && !o.opened && d2(p, o) < INTERACT_RADIUS ** 2) return true;
+      if (o.kind === 4 && d2(p, o) < (INTERACT_RADIUS + 80) ** 2 && !(o.noPick === p.id && Date.now() < (o.noPickUntil ?? 0))) return true;
+    }
+    return false;
+  }
   private nearHint(p: Player): string {
     const room = p.room;
     if (room === this.space) for (const o of room.grid.near(p.x, p.y, INTERACT_RADIUS)) if (o.kind === 8 && this.canOpenBox(p, o) && d2(p, o) < INTERACT_RADIUS ** 2) return `box:${o.id}`;
@@ -1542,7 +1539,7 @@ export class World {
           docked: p.docked ? 1 : 0, afk: afk(p) ? 1 : 0, stg: isMythic(p.skin) ? stageOf(p.streak ?? 0) : 1,
           sh: [Math.ceil(Math.min(p.sh ?? p.st.shield, p.st.shield)), p.st.shield, p.shBroke ? 1 : 0, p.sh === undefined ? 0 : Math.max(0, Math.ceil(SHIELD_REGEN_SEC - (Date.now() - (p.hitAt ?? 0)) / 1000))], inv: +p.inv.toFixed(1), cb: +p.combat.toFixed(1), stun: +p.stun.toFixed(1), wcd: weaponGroups(p.equip).map(g => +Math.max(...g.slots.map(s => p.wcd[s] ?? 0)).toFixed(1)),
           ck: p.safeIn === undefined ? undefined : p.cloak ? 0 : Math.ceil(CLOAK_SEC - (Date.now() - p.safeIn) / 1000),
-          cargo: p.cargo, ammo: p.ammo, safeHold: p.safe, near: this.nearHint(p), fac: p.fac, lost: this.lostOf(p),
+          cargo: p.cargo, ammo: p.ammo, safeHold: p.safe, near: this.nearHint(p), lt: this.canLootAll(p) ? 1 : 0, fac: p.fac, lost: this.lostOf(p),
           ar: m ? { s0: m.score[0], s1: m.score[1], left: Math.max(0, Math.round((m.endAt - Date.now()) / 1000)), goal: m.goal } : undefined,
         };
         // 通信を軽くする: 前回と同じ実体・同じ値は送らない（画面側は前回の値を使い続ける）

@@ -1,6 +1,8 @@
 // 星図（全体マップ）。ドラッグで移動、ホイール・ピンチ・ボタンで拡大縮小、タップで場所の情報 → 目的地にする。
 // 拠点・発見したダンジョン（種類ごとの形）・自分の保管箱・目的地までの線と距離を描く。
 import { WORLD_SIZE } from '../shared/constants';
+import { DUNGEON_LOOT } from '../shared/loot';
+import { dungeonDropsEl } from './codex';
 import { DUNGEONS, DUNGEON_LABEL, FACILITIES, FAC_COLOR, FAC_DESC, FAC_LABEL, STATIONS, type DungeonKind } from '../shared/world';
 import { shipStats } from '../shared/defs';
 import { S, clearedLeftMin, clearedText, el, lostLeft, minSec } from './state';
@@ -19,7 +21,7 @@ let getMe: () => Me = () => ({ x: WORLD_SIZE / 2, y: WORLD_SIZE / 2, a: 0 });
 /** 画面に映っている範囲: 中心(cx,cy) と 1ピクセルあたりのワールド距離の逆数 sc。tgt はなめらかに近づける目標 */
 const cam = { cx: WORLD_SIZE / 2, cy: WORLD_SIZE / 2, sc: 0, tcx: 0, tcy: 0, tsc: 0 };
 let raf = 0, follow = true, listOpen = true;
-type Sel = { x: number; y: number; title: string; sub: string; color: string; kind: string; extra?: string; /** 自分のマーク（ピン・スタンプ）を選んだ時 */ mk?: { t: 'p' | 's'; i: number } } | null;
+type Sel = { x: number; y: number; title: string; sub: string; color: string; kind: string; extra?: string; /** ダンジョンのレベル */ lv?: number; /** 自分のマーク（ピン・スタンプ）を選んだ時 */ mk?: { t: 'p' | 's'; i: number } } | null;
 let sel: Sel = null;
 const filters = { station: true, dungeon: true, cleared: true, box: true, players: true, marks: true };
 let toAppFn: (x: number, y: number) => { x: number; y: number } = (x, y) => ({ x, y });
@@ -208,6 +210,7 @@ function showCard(s: Sel) {
   const m = getMe(), dist = Math.hypot(s.x - m.x, s.y - m.y), sp = shipStats(S.prof.equip, S.prof.lv).speed, sec = dist / sp;
   card.append(...[el('div', { class: 'mc-h' }, el('i', { class: 'mc-dot', style: `background:${s.color}` }), el('b', {}, s.title), el('button', { class: 'mc-x', 'aria-label': '閉じる', onclick: () => showCard(null) }, '×')),
     el('p', { class: 'mc-sub' }, s.sub), s.extra ? el('p', { class: 'mc-sub' }, s.extra) : null,
+    s.lv && s.kind in DUNGEON_LOOT ? dungeonDropsEl(s.kind as DungeonKind, s.lv, closeMap) : null,
     el('p', { class: 'mc-sub' }, `座標 ${coord(s.x, s.y)}　距離 ${Math.round(dist / 100)}　約${sec < 90 ? Math.round(sec) + '秒' : Math.round(sec / 60) + '分'}`),
     el('div', { class: 'mc-btns' },
       el('button', { class: 'pri', onclick: () => { setWaypoint(s.x, s.y, s.title); showCard(null); } }, S.waypoint && Math.hypot(S.waypoint.x - s.x, S.waypoint.y - s.y) < 1 ? '目的地に設定中' : '目的地にする'),
@@ -237,7 +240,7 @@ function pickAt(px: number, py: number): Sel {
   }
   if (filters.station) for (const s of STATIONS) { const q = (s.x - x) ** 2 + (s.y - y) ** 2; if (q < bd) { bd = q; best = { x: s.x, y: s.y, title: s.name, sub: 'セーフティエリア。ドック・倉庫・アウトフィッター・ファブリケーター・トレーディングポスト・コロシアムがある', color: '#5be37d', kind: 'station' }; } }
   if (filters.box) for (const [id, bx, by, n, left] of S.prof.boxes ?? []) { const q = (bx - x) ** 2 + (by - y) ** 2; if (q < bd) { bd = q; best = { x: bx, y: by, title: `保管箱 #${id}`, sub: `自分の保管箱（${n}/15マス）。ほかの人には残骸に見える`, extra: left >= 0 ? `⚠ 攻撃されて偽装が解けた。あと${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}でだれでも開けられる` : undefined, color: left >= 0 ? '#ff5d5d' : '#ffb547', kind: 'box' }; } }
-  if (filters.dungeon) for (const d of DUNGEONS) { const f = S.found.get(d.id); if (!f || (!filters.cleared && f.c)) continue; const q = (d.x - x) ** 2 + (d.y - y) ** 2; if (q < bd) { bd = q; best = { x: d.x, y: d.y, title: `${DUNGEON_LABEL[d.kind]} Lv${d.level}`, sub: (clearedText(d.id) ? `✓ ${clearedText(d.id)}。` : '') + (f.c ? `自分の攻略 ${f.c}回` : f.e ? '入ったことがある' : '発見済み（まだ入っていない）'), color: KIND_COLOR[d.kind], kind: d.kind }; } }
+  if (filters.dungeon) for (const d of DUNGEONS) { const f = S.found.get(d.id); if (!f || (!filters.cleared && f.c)) continue; const q = (d.x - x) ** 2 + (d.y - y) ** 2; if (q < bd) { bd = q; best = { x: d.x, y: d.y, title: `${DUNGEON_LABEL[d.kind]} Lv${d.level}`, sub: (clearedText(d.id) ? `✓ ${clearedText(d.id)}。` : '') + (f.c ? `自分の攻略 ${f.c}回` : f.e ? '入ったことがある' : '発見済み（まだ入っていない）'), color: KIND_COLOR[d.kind], kind: d.kind, lv: d.level }; } }
   if (filters.station) for (const f of FACILITIES) { const q = (f.x - x) ** 2 + (f.y - y) ** 2; if (q < Math.max(bd, (f.r * 1.1) ** 2) && f.r * cam.sc > 2.5) { bd = q; best = { x: f.x, y: f.y, title: FAC_LABEL[f.kind], sub: `${FAC_DESC[f.kind]}。円の中に入ると使えます`, color: '#' + FAC_COLOR[f.kind].toString(16).padStart(6, '0'), kind: 'point' }; } }
   if (S.top && S.top.acc !== S.myAcc) { const q = (S.top.x - x) ** 2 + (S.top.y - y) ** 2; if (q < bd) { bd = q; best = { x: S.top.x, y: S.top.y, title: `👑 ランキング1位 ${S.top.name}`, sub: `強さ ${S.top.rating}pt。1位の位置はいつでも全員に見えます。倒すと多くのポイントがもらえます`, color: '#ffd36a', kind: 'point' }; } }
   if (filters.players) for (const [acc, name, color, hist] of S.pings) {

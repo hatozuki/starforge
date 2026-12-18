@@ -156,7 +156,7 @@ export const ITEMS: Record<string, ItemDef> = {
   swarm: { id: 'swarm', name: 'スウォームミサイル', weight: PART_KG, price: 160, part: 'atk', desc: '小さな追跡ミサイルを3発まとめて撃つ。追跡ミサイル弾を1つ使う（Space Arena のハイドラ）',
     stats: { kind: 'missile', pellets: 3, dmg: 11, cd: 1.4, speed: 470, life: 2.2, ammo: 'ammo_missile' } },
   torpedo: { id: 'torpedo', name: '魚雷', weight: PART_KG, price: 200, part: 'atk', desc: '遅いがとても重い追跡弾。当たると大爆発。魚雷弾を使う（Starblast の魚雷）',
-    stats: { kind: 'missile', aoe: 130, dmg: 70, cd: 3, speed: 330, life: 3.5, ammo: 'ammo_torpedo' } },
+    stats: { kind: 'missile', aoe: 170, dmg: 110, cd: 2.8, speed: 380, life: 3.8, ammo: 'ammo_torpedo' } },
   // ===== 追加の防御部品 =====
   barrier_hi: { id: 'barrier_hi', name: '重バリア', weight: PART_KG, price: 220, part: 'def', desc: '軽減55%・耐久110の分厚いバリア。割れると30秒攻撃を受けなければ回復',
     stats: { kind: 'barrier', guard: 0.55, shieldHp: 55 } },

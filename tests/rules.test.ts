@@ -668,4 +668,13 @@ assert.equal((await import('../server/rules.json', { with: { type: 'json' } })).
   A.safeIn = Date.now() - 61_000; hold(A); w.step(); assert.ok(A.cloak, '1分で透明化しない');
   place(A, st.x + 9000, st.y + 6000); hold(A); w.step(); assert.ok(!A.cloak && A.safeIn === undefined, '出ても透明化が解けない');
   ok('セーフティに1分いると透明化し、出た瞬間に解ける'); }
+// --- ダンジョンごとの落とし物 ---
+{ const { DUNGEON_LOOT, ENEMY_LOOT, rollDrops } = await import('../shared/loot');
+  const all = [...Object.values(DUNGEON_LOOT).flatMap(t => [...t.chest, ...t.special, ...t.boss].map(x => x.d)), ...Object.values(ENEMY_LOOT).flat().map(x => x.d), ...Object.values(DUNGEON_LOOT).flatMap(t => t.parts)];
+  for (const d of all) assert.ok(ITEMS[d], `表にない物: ${d}`);
+  const pooled = new Set(Object.values(DUNGEON_LOOT).flatMap(t => t.parts));
+  for (const d of Object.keys(ITEMS)) if (ITEMS[d].part && ITEMS[d].price > 0) assert.ok(pooled.has(d), `どのダンジョンでも出やすくない部品: ${d}`);
+  const c: Record<string, number> = {}; for (let i = 0; i < 200; i++) rollDrops(DUNGEON_LOOT.research.chest, 5, Math.random, (k, n) => { c[k] = (c[k] ?? 0) + n; });
+  assert.ok(c.plasma_gel > 0 && !c.ore_iron, '研究施設の宝箱に鉄鉱石が出た');
+  ok('ダンジョンの種類ごとに宝箱・特産素材・ボス・部品が違い、すべての部品がどこかで出やすい'); }
 store.close(); console.log('すべて合格');
