@@ -5,7 +5,7 @@ import { clearPick, paint, setupPick } from './pick';
 import { S, el, stn as st } from './state';
 import { icon } from './icons';
 import { shipPanel } from './inv';
-import { cosShopPage, petsPage, setFacGetter, skinsPage } from './growth';
+import { cosShopPage, petTyping, petsPage, setFacGetter, skinsPage } from './growth';
 
 const $ = (s: string) => document.querySelector(s) as HTMLElement;
 let tab = 'ship';
@@ -16,6 +16,14 @@ export const menuOpen = () => !$('#menu').classList.contains('hide');
  * 運営からのお知らせ（新しい順）。更新のたびに一番上へ足す。d = 日付
  */
 const NEWS: { d: string; t: string; m: string[] }[] = [
+  { d: '2026-12-19', t: '武器の演出を強化・ペット画面の修正', m: [
+    'レールガン以外の武器も、発射・弾道・着弾の演出と音を武器ごとに作り直しました',
+    '散弾砲: 前に広がる爆炎と煙、薬莢、「ドンッ」という重い音と装填音。フラック砲: 砲声と煙、炸裂すると火の玉・黒煙・飛び散る破片・衝撃波',
+    'プラズマ砲: 砲口の衝撃波、光の粒を引く弾、着弾で紫の大きな炸裂。テスラ・イオン: 砲口から稲妻が走り、当たると四方に放電。火炎放射器: 火の粉と黒い煙。パルスビーム: 光の輪',
+    'ふつうのレーザーも砲口の火花と着弾の火花・輪を追加。威力の大きい弾は衝撃波・薬莢・画面の揺れつき。ほかの人の発射・着弾も同じように見えます',
+    'ペットの名前を入力している途中で、画面が描き直されて文字が消えてしまう不具合を直しました（日本語の変換中の Enter でも送られないようにしました）',
+    'ペット画面を初めて開いた時に重かったのを直しました（ペットの絵を、見えている物から少しずつ描くようにしました）',
+  ] },
   { d: '2026-12-19', t: 'レベルに見合わない部品の扱いを変更', m: [
     '安全レベルに届いていないレア度の部品は、撃墜されても必ず落とすのではなく、1つずつ30%の確率で落とすようになりました（装備中・メモリーバンクの中とも）',
   ] },
@@ -348,7 +356,9 @@ export function renderMenu() {
   const tabs = $('#menuTabs'); tabs.textContent = '';
   for (const [k, label] of TABS) if (FAC_TABS[facNow]?.includes(k)) tabs.append(el('button', { class: k === tab ? 'on' : '', onclick: () => openMenu(facNow, k) }, label));
   $('#menuCredits').textContent = `${S.prof.credits.toLocaleString()} cr`;
-  const body = $('#menuBody'); body.textContent = ''; body.className = 'pbody';
+  const body = $('#menuBody');
+  if (tab === 'pet' && petTyping(body)) return;   // ペットの名前を入力している間は描き直さない（入力が消えないように）
+  body.textContent = ''; body.className = 'pbody';
   if (tab === 'ship') return renderShipTab(body);
   if (tab === 'skin') return skinsPage(body, id => S.send({ t: 'act', k: 'skin', id }));
   if (tab === 'pet') return petsPage(body, id => S.send({ t: 'act', k: 'pet', id }));   // 連れて歩くペット（見た目だけ）

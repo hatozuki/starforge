@@ -113,9 +113,15 @@ export function setFacGetter(f: () => string) { facHere = f; }
 
 let pShown: number | null = null, pFilter: 'all' | 'own' | 'lock' = 'all', pTier = -1, pTop = 0, stopPet: (() => void) | null = null;
 /** ペット画面（アウトフィッター）: 左に一覧、右に動く見本・連れて歩くボタン・手に入れ方 */
+let petSig = '';
+const sigNow = () => JSON.stringify([S.prof.pets, S.prof.petNames, S.prof.pet, pShown, pFilter, pTier]);
+/** 名前を入力中で、ペットの中身が変わっていない（描き直さなくてよい） */
+export function petTyping(body: HTMLElement) { const a = document.activeElement; return !!a?.classList.contains('petnick') && body.contains(a) && sigNow() === petSig; }
 export function petsPage(body: HTMLElement, send: (id: number) => void) {
   const own = new Set(S.prof.pets ?? []), sel = S.prof.pet ?? -1;
+  // 名前を入力している間は、ペットの中身が変わっていなければ描き直さない（入力や日本語の変換が消えないように）
   if (pShown === null) pShown = sel >= 0 ? sel : 0;
+  petSig = sigNow();
   stopPet?.(); stopPet = null; stopPv?.(); stopPv = null;
   body.textContent = ''; body.classList.add('skpage');
   const rerender = () => { pTop = list.scrollTop; petsPage(body, send); };
@@ -135,7 +141,7 @@ export function petsPage(body: HTMLElement, send: (id: number) => void) {
     list.append(el('h3', { class: 'skser' }, el('span', {}, k.name, el('small', { class: 'tn' }, k.cat)), el('small', {}, `${PETS.filter(p => p.kind === k.id && own.has(p.id)).length}/5`)));
     list.append(el('div', { class: 'skgrid' }, ...items.map(p => {
       const has = own.has(p.id), b = el('button', { class: 'skcard' + (has ? '' : ' lock') + (pShown === p.id ? ' cur' : '') + (sel === p.id ? ' sel' : ''), style: `--tc:${TIER_COLOR[p.tier]}`, onclick: () => { pShown = p.id; rerender(); } },
-        el('img', { class: 'skthumb', alt: '', src: petUrl(p.id) }), el('b', {}, S.prof.petNames?.[p.id] ? `「${S.prof.petNames[p.id]}」` : p.name.replace(/^.*「|」$/g, '')), el('small', {}, has ? TIER_JA[p.tier] : '未入手'));
+        lazyPet(p.id), el('b', {}, S.prof.petNames?.[p.id] ? `「${S.prof.petNames[p.id]}」` : p.name.replace(/^.*「|」$/g, '')), el('small', {}, has ? TIER_JA[p.tier] : '未入手'));
       if (sel === p.id) b.append(el('span', { class: 'eq' }, '使用中'));
       if (!has) b.append(el('span', { class: 'locktag' }, '🔒'));
       return b;
@@ -166,12 +172,39 @@ export function petsPage(body: HTMLElement, send: (id: number) => void) {
   requestAnimationFrame(() => { list.scrollTop = pTop; });
   list.addEventListener('scroll', () => { pTop = list.scrollTop; }, { passive: true });
 }
+/**
+ * ペットの小さな絵。300匹をいちどに描くと重いので、画面に見えた物から少しずつ描く（描いた絵は覚えておく）
+ */
+const drawn = new Set<number>();
+let petQ: { id: number; img: HTMLImageElement }[] = [], petQOn = false;
+const petObs = typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver(es => {
+  for (const e of es) if (e.isIntersecting) { const img = e.target as HTMLImageElement; petObs!.unobserve(img); petQ.push({ id: Number(img.dataset.pet), img }); }
+  if (petQ.length && !petQOn) { petQOn = true; requestAnimationFrame(drainPets); }
+}, { rootMargin: '200px' }) : null;
+function drainPets() {
+  const t0 = performance.now();
+  while (petQ.length && performance.now() - t0 < 8) { const q = petQ.shift()!; if (q.img.isConnected) { q.img.src = petUrl(q.id); drawn.add(q.id); } }   // 1フレームに8ミリ秒まで
+  if (petQ.length) requestAnimationFrame(drainPets); else petQOn = false;
+}
+function lazyPet(id: number) {
+  const img = el('img', { class: 'skthumb', alt: '' }) as HTMLImageElement;
+  if (drawn.has(id) || !petObs) { img.src = petUrl(id); drawn.add(id); } else { img.dataset.pet = String(id); petObs.observe(img); }
+  return img;
+}
+/** 入力中の名前（画面が描き直されても消えないように覚えておく） */
+let nickDraft: { id: number; v: string; focus: boolean; at: number } | null = null;
 /** ペットの名前をつける欄（10文字まで。空にすると名前なし。ほかの人にも見える） */
 function petNameBox(id: number) {
   const cur = S.prof.petNames?.[id] ?? '';
-  const inp = el('input', { class: 'petnick', maxlength: '10', placeholder: '名前（10文字まで）', value: cur, 'aria-label': 'ペットの名前' }) as HTMLInputElement;
-  const save = () => { const v = inp.value.trim(); if (v !== cur) S.send({ t: 'act', k: 'petName', id, name: v }); };
-  inp.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') save(); };
+  const d = nickDraft && nickDraft.id === id ? nickDraft : null;
+  const inp = el('input', { class: 'petnick', maxlength: '10', placeholder: '名前（10文字まで）', value: d ? d.v : cur, 'aria-label': 'ペットの名前', enterkeyhint: 'done' }) as HTMLInputElement;
+  const save = () => { const v = inp.value.trim(); nickDraft = null; if (v !== cur) S.send({ t: 'act', k: 'petName', id, name: v }); };
+  inp.oninput = () => { nickDraft = { id, v: inp.value, focus: true, at: Date.now() }; };
+  inp.onfocus = () => { nickDraft = { id, v: inp.value, focus: true, at: Date.now() }; };
+  inp.onblur = () => { if (nickDraft?.id === id) nickDraft.focus = false; };
+  inp.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) save(); };   // 日本語の変換を決める Enter では送らない
+  inp.onkeyup = e => e.stopPropagation(); inp.onkeypress = e => e.stopPropagation();
+  if (d?.focus) requestAnimationFrame(() => { inp.focus(); const n = inp.value.length; inp.setSelectionRange(n, n); });   // 描き直されても入力を続けられる
   return el('div', { class: 'petnamebox' }, el('b', {}, '名前'), inp, el('button', { onclick: save }, cur ? '変える' : 'つける'));
 }
 /** トレーディングポストの「スキン・ペット」: ショップで買えるスキンとペットの一覧 */

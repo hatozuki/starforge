@@ -233,3 +233,52 @@ export function railFire(x?: number, y?: number, big = 1) {
   { const o = c.createOscillator(), v = c.createOscillator(), vd = c.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(1250, t); o.frequency.exponentialRampToValueAtTime(700, t + 0.9);
     v.frequency.value = 23; vd.gain.value = 40; v.connect(vd).connect(o.frequency); o.connect(env(0.09 * G, 0.03, 0.85)); o.start(t); v.start(t); o.stop(t + 0.95); v.stop(t + 0.95); }
 }
+
+// ---- 武器ごとの音（その場で作る）----
+export type WpnSnd = 'flame' | 'plasma' | 'plasmaHit' | 'zap' | 'pulse' | 'flak' | 'flakBurst' | 'shotgun' | 'cannon';
+let wpnLive = 0;
+/** 武器の音。x,y があれば距離で小さくする（自分の音は x,y なし） */
+export function wpnSound(k: WpnSnd, x?: number, y?: number) {
+  if (wpnLive >= 14) return;
+  const P = place(x, y); if (!P || !ctx) return;
+  const c = ctx, t = c.currentTime, G = P.g; wpnLive++; setTimeout(() => wpnLive--, 900);
+  const env = (peak: number, a: number, d: number, at = t) => { const g = c.createGain(); g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), at + a); g.gain.exponentialRampToValueAtTime(0.0001, at + a + d); g.connect(P.out); return g; };
+  const nz = (f: BiquadFilterType, fr: number, q = 1) => { const s = c.createBufferSource(); s.buffer = noise(); const b = c.createBiquadFilter(); b.type = f; b.frequency.value = fr; b.Q.value = q; s.connect(b); return { s, b }; };
+  const osc = (type: OscillatorType, f0: number, f1: number, dur: number) => { const o = c.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur); return o; };
+  switch (k) {
+    case 'flame': { const n = nz('bandpass', 700, 0.7); n.b.frequency.exponentialRampToValueAtTime(300, t + 0.2); n.b.connect(env(0.32 * G, 0.02, 0.2)); n.s.start(t, Math.random(), 0.3); break; }   // ゴォッ
+    case 'plasma': {   // ボシュン（低いうねり＋泡立つ音）
+      const o = osc('sine', 420, 70, 0.32), o2 = osc('square', 210, 60, 0.3), lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900;
+      o.connect(env(0.5 * G, 0.005, 0.35)); o2.connect(lp).connect(env(0.16 * G, 0.005, 0.28)); o.start(t); o2.start(t); o.stop(t + 0.4); o2.stop(t + 0.4);
+      const n = nz('bandpass', 1800, 2); n.b.connect(env(0.2 * G, 0.003, 0.12)); n.s.start(t, Math.random(), 0.15); break;
+    }
+    case 'plasmaHit': {   // ボワン（広がる低音と高いきらめき）
+      const o = osc('sine', 160, 40, 0.6); o.connect(env(0.55 * G, 0.01, 0.6)); o.start(t); o.stop(t + 0.7);
+      const o2 = osc('triangle', 1400, 500, 0.4); o2.connect(env(0.08 * G, 0.01, 0.4)); o2.start(t); o2.stop(t + 0.45);
+      const n = nz('lowpass', 1200); n.b.connect(env(0.35 * G, 0.005, 0.4)); n.s.start(t, Math.random(), 0.45); break;
+    }
+    case 'zap': {   // バチッ（はじける高いノイズ＋短いのこぎり波）
+      const n = nz('highpass', 2500); n.b.connect(env(0.45 * G, 0.001, 0.07)); n.s.start(t, Math.random(), 0.09);
+      const o = osc('sawtooth', 1800 + Math.random() * 900, 300, 0.08); o.connect(env(0.12 * G, 0.001, 0.08)); o.start(t); o.stop(t + 0.1); break;
+    }
+    case 'pulse': { const o = osc('square', 1200, 700, 0.06), lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3000; o.connect(lp).connect(env(0.1 * G, 0.002, 0.06)); o.start(t); o.stop(t + 0.08); break; }   // ピュン
+    case 'flak': {   // ドゥン（太い砲声）
+      const o = osc('sine', 150, 45, 0.25); o.connect(env(0.6 * G, 0.003, 0.28)); o.start(t); o.stop(t + 0.32);
+      const n = nz('lowpass', 1600); n.b.connect(env(0.45 * G, 0.002, 0.18)); n.s.start(t, Math.random(), 0.22); break;
+    }
+    case 'flakBurst': {   // バーン（はじける破裂音）
+      const n = nz('bandpass', 1400, 0.6); n.b.connect(env(0.6 * G, 0.002, 0.3)); n.s.start(t, Math.random(), 0.35);
+      const o = osc('sine', 110, 35, 0.45); o.connect(env(0.5 * G, 0.004, 0.45)); o.start(t); o.stop(t + 0.5); break;
+    }
+    case 'shotgun': {   // ドンッ（重い一発と、カシャッという装填）
+      const n = nz('lowpass', 2600); n.b.connect(env(0.75 * G, 0.002, 0.22)); n.s.start(t, Math.random(), 0.26);
+      const o = osc('sine', 120, 38, 0.3); o.connect(env(0.7 * G, 0.003, 0.32)); o.start(t); o.stop(t + 0.36);
+      const t2 = t + 0.32, k1 = nz('highpass', 3000, 2); k1.b.connect(env(0.12 * G, 0.002, 0.04, t2)); k1.s.start(t2, Math.random(), 0.05);
+      const t3 = t + 0.42, k2 = nz('highpass', 2200, 2); k2.b.connect(env(0.12 * G, 0.002, 0.05, t3)); k2.s.start(t3, Math.random(), 0.06); break;
+    }
+    case 'cannon': {   // ズドン（重い弾）
+      const o = osc('sine', 200, 50, 0.22); o.connect(env(0.45 * G, 0.003, 0.24)); o.start(t); o.stop(t + 0.28);
+      const n = nz('bandpass', 1000, 0.8); n.b.connect(env(0.3 * G, 0.002, 0.12)); n.s.start(t, Math.random(), 0.15); break;
+    }
+  }
+}
