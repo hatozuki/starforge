@@ -2,7 +2,7 @@
 import { confirmEquip } from './iteminfo';
 import { RARITY_LV, safeFor } from '../shared/progress';
 import { skinUrl } from './skins';
-import { BOX_SLOTS, MAX_BOXES, RARITY, RARITY_COLOR, item, KIND_JA, KIND_OF, CHIP_SLOTS, PART_KG, SLOT_JA, CHEST_SLOTS, fitsSlot, fuelKg, itemName, kg, shipStats, slotsUsed, stackOf, weaponGroups, type Cargo, type Slot } from '../shared/defs';
+import { isExpander, BOX_SLOTS, MAX_BOXES, RARITY, RARITY_COLOR, item, KIND_JA, KIND_OF, CHIP_SLOTS, PART_KG, SLOT_JA, CHEST_SLOTS, fitsSlot, fuelKg, itemName, kg, shipStats, slotsUsed, stackOf, weaponGroups, type Cargo, type Slot } from '../shared/defs';
 import { icon } from './icons';
 import { S, act, el, moveItem as move, stn as st } from './state';
 import { closeSheet, sheet } from './ui';
@@ -46,11 +46,18 @@ const GROUPS: { slots: Slot[]; x: number; y: number; to: [number, number] }[] = 
   { slots: ['defL', 'atkL'], x: 6, y: 30, to: [62.6, 42] },       // 左の翼の先端
   { slots: ['atkC', 'defC'], x: 100, y: 3, to: [80, 30] },        // 機首
   { slots: ['atkR', 'defR'], x: 124, y: 24, to: [97.4, 42] },     // 右の翼の先端
-  { slots: ['cusR'], x: 130, y: 56, to: [97.4, 58] },             // 右の翼の胴
-  { slots: ['cusL'], x: 22, y: 70, to: [62.6, 58] },              // 左の翼の胴
+  { slots: ['cusR'], x: 130, y: 53, to: [97.4, 58] },             // 右の翼の胴
+  { slots: ['cusL'], x: 16, y: 53, to: [62.6, 58] },              // 左の翼の胴
   { slots: ['engine', 'booster', 'defB'], x: 57.5, y: 79, to: [80, 70] },   // 中央の下
 ];
 const CELL = 14;   // 枠1つの幅（160分率）
+/** 機体プレビューの枠のまとまり。カスタム増設ユニットを付けた枠の下には、増えた2つの枠を出す */
+function shipGroups() {
+  const eq = S.prof.equip, out = [...GROUPS];
+  if (isExpander(eq.cusL)) out.push({ slots: ['cusL1', 'cusL2'], x: 9, y: 74, to: [23, 60] });
+  if (isExpander(eq.cusR)) out.push({ slots: ['cusR1', 'cusR2'], x: 123, y: 74, to: [137, 60] });
+  return out;
+}
 function slotCell(slot: Slot) {
   const cur = S.prof.equip[slot], kind = KIND_OF[slot];
   const rr = cur ? item(cur)?.rarity : undefined;
@@ -67,7 +74,8 @@ function shipDiagram() {
   const box = el('div', { class: 'diag' });
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', '0 0 160 100'); svg.setAttribute('preserveAspectRatio', 'none'); svg.setAttribute('class', 'dlines');
-  for (const g of GROUPS) {
+  const groups = shipGroups();
+  for (const g of groups) {
     const w = g.slots.length * CELL + (g.slots.length - 1) * 1.5, fx = g.x + w / 2, fy = g.y + CELL * 0.55;
     const ln = document.createElementNS('http://www.w3.org/2000/svg', 'path');
     ln.setAttribute('d', `M${fx} ${fy} Q${(fx + g.to[0]) / 2} ${g.to[1]} ${g.to[0]} ${g.to[1]}`); svg.append(ln);
@@ -77,7 +85,7 @@ function shipDiagram() {
   const shipImg = el('img', { class: 'dship', alt: '機体', src: `assets/ships/frame_${S.color}_256.png` }) as HTMLImageElement;
   if ((S.prof.skin ?? -1) >= 0) void skinUrl(S.prof.skin, 256).then(u => { shipImg.src = u; });   // 選んでいるスキン
   box.append(shipImg, svg);
-  for (const g of GROUPS) box.append(el('div', { class: 'dgrp', style: `left:${g.x / 1.6}cqw;top:${g.y / 1.6}cqw` }, ...g.slots.map(slotCell)));
+  for (const g of groups) box.append(el('div', { class: 'dgrp', style: `left:${g.x / 1.6}cqw;top:${g.y / 1.6}cqw` }, ...g.slots.map(slotCell)));
   const over = s.equipKg > s.equipCap + 1e-9;
   box.append(el('div', { class: 'dkg' + (over ? ' over' : '') }, el('b', {}, `${fmt(s.equipKg)}/${fmt(s.equipCap)}kg`),
     el('i', {}, el('b', { style: `width:${Math.min(100, (100 * s.equipKg) / s.equipCap)}%` })), el('small', {}, `残り${fmt(left)}kg`)));

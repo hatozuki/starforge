@@ -69,7 +69,7 @@ export const DUNGEON_LOOT: Record<DungeonKind, DungeonLoot> = {
     chest: [{ d: 'scrap', p: 1, n: [3, 4], nl: 2 }, { d: 'ore_iron', p: 1, n: [1, 2], nl: 2 }, { d: 'alloy', p: 0.5, n: [1, 2], nl: 4 }, { d: 'repair_kit', p: 0.4, n: [1, 2] }, { d: 'shield_emitter', p: 0.04, pl: 0.008, n: [1, 1] }],
     special: [{ d: 'scrap', p: 0.4, n: [1, 2] }, { d: 'alloy', p: 0.15, n: [1, 1] }, { d: 'repair_kit', p: 0.08, n: [1, 1] }, { d: 'shield_emitter', p: 0.015, pl: 0.002, n: [1, 1] }],
     boss: [{ d: 'boss_core', p: 1, n: [1, 1] }, { d: 'alloy', p: 1, n: [4, 6], nl: 2 }, { d: 'shield_emitter', p: 0.6, pl: 0.03, n: [1, 1] }, { d: 'core_chip', p: 0.6, n: [1, 1], nl: 8 }],
-    parts: ['shotgun', 'laser_mk1', 'hull_plate', 'armor_plate', 'booster_after', 'booster_long', 'cus_turn', 'cus_salvage', 'cus_magnet', 'engine_eco'],
+    parts: ['shotgun', 'laser_mk1', 'hull_plate', 'armor_plate', 'booster_after', 'booster_long', 'cus_turn', 'cus_salvage', 'cus_magnet', 'engine_eco', 'cus_expand'],
   },
 };
 /** ダンジョンの中で落ちる部品のうち、そのダンジョンの得意な部品から出る割合 */

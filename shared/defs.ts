@@ -7,23 +7,29 @@ import { SKINS, lvFuel, lvHp, skinItem } from './progress';
 export const SHIELD_HP = 35;
 /** 攻撃を受けない時間がこの秒数続くと、割れたシールドが回復する */
 export const SHIELD_REGEN_SEC = 30;
-export type Slot = 'atkL' | 'atkC' | 'atkR' | 'defL' | 'defC' | 'defR' | 'defB' | 'cusL' | 'cusR' | 'engine' | 'booster' | 'chip1' | 'chip2' | 'chip3' | 'chip4' | 'chip5';
-export const SLOTS: Slot[] = ['atkL', 'atkC', 'atkR', 'defL', 'defC', 'defR', 'defB', 'cusL', 'cusR', 'engine', 'booster', 'chip1', 'chip2', 'chip3', 'chip4', 'chip5'];
+export type Slot = 'atkL' | 'atkC' | 'atkR' | 'defL' | 'defC' | 'defR' | 'defB' | 'cusL' | 'cusR' | 'cusL1' | 'cusL2' | 'cusR1' | 'cusR2' | 'engine' | 'booster' | 'chip1' | 'chip2' | 'chip3' | 'chip4' | 'chip5';
+export const SLOTS: Slot[] = ['atkL', 'atkC', 'atkR', 'defL', 'defC', 'defR', 'defB', 'cusL', 'cusR', 'cusL1', 'cusL2', 'cusR1', 'cusR2', 'engine', 'booster', 'chip1', 'chip2', 'chip3', 'chip4', 'chip5'];
+/** 増設カスタム枠と、その親の枠（親に「カスタム増設ユニット」を付けた時だけ使える） */
+export const EXTRA_PARENT: Partial<Record<Slot, Slot>> = { cusL1: 'cusL', cusL2: 'cusL', cusR1: 'cusR', cusR2: 'cusR' };
+export const isExpander = (def: string | undefined) => !!def && !!item(def)?.stats?.addCus;
+/** その枠が今使えるか（増設枠は、親の枠に増設ユニットを付けている時だけ） */
+export const slotOpen = (eq: Partial<Record<Slot, string>>, s: Slot) => { const par = EXTRA_PARENT[s]; return !par || isExpander(eq[par]); };
 /** 機体に付ける部品の枠（重量限界に数える）。拡張チップ3枠は持ち物欄の拡張なので別 */
 export const FRAME_SLOTS: Slot[] = SLOTS.filter(s => !s.startsWith('chip'));
 export const CHIP_SLOTS: Slot[] = ['chip1', 'chip2', 'chip3', 'chip4', 'chip5'];
 export type PartKind = 'atk' | 'def' | 'cus' | 'engine' | 'booster' | 'chip';
-export const KIND_OF: Record<Slot, PartKind> = { atkL: 'atk', atkC: 'atk', atkR: 'atk', defL: 'def', defC: 'def', defR: 'def', defB: 'def', cusL: 'cus', cusR: 'cus', engine: 'engine', booster: 'booster', chip1: 'chip', chip2: 'chip', chip3: 'chip', chip4: 'chip', chip5: 'chip' };
+export const KIND_OF: Record<Slot, PartKind> = { atkL: 'atk', atkC: 'atk', atkR: 'atk', defL: 'def', defC: 'def', defR: 'def', defB: 'def', cusL: 'cus', cusR: 'cus', cusL1: 'cus', cusL2: 'cus', cusR1: 'cus', cusR2: 'cus', engine: 'engine', booster: 'booster', chip1: 'chip', chip2: 'chip', chip3: 'chip', chip4: 'chip', chip5: 'chip' };
 export const KIND_JA: Record<PartKind, string> = { atk: '攻撃', def: '防御', cus: 'カスタム', engine: 'エンジン', booster: 'ブースター', chip: '拡張チップ' };
 export const SLOT_JA: Record<Slot, string> = {
   atkL: '左翼の攻撃', atkC: '機首の攻撃', atkR: '右翼の攻撃', defL: '左翼の防御', defC: '機首の防御', defR: '右翼の防御', defB: '後部の防御',
-  cusL: '左翼のカスタム', cusR: '右翼のカスタム', engine: 'エンジン', booster: 'ブースター', chip1: '拡張チップ1', chip2: '拡張チップ2', chip3: '拡張チップ3', chip4: '拡張チップ4', chip5: '拡張チップ5',
+  cusL: '左翼のカスタム', cusR: '右翼のカスタム', cusL1: '左翼の増設カスタム1', cusL2: '左翼の増設カスタム2', cusR1: '右翼の増設カスタム1', cusR2: '右翼の増設カスタム2', engine: 'エンジン', booster: 'ブースター', chip1: '拡張チップ1', chip2: '拡張チップ2', chip3: '拡張チップ3', chip4: '拡張チップ4', chip5: '拡張チップ5',
 };
 /** アイテムがその枠に付けられるか。フレアは後部の防御枠だけ */
 export const fitsSlot = (def: string | undefined, slot: Slot) => {
   const it = def ? item(def) : undefined;
   if (!it?.part || it.part !== KIND_OF[slot]) return false;
   if (it.rearOnly && slot !== 'defB') return false;
+  if (EXTRA_PARENT[slot] && it.stats?.addCus) return false;   // 増設枠に増設ユニットは付けられない
   return true;
 };
 /** 部品の重さは全部同じ。何を付けるかで個性を出す */
@@ -63,7 +69,7 @@ export interface PartStats {
   // ---- 弾の特徴 ----
   /** 1回に出る弾の数。twin なら平行に並べる、そうでなければ扇形に広げる */ pellets?: number; twin?: boolean;
   /** 貫通して当たる数 */ pierce?: number; /** 当たる・届くと爆発する範囲 */ aoe?: number;
-  /** 当たると止める秒 */ stunHit?: number; /** ワープの距離・ためる秒 */ warp?: number; warpCharge?: number; /** 当たった相手から近くの敵へ連鎖する数 */ chain?: number;
+  /** 当たると止める秒 */ stunHit?: number; /** カスタム枠を増やす数（カスタム増設ユニット） */ addCus?: number; /** ワープの距離・ためる秒 */ warp?: number; warpCharge?: number; /** 当たった相手から近くの敵へ連鎖する数 */ chain?: number;
   // ---- 防御 ----
   /** バリアの耐久（標準35） */ shieldHp?: number; /** 受けたダメージの一部を相手へ返す割合 */ reflect?: number; /** 防いだダメージの一部をブーストのエネルギーにする割合 */ absorb?: number;
   /** 最大HPを増やす */ addHp?: number;
@@ -190,6 +196,7 @@ export const ITEMS: Record<string, ItemDef> = {
   cus_overclock: { id: 'cus_overclock', name: '火器オーバークロック', weight: PART_KG, price: 160, part: 'cus', desc: '全武器の連射間隔×0.85（速く撃てる）', stats: { rofMul: 0.85 } },
   cus_energy: { id: 'cus_energy', name: 'エネルギー増幅器', weight: PART_KG, price: 110, part: 'cus', desc: 'ブーストのエネルギー回復×1.6', stats: { enRegen: 1.6 } },
   cus_jammer: { id: 'cus_jammer', name: 'ジャマー', weight: PART_KG, price: 140, part: 'cus', desc: '追跡ミサイルに狙われにくい（250より近づかれるまで追われない）', stats: { jam: 250 } },
+  cus_expand: { id: 'cus_expand', name: 'カスタム増設ユニット', weight: PART_KG, price: 260, part: 'cus', stats: { addCus: 2 } },
   cus_salvage: { id: 'cus_salvage', name: 'サルベージスキャナ', weight: PART_KG, price: 150, part: 'cus', desc: '敵の落とし物の部品が、高いレアリティになりやすい', stats: { luck: 0.8 } },
   // ===== 使うアイテム（持ち物から使う。Everspace 2 のナノボット・燃料などを参考） =====
   ammo_torpedo: { id: 'ammo_torpedo', name: '魚雷弾', weight: 0.6, price: 15, buy: 95 },
@@ -287,6 +294,7 @@ export const RECIPES: Recipe[] = [
   { id: 'cus_overclock', out: 'cus_overclock', n: 1, need: { quantum_proc: 1, servo: 2, circuit: 3 } },
   { id: 'cus_energy', out: 'cus_energy', n: 1, need: { power_cell: 5, copper_wire: 4 } },
   { id: 'cus_jammer', out: 'cus_jammer', n: 1, need: { circuit: 4, copper_wire: 6, core_chip: 1 } },
+  { id: 'cus_expand', out: 'cus_expand', n: 1, need: { servo: 2, circuit: 4, titan_plate: 2, power_cell: 2 } },
   { id: 'cus_salvage', out: 'cus_salvage', n: 1, need: { quantum_proc: 1, focus_lens: 1, core_chip: 2 } },
   // 使うアイテム
   { id: 'repair_kit', out: 'repair_kit', n: 2, need: { bio_polymer: 1, alloy: 1 } },
@@ -441,7 +449,7 @@ export interface ShipStats {
  *  積荷の重さは区画ごとの上限だけで、速さには関係しない。装備の重さは「重量限界」（基本9kg）まで */
 export function shipStats(eq: Equip, lv = 1): ShipStats {
   const part = (s: Slot) => (eq[s] ? item(eq[s]!) : undefined);
-  const cus = [part('cusL')?.stats ?? {}, part('cusR')?.stats ?? {}];
+  const cus = (['cusL', 'cusR', 'cusL1', 'cusL2', 'cusR1', 'cusR2'] as Slot[]).filter(s => slotOpen(eq, s)).map(s => part(s)?.stats ?? {});   // 増設枠は親に増設ユニットがある時だけ
   const mods = [...cus, ...CHIP_SLOTS.map(s => part(s)?.stats ?? {})];     // 持ち物欄の拡張はカスタムとチップの両方から
   const sum = (k: keyof PartStats) => mods.reduce((a, c) => a + ((c[k] as number) ?? 0), 0);
   const equipKg = Math.round(FRAME_SLOTS.reduce((w, s) => w + (part(s)?.weight ?? 0), 0) * 100) / 100;
@@ -525,6 +533,7 @@ const DESC: Record<string, string> = {
   cus_overclock: '付けている全部の武器の連射が速くなる',
   cus_energy: 'ブーストのエネルギーの回復が速くなる',
   cus_jammer: '追跡ミサイルに狙われにくくなる。かなり近づかれるまで追われない',
+  cus_expand: 'カスタム枠に付けると、その下にカスタム枠が2つ増える。増えた枠には別のカスタム部品を付けられる（増設ユニットは付けられない）',
   cus_salvage: '敵が落とす部品が、高いレアリティになりやすい',
   chip_bank_slot: 'メモリーバンク（撃墜されても落とさない持ち物欄）のマスを増やす',
   chip_bank_kg: 'メモリーバンクに入れられる重さを増やす',

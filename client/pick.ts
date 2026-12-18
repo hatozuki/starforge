@@ -5,7 +5,7 @@
  *      移動先をすばやく2回押すと、全部移動
  *   長押し・右クリック = 詳しい説明。選んだ物をもう一度押す・Esc = 選ぶのをやめる
  */
-import { item, itemName, isAmmo, fitsSlot, RARITY, RARITY_COLOR, type Slot } from '../shared/defs';
+import { item, itemName, isAmmo, fitsSlot, slotOpen, RARITY, RARITY_COLOR, type Slot } from '../shared/defs';
 import { icon } from './icons';
 import { S, act, el, moveItem as move } from './state';
 import { viewSize } from './viewport';
@@ -36,7 +36,7 @@ function amount(def: string, loc: Loc, slot?: Slot) {
 }
 function accepts(loc: Loc, slot?: Slot) {
   if (!sel) return false;
-  if (loc === 'equip') return !!slot && !!item(sel.def)?.part && fitsSlot(sel.def, slot) && !(sel.loc === 'equip' && sel.slot === slot);
+  if (loc === 'equip') return !!slot && !!item(sel.def)?.part && fitsSlot(sel.def, slot) && slotOpen(S.prof.equip, slot) && !(sel.loc === 'equip' && sel.slot === slot);
   if (loc === sel.loc) return false;
   if (loc === 'ammo' && !isAmmo(sel.def)) return false;
   return canPut(loc);

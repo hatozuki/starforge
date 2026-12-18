@@ -2,7 +2,7 @@ import { NG_MSG, isNg, maskNg } from '../shared/ngwords';
 import { AOI, BULLET_RADIUS, COLORS, COMBAT_FLAG_SEC, DT, INTERACT_RADIUS, SECTOR, SHIP, SNAP_EVERY, TICK_HZ } from '../shared/constants';
 import { WARP_COST, WARP_CD, warpDest, angDiff, collide, inWall, stepShip, type Input, type MoveEnv, type ShipState } from '../shared/physics';
 import { DUNGEONS, DUNGEON_LABEL, FAC_LABEL, STATIONS, WRECK_VARIANTS, facilityAt, propHit, propsNear, safeAt, sectorOf, type Dungeon, type FacKind } from '../shared/world';
-import { bulletFx, SHIELD_REGEN_SEC, RARITY, rollRarity, item, rollKey, baseOf, RECIPES, BOX_REVEAL_MIN, BOX_SLOTS, CHEST_SLOTS, MAX_BOXES, dailyShop, shopDay, DIR_SLOT, ITEMS, KIND_JA, LOADOUT_SLOTS, SLOT_JA, canFit, fitsSlot, fuelKg, isAmmo, itemName, kg, shipStats, slotsUsed, weaponGroups, type Cargo, type Equip, type ShipStats, type Slot, SLOTS } from '../shared/defs';
+import { bulletFx, SHIELD_REGEN_SEC, RARITY, rollRarity, item, rollKey, baseOf, RECIPES, BOX_REVEAL_MIN, BOX_SLOTS, CHEST_SLOTS, MAX_BOXES, dailyShop, shopDay, DIR_SLOT, ITEMS, KIND_JA, LOADOUT_SLOTS, SLOT_JA, canFit, fitsSlot, fuelKg, isAmmo, itemName, kg, shipStats, slotsUsed, weaponGroups, type Cargo, type Equip, type ShipStats, type Slot, SLOTS, EXTRA_PARENT, isExpander, slotOpen } from '../shared/defs';
 import { ARENA, ARENA_SPAWNS, SPACE, STYLE_JA, dungeonLayout, findDungeon, freeNear, type RoomLayout } from '../shared/rooms';
 import type { CAct, CStation, Ent, GameEvent, ServerMsg, YouState } from '../shared/protocol';
 import { Grid } from './grid';
@@ -392,12 +392,15 @@ export class World {
     if (!((p.cargo[def] ?? 0) > 0)) throw new Refuse('戦利品・物資保管庫にありません');
     let slot: Slot | undefined = slotIn && SLOTS.includes(slotIn) ? slotIn : undefined;
     if (!slot) {
-      const ok = SLOTS.filter(s => fitsSlot(def, s));
+      const ok = SLOTS.filter(s => fitsSlot(def, s) && slotOpen(p.equip, s));
       slot = ok.find(s => !p.equip[s]) ?? ok[0];
       if (!slot) throw new Refuse('付けられる枠がありません');
     }
     if (!fitsSlot(def, slot)) throw new Refuse(it.rearOnly ? `${it.name}は後部の防御枠にだけ付けられます` : `その枠には${KIND_JA[it.part]}の部品を付けられません`);
+    if (!slotOpen(p.equip, slot)) throw new Refuse('この枠は、上のカスタム枠に「カスタム増設ユニット」を付けると使えます');
+    if (EXTRA_PARENT[slot] && isExpander(def)) throw new Refuse('増設した枠に、カスタム増設ユニットは付けられません');
     const cur = p.equip[slot];
+    if (isExpander(cur) && !isExpander(def) && this.childrenUsed(p, slot)) throw new Refuse('下の増設枠に部品が付いています。先にそちらを外してください');
     const after = { ...p.cargo }; after[def]--; if (!after[def]) delete after[def];
     if (cur && canFit(after, cur, 1, p.st.cargoSlots, p.st.cargoCap + 99) < 1) throw new Refuse('外した部品を入れる空きがありません');
     const eq = { ...p.equip, [slot]: def }, ns = shipStats(eq);
@@ -412,6 +415,7 @@ export class World {
     if (!SLOTS.includes(slot)) throw new Refuse('その枠はありません');
     const cur = p.equip[slot]; if (!cur) return;
     if (!p.alive) throw new Refuse('撃墜中は装備を変えられません');
+    if (isExpander(cur) && this.childrenUsed(p, slot)) throw new Refuse('下の増設枠に部品が付いています。先にそちらを外してください');
     const e = { ...p.equip }; delete e[slot]; const ns = shipStats(e);
     if (ns.equipKg > ns.equipCap + 1e-9) throw new Refuse(`外すと重量限界を超えます（${ns.equipKg}/${ns.equipCap}kg）。先にほかの部品を外してください`);
     if (canFit(p.cargo, cur, 1, p.st.cargoSlots, p.st.cargoCap + 99) < 1) throw new Refuse('戦利品・物資保管庫に空きがありません');
@@ -420,6 +424,8 @@ export class World {
     this.store.tx(() => { this.store.setLoc(p.acc, 'cargo', p.cargo); this.store.setEquip(p.acc, slot, null); this.store.log(p.acc, cur, 1, 'equip:' + slot, 'cargo', 'unequip'); });
     this.recalc(p);
   }
+  /** 増設ユニットの下の枠に部品が付いているか */
+  private childrenUsed(p: Player, parent: Slot) { return (Object.keys(EXTRA_PARENT) as Slot[]).some(s => EXTRA_PARENT[s] === parent && p.equip[s]); }
   /** 拡張チップを外すと持ち物欄が狭くなる。中身が入りきらなくなる変更は断る */
   private checkHolds(p: Player, ns: ShipStats, cargo: Cargo) {
     if (slotsUsed(cargo) > ns.cargoSlots || kg(cargo) > ns.cargoCap + 1e-9) throw new Refuse('戦利品・物資保管庫が入りきらなくなります。先に中身を減らしてください');

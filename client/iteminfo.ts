@@ -2,7 +2,7 @@
  * アイテムの説明（持ち物の動かせる情報カード・製作の結果・ショップなどで共通）
  * 「どんな物か」「何ができて、付けると機体がどう変わるか」「性能と個体値」「使い道・手に入る場所」を1か所にまとめる
  */
-import { FRAME, KIND_JA, RARITY, RARITY_COLOR, RECIPES, SHIELD_HP, SHIELD_REGEN_SEC, SHOP_ALWAYS, SLOTS, SLOT_JA, STAT_JA, fitsSlot, isAmmo, item, itemName, ITEMS, shipStats, shopPrice, type ItemDef, type ShipStats, type Slot } from '../shared/defs';
+import { FRAME, KIND_JA, RARITY, RARITY_COLOR, RECIPES, SHIELD_HP, SHIELD_REGEN_SEC, SHOP_ALWAYS, SLOTS, SLOT_JA, STAT_JA, fitsSlot, slotOpen, isAmmo, item, itemName, ITEMS, shipStats, shopPrice, type ItemDef, type ShipStats, type Slot } from '../shared/defs';
 import { DASH_COST, WARP_COST, WARP_CD } from '../shared/physics';
 import { RARITY_LV, safeFor } from '../shared/progress';
 import { DUNGEON_LOOT, ENEMY_LOOT, LOOT_KIND_JA } from '../shared/loot';
@@ -86,6 +86,7 @@ export function effectLines(it: ItemDef): string[] {
     if (s.drain) L.push(`ブースト中のエネルギー消費 毎秒${s.drain}（エネルギーは止めると回復）`);
     if (s.enRegen) L.push(`エネルギーの回復 ×${s.enRegen}`);
   } else if (it.part === 'cus' || it.part === 'chip') {
+    if (s.addCus) { L.push(`付けたカスタム枠の下に、カスタム枠が${s.addCus}つ増える。増えた枠には別のカスタム部品を付けられる`); L.push('増えた枠には、カスタム増設ユニットは付けられない。外す時は、先に下の枠の部品を外す'); }
     if (s.turnMul) L.push(`旋回の速さ ×${s.turnMul}`);
     if (s.addEquipKg) L.push(`装備できる重さ +${s.addEquipKg}kg（基本 ${FRAME.equipKg}kg）`);
     if (s.radar) L.push(`レーダー（ミニマップ）の範囲 ×${s.radar}`);
@@ -120,7 +121,7 @@ export function effectLines(it: ItemDef): string[] {
 /** その部品を付けるならこの枠（空いている枠を優先） */
 export function slotFor(key: string): Slot | null {
   const eq = S.prof?.equip; if (!eq) return null;
-  const c = SLOTS.filter(s => fitsSlot(key, s)); if (!c.length) return null;
+  const c = SLOTS.filter(s => fitsSlot(key, s) && slotOpen(eq, s)); if (!c.length) return null;
   return c.find(s => !eq[s]) ?? c[0];
 }
 /** 今の装備と比べて、付けると何が変わるか */

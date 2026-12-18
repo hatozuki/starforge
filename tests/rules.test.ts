@@ -698,4 +698,15 @@ assert.equal((await import('../server/rules.json', { with: { type: 'json' } })).
   assert.throws(() => w.useItem(F, 'repair_kit'), /戦闘中/); assert.equal(F.hp, 50);
   F.fight = 0; F.combat = 0; w.useItem(F, 'repair_kit'); assert.ok(F.hp > 50);
   ok('戦闘中（攻撃した・受けたあと8秒）は回復・燃料補給できない'); }
+// --- カスタム増設ユニット ---
+{ const X = w.join(conn('x'), undefined, undefined, 'ぞうせつ', 'red', 'arrow'), eqa = (def: string, slot?: string) => { last('x', 'toast'); w.act(X, { t: 'act', k: 'equip', def, slot } as any); };
+  X.cargo = { cus_expand: 2, cus_amp: 1, cus_regen: 1 }; X.equip = { ...X.equip, cusL: undefined, cusR: undefined, cusL1: undefined } as any; (w as any).recalc(X);
+  eqa('cus_amp', 'cusL1'); assert.equal(X.equip.cusL1, undefined, '増設ユニットなしで増設枠に付いた');
+  eqa('cus_expand', 'cusL'); assert.equal(X.equip.cusL, 'cus_expand');
+  eqa('cus_expand', 'cusL1'); assert.equal(X.equip.cusL1, undefined, '増設枠に増設ユニットが付いた');
+  eqa('cus_amp', 'cusL1'); eqa('cus_regen', 'cusL2'); assert.equal(X.equip.cusL1, 'cus_amp'); assert.equal(X.equip.cusL2, 'cus_regen');
+  assert.ok(X.st.dmgMul > 1 && X.st.regen > 0, '増設枠の部品が効いていない');
+  w.act(X, { t: 'act', k: 'unequip', slot: 'cusL' } as any); assert.equal(X.equip.cusL, 'cus_expand', '下に部品があるのに増設ユニットが外れた');
+  const s0 = shipStats({ cusL1: 'cus_amp' } as any); assert.equal(s0.dmgMul, 1, '親がないのに増設枠が効いた');
+  ok('カスタム増設ユニット: 下に2枠増え、別のカスタムが付けられる（増設ユニットは不可・外す時は下から）'); }
 store.close(); console.log('すべて合格');
