@@ -20,6 +20,7 @@ import { closeMenu, closeSheet, feed, markUnread, menuOpen, openChat, openMenu, 
 import { icon } from './icons';
 import { makeEnemyTextures } from './enemyArt';
 import { flareBurst } from './flare';
+import { drawWarp, warpCharge, warpDone, warpJump } from './warp';
 import { closeCodex, codexOpen, openCodex, setEnemyArt, setupCodex } from './codex';
 import { Backdrop, FONT, FONT_HEAD, Fx, makeFxTextures } from './fx';
 import { comboOn, keyName, saveSettings, settings, onSettings } from './settings';
@@ -107,7 +108,9 @@ $('#tReg').onclick = () => { openSettings('reg'); setTimeout(() => ($<HTMLInputE
 setupAccount({ inGame: () => !!game, start: () => { lockLandscape(); closeSettings(); $('#lstatus').textContent = '接続中…'; wantOnline = true; connect(); }, go: p => goSettings(p) });
 if (location.hostname === 'localhost') (window as any).__S = S;   // 開発中の確認用
 if (TOUCH) setupTouchScroll(toApp);   // スマホのスクロールは自前で（画面を回していても指どおりに動く）
-$('#lvRow').addEventListener('click', () => openSettings('grow'));   // 左上のレベルを押すと、レベルの進み具合
+{ const lv = $('#lvRow'); let down = 0;   // 左上のレベルを押すと、レベル・実績の画面（スマホで click が出ないことがあるので、押して離したら開く）
+  lv.addEventListener('pointerdown', e => { e.stopPropagation(); down = performance.now(); });
+  lv.addEventListener('pointerup', e => { e.stopPropagation(); if (performance.now() - down < 800) openSettings('grow'); }); }
 setupSettings({ inGame: () => !!game, news: () => openNews(), skin: id => S.send({ t: 'act', k: 'skin', id }) });
 setScene('safe');
 let transferCode = '';
@@ -241,7 +244,7 @@ const me: ShipState = { x: 0, y: 0, vx: 0, vy: 0, a: 0, en: SHIP.energy, bst: 0,
 let havePred = false, seq = 0;
 const pending: Input[] = [];
 const corr = { x: 0, y: 0 };
-if (location.hostname === 'localhost') { (window as any).__corr = corr; (window as any).__flare = () => scene && flareBurst(scene, me.x, me.y, me.a, () => ({ x: me.x, y: me.y, a: me.a })); }
+if (location.hostname === 'localhost') { (window as any).__corr = corr; (window as any).__scene = () => scene; (window as any).__flare = () => scene && flareBurst(scene, me.x, me.y, me.a, () => ({ x: me.x, y: me.y, a: me.a })); }
 const snaps: { time: number; ents: Map<number, Ent> }[] = [];
 /** サーバーの時計の推定。早く届いた更新に合わせ、遅れて届いた分のばらつき（ジッター）を測る */
 let clockOff = NaN, jitter = 0.03, interpDelay = 0.13, rtS = NaN;
@@ -705,7 +708,7 @@ class Space extends Phaser.Scene {
   views = new Map<number, View>();
   propObjs = new Map<number, Phaser.GameObjects.Image[]>(); propT = 0;
   roomObjs: Phaser.GameObjects.GameObject[] = [];
-  bg!: Backdrop; fx!: Fx; wasBoost = false; meShadow!: Phaser.GameObjects.Image; spin: Phaser.GameObjects.Image[] = [];
+  bg!: Backdrop; fx!: Fx; wasBoost = false; meShadow!: Phaser.GameObjects.Image; warpG!: Phaser.GameObjects.Graphics; spin: Phaser.GameObjects.Image[] = [];
   meSpr!: Phaser.GameObjects.Image; meFlame!: Phaser.GameObjects.Image; meRing!: Phaser.GameObjects.Graphics; aimG!: Phaser.GameObjects.Graphics;
   meFx: SkinFxInst | null = null; meFxSkin = -2;
   dLabels: { d: typeof DUNGEONS[number]; t: Phaser.GameObjects.Text; s: Phaser.GameObjects.Image }[] = [];
@@ -730,6 +733,7 @@ class Space extends Phaser.Scene {
     this.aimG = this.add.graphics().setDepth(5);
     this.meRing = this.add.graphics().setDepth(6);
     this.meFlame = this.add.image(0, 0, 'flame').setOrigin(1, 0.5).setScale(0.5).setDepth(5).setBlendMode(Phaser.BlendModes.ADD);
+    this.warpG = this.add.graphics().setDepth(8).setBlendMode(Phaser.BlendModes.ADD);
     this.meShadow = this.add.image(0, 0, `frame_${S.color}`).setScale(0.5).setDepth(3).setTintFill(0x000000).setAlpha(0.35);
     this.meSpr = this.add.image(0, 0, `frame_${S.color}`).setScale(0.5).setDepth(6);
     this.scale.on('resize', (sz: Phaser.Structs.Size) => { this.cameras.resize(sz.width, sz.height); this.fitZoom(); }); this.fitZoom();
@@ -747,7 +751,8 @@ class Space extends Phaser.Scene {
     for (const [k, a] of this.propObjs) if (!keep.has(k)) { for (const o of a) o.destroy(); this.propObjs.delete(k); }
   }
   /** 画面の広さに合わせて拡大率を決める。スマホは小さくなりすぎないように下限を付ける（機体が豆粒にならない） */
-  fitZoom() { this.cameras.main.setZoom(Math.min(1.25, Math.max(TOUCH ? 0.7 : 0.55, Math.sqrt((this.scale.width * this.scale.height) / (1400 * 880))))); }
+  baseZoom = 1; warpView = 0;
+  fitZoom() { this.baseZoom = Math.min(1.25, Math.max(TOUCH ? 0.7 : 0.55, Math.sqrt((this.scale.width * this.scale.height) / (1400 * 880)))); this.cameras.main.setZoom(this.baseZoom); }
   makeTextures() {
     const mk = (key: string, w: number, h: number, draw: (g: Phaser.GameObjects.Graphics) => void) => { const g = this.make.graphics({}, false); draw(g); g.generateTexture(key, w, h); g.destroy(); };
     makeEnemyTextures(this); { const tx = this.textures, cache = new Map<string, string>(); setEnemyArt(id => { let u = cache.get(id); if (u === undefined) { u = tx.exists(`en_${id}`) ? String(tx.getBase64(`en_${id}`)) : ''; cache.set(id, u); } return u; }); }
@@ -885,6 +890,11 @@ class Space extends Phaser.Scene {
     const mx = me.x + corr.x, my = me.y + corr.y, y = S.you;
     const alive = !!y?.alive;
     this.meSpr.setVisible(alive).setPosition(mx, my).setRotation(me.a).setTexture(skinKey(this, S.prof.skin, S.color)).setAlpha((y?.inv ?? 0) > 0 && (performance.now() / 120 | 0) % 2 ? 0.4 : y?.ck === 0 ? 0.45 : 1);   // 透明化中は半透明（自分だけに見える）
+    { // ワープドライブ: ためている機体の行き先とルート
+      const ships = [...(alive ? [{ id: S.myId, x: mx, y: my, a: me.a, mine: true }] : [])];
+      for (const [id, v] of this.views) if (v.t === 1 && v.spr.visible) ships.push({ id, x: v.spr.x, y: v.spr.y, a: v.spr.rotation, mine: false });
+      const env = moveEnv(); drawWarp(this.warpG, ships, env.st.warp, { ...env, rocks: S.layout.kind === 'space' ? propsNear(mx + Math.cos(me.a) * env.st.warp / 2, my + Math.sin(me.a) * env.st.warp / 2, env.st.warp / 2 + 300).filter(o => o.kind === 0) : undefined }, y?.wc, S.myId);
+    }
     // スキンのエフェクト（オーラ・炎・残像など）
     const myShiny = !!S.prof.skinInfo?.find(r => r[0] === S.prof.skin)?.[1], myFk = S.prof.skin + (myShiny ? 1000 : 0);
     if (myShiny && S.prof.skin >= 0) this.meSpr.setTexture(skinKeyShiny(this, S.prof.skin));
@@ -892,7 +902,14 @@ class Space extends Phaser.Scene {
     this.meFx?.update(mx, my, me.a, Math.hypot(me.vx, me.vy) > 40, dt, this.meSpr, y?.stg ?? 1);
     drawBarrier(this.meRing, mx, my, me.a, alive && !y?.sh?.[2] ? myBarrier() : 0);   // 割れている間は出さない
     this.meFlame.setVisible(alive && Math.hypot(me.vx, me.vy) > 40).setTexture(me.bst ? 'flameB' : 'flame').setPosition(mx - Math.cos(me.a) * 22, my - Math.sin(me.a) * 22).setRotation(me.a);
-    cam.centerOn(mx, my);
+    { // ワープをためている間は、行き先まで見えるようにカメラを寄せて少し引く
+      const wd = moveEnv().st.warp, on = alive && (y?.wc ?? 0) > 0 && wd > 0;
+      this.warpView += ((on ? 1 : 0) - this.warpView) * Math.min(1, dt * 10);
+      const k = this.warpView, half = wd / 2, ox = Math.cos(me.a) * half * k, oy = Math.sin(me.a) * half * k;
+      const need = Math.min((cam.width / 2 - 80) / (Math.abs(Math.cos(me.a)) * half + 90), (cam.height / 2 - 80) / (Math.abs(Math.sin(me.a)) * half + 90));
+      cam.setZoom(this.baseZoom + (Math.max(0.3, Math.min(this.baseZoom, need)) - this.baseZoom) * k);
+      cam.centerOn(mx + ox, my + oy);
+    }
     this.bg.update(cam, mx, my, S.layout.kind !== 'space' || !y?.safe, S.layout.kind === 'space', dt);
     for (const o of this.spin) (o as Phaser.GameObjects.Image).rotation += dt * (o.texture.key === 'portal' ? 0.8 : 0.03);
     this.meShadow.setVisible(alive).setTexture(`frame_${S.color}`).setPosition(mx + 10, my + 14).setRotation(me.a);
@@ -1021,6 +1038,8 @@ class Space extends Phaser.Scene {
       if (e.k === 'chat') sfx('chat');
       if (e.k === 'msg' && e.m.includes('発見')) sfx('discover');
       if (e.k === 'boom' || e.k === 'kill') { const sz = e.k === 'kill' || ('big' in e && e.big) ? 1.7 : 1; this.add.sprite(e.x, e.y, 'boom').setScale(sz).setDepth(8).setBlendMode(Phaser.BlendModes.ADD).play('boom'); this.fx.boom(e.x, e.y, sz, near); if ('sk' in e && e.sk !== undefined) killFx(this, e.x, e.y, e.sk); }
+      else if (e.k === 'wch') { warpCharge(e.id, e.t, e.d); if (e.t > 0 && e.id === S.myId) sfx('shield', { rate: 0.5, vol: 0.5 }); }
+      else if (e.k === 'tp') { warpDone(e.id); warpJump(this, e.x, e.y, e.x2, e.y2, e.id === S.myId); if (e.id === S.myId) { me.x = e.x2; me.y = e.y2; } }
       else if (e.k === 'warp') { warpFx(this, e.x, e.y, e.sk); sfx('discover', { x: e.x, y: e.y, rate: 1.4, vol: 0.6 }); }
       else if (e.k === 'hit') { this.fx.boom(e.x, e.y, 0.3, near); for (const lb of localBullets) if (Math.hypot(lb.x - e.x, lb.y - e.y) < 50) lb.life = 0; }
       else if (e.k === 'emp') { const c = this.add.circle(e.x, e.y, 20).setStrokeStyle(6, 0x7fd4ff, 0.9).setDepth(8); this.tweens.add({ targets: c, radius: e.r, alpha: 0, duration: 500, onComplete: () => c.destroy() }); }

@@ -16,8 +16,6 @@ const CATS: { p: Exclude<Page, 'root'>; icon: string; t: string; d: string }[] =
   { p: 'snd', icon: 'M4 9v6h4l5 4V5L8 9zM16 8a5 5 0 0 1 0 8M18.5 5.5a9 9 0 0 1 0 13', t: 'サウンド', d: 'BGM・効果音・音量・振動' },
   { p: 'ctl', icon: 'M6 11h4M8 9v4M15 12h.01M18 10h.01M7 6h10a5 5 0 0 1 5 5v2a5 5 0 0 1-9 3h-2a5 5 0 0 1-9-3v-2a5 5 0 0 1 5-5z', t: '操作', d: 'キー配置・ボタン配置の編集' },
   { p: 'hud', icon: 'M3 3h7v7H3zM14 3h7v4h-7zM14 10h7v11h-7zM3 13h7v8H3z', t: '画面表示', d: 'HUDの大きさ・レーダー・表示する情報' },
-  { p: 'grow', icon: 'M12 2l3 6 6 1-4.5 4.5L18 20l-6-3-6 3 1.5-6.5L3 9l6-1z', t: 'レベル・実績', d: 'レベル・安全レベル・実績の進み具合' },
-  { p: 'skins', icon: 'M4 12l8-8 8 8-8 8zM12 4v16M4 12h16', t: 'スキン', d: '戦闘機の見た目（200種類）' },
   { p: 'acc', icon: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0', t: 'パイロット', d: '名前・機体カラー・口座の引き継ぎ' },
   { p: 'help', icon: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01', t: '遊び方', d: 'ルールと操作の説明' },
   { p: 'other', icon: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 0 1-4 0v-.1a1.6 1.6 0 0 0-2.7-1.1l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.6 1.6 0 0 0 3 15H3a2 2 0 0 1 0-4h.1a1.6 1.6 0 0 0 1.1-2.7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.6 1.6 0 0 0 9 3.6V3a2 2 0 0 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0 1.1 2.7H21a2 2 0 0 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z', t: 'その他', d: '設定の初期化・お知らせ・バージョン' },
@@ -46,14 +44,14 @@ export function setupSettings(h: { inGame: () => boolean; news: () => void; skin
   }, true);
 }
 export function openSettings(p: Page = 'root') {
-  unlockAudio(); direct = p === 'login' || p === 'reg';
+  unlockAudio(); direct = p === 'login' || p === 'reg' || p === 'grow' || p === 'skins';   // レベル（左上のLv）・スキン（アウトフィッター）は、戻ると閉じる
   $('#settings').classList.remove('hide'); page = p; render(0); sfx('ui_open');
 }
 export function closeSettings() { listening = null; $('#settings').classList.add('hide'); sfx('ui_close'); }
 export const settingsOpen = () => !$('#settings').classList.contains('hide');
 let direct = false;   // ログイン・新規登録の画面をタイトルから直接開いたか（戻ると閉じる）
 export function go(p: Page) { page = p; listening = null; render(1); sfx('ui_click'); }
-function back() { if (listening) { listening = null; render(); return; } if (page === 'root' || ((page === 'login' || page === 'reg') && direct)) closeSettings(); else { page = page === 'login' || page === 'reg' ? 'acc' : 'root'; render(-1); sfx('ui_click'); } }
+function back() { if (listening) { listening = null; render(); return; } if (page === 'root' || ((page === 'login' || page === 'reg' || page === 'grow' || page === 'skins') && direct)) closeSettings(); else { page = page === 'login' || page === 'reg' ? 'acc' : 'root'; render(-1); sfx('ui_click'); } }
 
 /* ---------- 部品 ---------- */
 function row(label: string, note: string | null, ctl: Node) {
@@ -203,7 +201,7 @@ function render(dir = 0) {
         section('狙い方'),
         el('p', {}, '機体は進む方向を向き、ほとんどの武器は機首の向きに撃ちます。向いている方向（左右20°ほど）に敵がいると、少しだけ自動でそちらへ向きます。手動照準砲だけは機首と関係なく、マウス・右スティックで狙った方向へ撃てます。'),
         section('レベル・スキン'),
-        el('p', {}, '敵やプレイヤーを倒す・ダンジョン攻略・製作で経験値が入り、レベルが上がります（上限なし。上がるほど次までが長い）。レベルごとに少しのクレジットと、ほんの少しだけ基礎体力・燃料のもちが上がり、5レベルごとにスキンがもらえます。スキンは全200種類で、ドロップや実績でも手に入ります（設定 →「スキン」）。'),
+        el('p', {}, '敵やプレイヤーを倒す・ダンジョン攻略・製作で経験値が入り、レベルが上がります（上限なし。上がるほど次までが長い）。レベルごとに少しのクレジットと、ほんの少しだけ基礎体力・燃料のもちが上がり、5レベルごとにスキンがもらえます。スキンは全200種類で、ドロップや実績でも手に入ります（拠点のアウトフィッター →「スキン」で着せ替え）。レベルと実績は、画面左上の「Lv」を押すと見られます。'),
         el('p', {}, 'レア度には安全レベルがあります（アンコモン5・レア15・エピック30・レジェンダリー50）。届いていない部品は、撃墜されると装備中でもメモリーバンクの中でも落としてしまいます。'),
         section('シールド'),
         el('p', {}, 'バリアを付けると、その方向からのダメージが減ります。ダメージを受けすぎるとシールドが割れ、30秒攻撃を受けなければ回復します（画面左上のシールドの表示）。'),

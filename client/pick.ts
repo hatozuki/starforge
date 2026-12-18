@@ -123,19 +123,18 @@ export function paint() {
     el('img', { src: icon(s.def, itemName(s.def)), alt: '' }),
     el('b', {}, `${itemName(s.def)}${r !== undefined ? `［${RARITY[r]}］` : ''}${n > 1 ? ` ×${n}` : ''}`),
     el('span', { class: 'ph' }, s.loc === 'equip' ? '移す先（保管庫・ほかの枠）を押す' : '移す先を押す（2回押すと全部）'),
-    el('button', { onclick: () => details(s.def) }, '詳細'),
     s.loc === 'equip' && s.slot ? el('button', { onclick: () => { const sl = s.slot!; clearPick(); slotMenu(sl); } }, '付け替え') : null,
     s.loc === 'equip' && s.slot ? el('button', { onclick: () => { act('unequip', { slot: s.slot }); sfx('equip'); clearPick(); } }, '外す') : null,
     it?.part && s.loc === 'cargo' ? el('button', { onclick: () => { act('equip', { def: s.def }); sfx('equip'); clearPick(); } }, '装備') : null,
     it?.use && ['cargo', 'safe', 'ammo'].includes(s.loc) ? el('button', { class: 'pri', onclick: () => { act('use', { def: s.def }); clearPick(); } }, '使う') : null,
     s.loc === 'cargo' ? el('button', { onclick: () => sheet(itemName(s.def), '宇宙に捨てる数（拾われることがあります）', [{ label: '捨てる', run: k => { act('drop', { def: s.def, n: k }); clearPick(); } }], n, s.def) }, '捨てる') : null,
     el('button', { onclick: clearPick, 'aria-label': '選ぶのをやめる' }, '✕')));
-  // レアリティ・個体値のある物は、選んだときに詳しい性能をそのまま見せる（移す操作はそのまま続けられる）
-  if (r !== undefined && infoHidden !== s.def) {
+  // 選んだ物の説明を全部そのまま見せる（動かせるカード。移す操作はそのまま続けられる）
+  if (infoHidden !== s.def) {
     const ivs = Object.values(it?.iv ?? {}) as number[], avg = ivs.length ? Math.round(ivs.reduce((a, b) => a + b, 0) / ivs.length) : null;
-    const card = el('div', { id: 'pickinfo', style: `--rc:${RARITY_COLOR[r]}` },
+    const card = el('div', { id: 'pickinfo', style: `--rc:${r !== undefined ? RARITY_COLOR[r] : '#8fb4d8'}` },
       el('div', { class: 'pih' }, el('img', { src: icon(s.def, itemName(s.def)), alt: '' }),
-        el('div', {}, el('b', {}, itemName(s.def)), el('span', { class: 'rbadge' }, RARITY[r])),
+        el('div', {}, el('b', {}, itemName(s.def)), el('span', { class: 'rbadge' }, r !== undefined ? RARITY[r] : it?.part ? '標準品' : it?.use ? '消耗品' : '素材')),
         avg !== null ? el('div', { class: 'piv' }, el('small', {}, '個体値'), el('b', {}, String(avg))) : null,
         el('button', { class: 'pix', onclick: () => { infoHidden = s.def; paint(); }, 'aria-label': '詳細を閉じる' }, '✕')),
       itemInfo(s.def));

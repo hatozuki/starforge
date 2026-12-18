@@ -39,6 +39,7 @@ export interface YouState {
   x: number; y: number; vx: number; vy: number; a: number; en: number; fuel: number; bp?: number; hp: number;
   alive: 0 | 1; rs: number; safe: 0 | 1; docked: 0 | 1; /** 放置中で無敵 */ afk?: 0 | 1; /** ミシックの進化段階 1〜3 */ stg?: number; /** シールド [残り, 最大, 割れている, 回復まで秒] */ sh?: [number, number, 0 | 1, number]; inv: number; cb: number; stun: number; /** 武器ボタンごとの残りの待ち時間(秒) */ wcd: number[];
   /** まとめて回収できる物が近くにある */ lt?: number;
+  /** ワープをためている残り秒 */ wc?: number;
   /** セーフティにいる時だけ: 透明化までの秒数（0=透明化中） */ ck?: number;
   cargo: Cargo; ammo: Cargo; safeHold: Cargo; near: string; /** いる施設（拠点の中） */ fac: string; ar?: { s0: number; s1: number; left: number; goal: number };
 }
@@ -59,6 +60,8 @@ export type GameEvent =
   | { k: 'emp'; x: number; y: number; r: number }
   | { k: 'zap'; x: number; y: number; x2: number; y2: number }
   | { k: 'heal'; x: number; y: number; id: number }
+  | { k: 'wch'; id: number; /** ため終わるまでの秒（0=やめた）・ワープの距離 */ t: number; d?: number }
+  | { k: 'tp'; id: number; x: number; y: number; x2: number; y2: number }
   | { k: 'flare'; x: number; y: number; /** 機体の向き・撃った人 */ a?: number; id?: number }
   | { k: 'guard'; x: number; y: number; d: number; id: number }
   | { k: 'shbreak' | 'shup'; x: number; y: number; id: number }

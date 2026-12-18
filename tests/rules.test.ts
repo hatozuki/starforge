@@ -677,4 +677,12 @@ assert.equal((await import('../server/rules.json', { with: { type: 'json' } })).
   const c: Record<string, number> = {}; for (let i = 0; i < 200; i++) rollDrops(DUNGEON_LOOT.research.chest, 5, Math.random, (k, n) => { c[k] = (c[k] ?? 0) + n; });
   assert.ok(c.plasma_gel > 0 && !c.ore_iron, '研究施設の宝箱に鉄鉱石が出た');
   ok('ダンジョンの種類ごとに宝箱・特産素材・ボス・部品が違い、すべての部品がどこかで出やすい'); }
+// --- ワープドライブ ---
+{ const W = w as any, T = w.join(conn('t'), undefined, undefined, 'ワーパー', 'blue', 'arrow');
+  T.equip.booster = 'warp_drive'; W.recalc(T); assert.ok(T.st.warp > 0);
+  place(T, st.x + 9000, st.y + 6000); T.a = 0; T.en = 100; T.stun = 0; T.alive = true; T.fuel = 100;
+  const x0 = T.x; hold(T, { b: 1 }); w.step(); assert.ok(T.warpT > 0, 'ためはじめない');
+  T.warpEnd = Date.now() - 1; for (let k = 0; k < 3; k++) { hold(T, { b: 1, a: 0 }); w.step(); }
+  const tp = inbox.t.flatMap((m: any) => m.ev ?? []).find((e: any) => e.k === 'tp'); assert.ok(tp && tp.x2 - tp.x > 300, `ワープしていない ${JSON.stringify(tp)}`); assert.ok(T.en < 60, 'エネルギーを使っていない');
+  ok('ワープドライブ: ブーストで2秒ためて、機首の向きへ瞬間移動'); }
 store.close(); console.log('すべて合格');

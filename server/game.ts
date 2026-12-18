@@ -1,6 +1,6 @@
 import { NG_MSG, isNg } from '../shared/ngwords';
 import { AOI, BULLET_RADIUS, COLORS, COMBAT_FLAG_SEC, DT, INTERACT_RADIUS, SECTOR, SHIP, SNAP_EVERY, TICK_HZ } from '../shared/constants';
-import { angDiff, collide, inWall, stepShip, type Input, type MoveEnv, type ShipState } from '../shared/physics';
+import { WARP_COST, WARP_CD, warpDest, angDiff, collide, inWall, stepShip, type Input, type MoveEnv, type ShipState } from '../shared/physics';
 import { DUNGEONS, DUNGEON_LABEL, FAC_LABEL, STATIONS, WRECK_VARIANTS, facilityAt, propHit, propsNear, safeAt, sectorOf, type Dungeon, type FacKind } from '../shared/world';
 import { SHIELD_REGEN_SEC, RARITY, rollRarity, item, rollKey, baseOf, RECIPES, BOX_REVEAL_MIN, BOX_SLOTS, CHEST_SLOTS, MAX_BOXES, dailyShop, shopDay, DIR_SLOT, ITEMS, KIND_JA, LOADOUT_SLOTS, SLOT_JA, canFit, fitsSlot, fuelKg, isAmmo, itemName, kg, shipStats, slotsUsed, weaponGroups, type Cargo, type Equip, type ShipStats, type Slot, SLOTS } from '../shared/defs';
 import { ARENA, ARENA_SPAWNS, SPACE, STYLE_JA, dungeonLayout, findDungeon, freeNear, type RoomLayout } from '../shared/rooms';
@@ -32,7 +32,7 @@ export interface Player extends ShipState {
   hp: number; inv: number; alive: boolean; rs: number; wcd: Record<string, number>; flareCd: number; stun: number;
   cargo: Cargo; ammo: Cargo; safe: Cargo; equip: Equip; st: ShipStats; home: number; docked: boolean; fac: FacKind | ''; openBox: number; fuelLoad: number;
   inputs: Input[]; last: Input; ack: number; combat: number; conn: Conn | null; dcAt: number; ev: GameEvent[];
-  knownB: Set<number>; knownP: Set<number>; team: number; saveT: number; chatT: number; warnT: number; lastHitBy: number; credit: number; starve: number; owed?: number; idle?: number; rttMs?: number; bp?: number; /** 撃墜された時に残ったロストボックス（ドロップ品） */ lost?: { room: Room; id: number; x: number; y: number; exp: number; d: number }; pdCd?: number; autoT?: number; magT?: number; useCd?: Record<string, number>; openDrop?: number; /** 直してもらう必要がある名前・ID（あれば遊べない） */ fix?: { name?: string; id?: string }; renameT?: number; /** レベル・選んだスキン（輝く個体か）・出撃してからの撃墜数（ミシックの進化） */ lvl?: number; skin?: number; shiny?: boolean; streak?: number; /** シールドの残り（undefined=満タン）・割れているか・最後に攻撃を受けた時刻 */ sh?: number; shBroke?: boolean; hitAt?: number; token?: string; lagMs?: number; /** セーフティに入った時刻・透明化しているか */ safeIn?: number; cloak?: boolean;
+  knownB: Set<number>; knownP: Set<number>; team: number; saveT: number; chatT: number; warnT: number; lastHitBy: number; credit: number; starve: number; owed?: number; idle?: number; rttMs?: number; bp?: number; /** 撃墜された時に残ったロストボックス（ドロップ品） */ lost?: { room: Room; id: number; x: number; y: number; exp: number; d: number }; pdCd?: number; autoT?: number; magT?: number; useCd?: Record<string, number>; openDrop?: number; /** 直してもらう必要がある名前・ID（あれば遊べない） */ fix?: { name?: string; id?: string }; renameT?: number; /** レベル・選んだスキン（輝く個体か）・出撃してからの撃墜数（ミシックの進化） */ lvl?: number; skin?: number; shiny?: boolean; streak?: number; /** シールドの残り（undefined=満タン）・割れているか・最後に攻撃を受けた時刻 */ sh?: number; shBroke?: boolean; hitAt?: number; token?: string; lagMs?: number; /** セーフティに入った時刻・透明化しているか */ safeIn?: number; cloak?: boolean; /** ワープ: ためている残り秒・前にブーストを押していたか・次に使えるまで */ warpT?: number; warpEnd?: number; wbp?: number; warpCd?: number;
   /** 前回その人に送った中身（変わっていない物は送らない） */ sentE?: Map<number, string>; sentY?: Record<string, string>; snapN?: number;
 }
 /** lag = 撃った人の画面の遅れ（tick）。敵には、その人の画面に見えていた位置でも当たる（ラグの補正） */
@@ -936,6 +936,27 @@ export class World {
     if (u.kind === 'heal') this.near(p.room, p, { k: 'heal', x: Math.round(p.x), y: Math.round(p.y), id: p.id });
     this.toast(p, `${it.name}を使った`);
   }
+  /** ワープドライブ: ブーストを押すとためはじめ、ため終わると機首の向きへ瞬間移動。ためている間にもう一度押すとやめる */
+  private stepWarp(p: Player, room: Room, i: Input) {
+    const press = !!i.b && !p.wbp; p.wbp = i.b ? 1 : 0;
+    p.warpCd = Math.max(0, (p.warpCd ?? 0) - DT);   // 入力ごとに呼ばれるので短めに減ることがある（3秒ほど）
+    const stop = () => { p.warpT = 0; this.near(room, p, { k: 'wch', id: p.id, t: 0 }); };
+    if (press) {
+      if (p.warpT) stop();
+      else if (p.warpCd <= 0 && p.en >= WARP_COST && p.stun <= 0 && p.fuel > 0 && !p.docked) { p.warpT = p.st.warpCharge || 2; p.warpEnd = Date.now() + p.warpT * 1000; this.near(room, p, { k: 'wch', id: p.id, t: Math.round(p.warpT * 100) / 100, d: Math.round(p.st.warp) }); }
+      else if (p.en < WARP_COST) this.toast(p, `ワープのエネルギーが足りません（${WARP_COST}必要）`, false);
+    }
+    if (!p.warpT) return;
+    if (p.stun > 0 || !p.alive) return stop();
+    p.warpT = Math.max(0.01, ((p.warpEnd ?? 0) - Date.now()) / 1000); if (Date.now() < (p.warpEnd ?? 0)) return;   // 時計で数える（入力が詰まっても同じ長さ）
+    const L = room.layout, dist = p.st.warp, mx = p.x + Math.cos(p.a) * dist / 2, my = p.y + Math.sin(p.a) * dist / 2;
+    const d = warpDest(p.x, p.y, p.a, dist, { w: L.w, h: L.h, walls: L.walls, rocks: room === this.space ? propsNear(mx, my, dist / 2 + 300).filter(o => o.kind === 0) : undefined });
+    const x0 = Math.round(p.x), y0 = Math.round(p.y);
+    p.warpT = 0; p.warpCd = WARP_CD; p.en = Math.max(0, p.en - WARP_COST);
+    p.x = d.x; p.y = d.y; p.vx *= 0.3; p.vy *= 0.3;
+    const ev = { k: 'tp' as const, id: p.id, x: x0, y: y0, x2: Math.round(d.x), y2: Math.round(d.y) };
+    for (const q of room.players) if (d2(q, { x: x0, y: y0 }) < (AOI + 300) ** 2 || d2(q, d) < (AOI + 300) ** 2) q.ev.push(ev);   // 出た所・着いた所の近くの人へ
+  }
   private env(p: Player): MoveEnv {
     const L = p.room.layout;
     return { w: L.w, h: L.h, walls: L.walls, st: p.st, burnFuel: p.room.kind === 'dungeon' || (p.room.kind === 'space' && !safeAt(p.x, p.y)), stunned: p.stun > 0,
@@ -971,6 +992,7 @@ export class World {
       p.sh = undefined; p.shBroke = false;
     }
     stepShip(p, i, DT, this.env(p));
+    if (p.st.warp) this.stepWarp(p, room, i);
     const safe = room === this.space ? safeAt(p.x, p.y) : null;
     const canFire = !safe && p.stun <= 0 && !(room.match?.over);
     // セーフティに CLOAK_SEC 秒いると透明化（ほかの人の画面から消える）。出た瞬間に解除
@@ -1538,6 +1560,7 @@ export class World {
           hp: Math.ceil(p.hp), alive: p.alive ? 1 : 0, rs: +p.rs.toFixed(1), safe: room === this.space && safeAt(p.x, p.y) ? 1 : 0,
           docked: p.docked ? 1 : 0, afk: afk(p) ? 1 : 0, stg: isMythic(p.skin) ? stageOf(p.streak ?? 0) : 1,
           sh: [Math.ceil(Math.min(p.sh ?? p.st.shield, p.st.shield)), p.st.shield, p.shBroke ? 1 : 0, p.sh === undefined ? 0 : Math.max(0, Math.ceil(SHIELD_REGEN_SEC - (Date.now() - (p.hitAt ?? 0)) / 1000))], inv: +p.inv.toFixed(1), cb: +p.combat.toFixed(1), stun: +p.stun.toFixed(1), wcd: weaponGroups(p.equip).map(g => +Math.max(...g.slots.map(s => p.wcd[s] ?? 0)).toFixed(1)),
+          wc: p.warpT ? Math.round(p.warpT * 100) / 100 : 0,
           ck: p.safeIn === undefined ? undefined : p.cloak ? 0 : Math.ceil(CLOAK_SEC - (Date.now() - p.safeIn) / 1000),
           cargo: p.cargo, ammo: p.ammo, safeHold: p.safe, near: this.nearHint(p), lt: this.canLootAll(p) ? 1 : 0, fac: p.fac, lost: this.lostOf(p),
           ar: m ? { s0: m.score[0], s1: m.score[1], left: Math.max(0, Math.round((m.endAt - Date.now()) / 1000)), goal: m.goal } : undefined,

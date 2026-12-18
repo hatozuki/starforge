@@ -63,7 +63,7 @@ export interface PartStats {
   // ---- 弾の特徴 ----
   /** 1回に出る弾の数。twin なら平行に並べる、そうでなければ扇形に広げる */ pellets?: number; twin?: boolean;
   /** 貫通して当たる数 */ pierce?: number; /** 当たる・届くと爆発する範囲 */ aoe?: number;
-  /** 当たると止める秒 */ stunHit?: number; /** 当たった相手から近くの敵へ連鎖する数 */ chain?: number;
+  /** 当たると止める秒 */ stunHit?: number; /** ワープの距離・ためる秒 */ warp?: number; warpCharge?: number; /** 当たった相手から近くの敵へ連鎖する数 */ chain?: number;
   // ---- 防御 ----
   /** バリアの耐久（標準35） */ shieldHp?: number; /** 受けたダメージの一部を相手へ返す割合 */ reflect?: number; /** 防いだダメージの一部をブーストのエネルギーにする割合 */ absorb?: number;
   /** 最大HPを増やす */ addHp?: number;
@@ -180,6 +180,7 @@ export const ITEMS: Record<string, ItemDef> = {
   booster_eco: { id: 'booster_eco', name: '省エネブースター', weight: PART_KG, price: 90, part: 'booster', desc: 'ブースト×1.55。エネルギーの消費がとても少ない', stats: { boost: 1.55, drain: 22 } },
   booster_long: { id: 'booster_long', name: '持久ブースター', weight: PART_KG, price: 120, part: 'booster', desc: 'ブースト×1.8。エネルギー回復×1.4', stats: { boost: 1.8, drain: 32, enRegen: 1.4 } },
   booster_after: { id: 'booster_after', name: 'アフターバーナー', weight: PART_KG, price: 200, part: 'booster', desc: 'ブースト×2.35。エネルギーをすぐ使い切る', stats: { boost: 2.35, drain: 75 } },
+  warp_drive: { id: 'warp_drive', name: 'ワープドライブ', weight: PART_KG, price: 280, part: 'booster', stats: { warp: 1500, warpCharge: 2 } },
   booster_blink: { id: 'booster_blink', name: 'ブリンクドライブ', weight: PART_KG, price: 230, part: 'booster', desc: 'ブーストを押すと、進んでいる方向へ一瞬で飛び出す（エネルギー40。Nova Drift のブリンク）', stats: { dash: 1300 } },
   // ===== 追加のカスタム部品 =====
   cus_turret: { id: 'cus_turret', name: '自動砲塔', weight: PART_KG, price: 180, part: 'cus', desc: '近くの敵を自動で撃つ小さな砲塔（Diep.io のオート砲・Starsector の自動砲台）', stats: { autoDmg: 6, autoCd: 0.5, autoRange: 600 } },
@@ -276,6 +277,7 @@ export const RECIPES: Recipe[] = [
   { id: 'booster_eco', out: 'booster_eco', n: 1, need: { servo: 1, power_cell: 3, bio_polymer: 2 } },
   { id: 'booster_long', out: 'booster_long', n: 1, need: { servo: 2, power_cell: 4, circuit: 2 } },
   { id: 'booster_after', out: 'booster_after', n: 1, need: { boss_core: 1, plasma_gel: 6, power_cell: 4, titan_plate: 2 } },
+  { id: 'warp_drive', out: 'warp_drive', n: 1, need: { focus_lens: 2, power_cell: 3, circuit: 3, plasma_gel: 4 } },
   { id: 'booster_blink', out: 'booster_blink', n: 1, need: { quantum_proc: 2, shield_emitter: 1, power_cell: 4 } },
   // 追加のカスタム
   { id: 'cus_turret', out: 'cus_turret', n: 1, need: { servo: 3, circuit: 3, focus_lens: 1, alloy: 6 } },
@@ -339,6 +341,8 @@ const ROLL: Partial<Record<keyof PartStats, { ja: string; f: (base: number, q: n
   fuelMul: { ja: '燃料のもち', f: (b, q) => Math.round(b * (0.9 + 0.2 * q) * 100) / 100, unit: '倍' },
   accelMul: { ja: '加速', f: (b, q) => Math.round((1 + (b - 1) * (0.7 + 0.6 * q)) * 100) / 100, unit: '倍' },
   enRegen: { ja: 'エネルギー回復', f: (b, q) => Math.round((1 + (b - 1) * (0.7 + 0.6 * q)) * 100) / 100, unit: '倍' },
+  warp: { ja: 'ワープの距離', f: (b, q) => Math.round(b * (0.85 + 0.3 * q)) },
+  warpCharge: { ja: 'ワープをためる時間', f: (b, q) => Math.round(b * (1.15 - 0.3 * q) * 100) / 100, unit: '秒', lowGood: true },
   dash: { ja: '飛び出す速さ', f: (b, q) => Math.round(b * (0.85 + 0.3 * q)) },
   autoDmg: { ja: '自動砲塔の威力', f: (b, q) => Math.round(b * (0.8 + 0.5 * q) * 10) / 10 },
   regen: { ja: 'HP回復（毎秒）', f: (b, q) => Math.round(b * (0.7 + 0.6 * q) * 10) / 10 },
@@ -429,7 +433,7 @@ export interface ShipStats {
   /** シールドの耐久（これだけダメージを受けると割れる。バリア1つにつき SHIELD_HP） */ shield: number;
   /** 燃料のもち（レベルで少しだけ上がる）。消費量をこれで割る */ fuelEff: number;
   /** 防御枠ごとの種類（バリア・装甲など）。0前 1右 2後ろ 3左 */ gkind: string[]; reflect: number[]; absorb: number[];
-  /** 加速の倍率・ブースト用エネルギーの回復の倍率・ブリンクの速さ */ accel: number; enRegen: number; dash: number;
+  /** 加速の倍率・ブースト用エネルギーの回復の倍率・ブリンクの速さ */ accel: number; enRegen: number; dash: number; /** ワープドライブ（距離・ためる秒）。なければ 0 */ warp: number; warpCharge: number;
   /** 迎撃レーザー（間隔・範囲）。なければ 0 */ pdCd: number; pdR: number;
   /** カスタム部品の効果 */ autoDmg: number; autoCd: number; autoRange: number; regen: number; magnet: number; dmgMul: number; rofMul: number; jam: number; luck: number;
 }
@@ -450,10 +454,10 @@ export function shipStats(eq: Equip, lv = 1): ShipStats {
   const mx = (k: keyof PartStats) => Math.max(0, ...cus.map(c => (c[k] as number) ?? 0));
   return {
     hp: FRAME.hp + lvHp(lv) + defs.reduce((a, d) => a + (d.addHp ?? 0), 0), fuelEff: lvFuel(lv) * (en.fuelMul ?? 1), speed,
-    boostSpeed: b.dash ? speed : speed * (b.boost ?? FRAME.boost), drain: b.dash ? 0 : b.drain ?? FRAME.drain,
+    boostSpeed: b.dash || b.warp ? speed : speed * (b.boost ?? FRAME.boost), drain: b.dash || b.warp ? 0 : b.drain ?? FRAME.drain,
     turn: FRAME.turn * cus.reduce((m, c) => m * (c.turnMul ?? 1), 1) * (en.turnMul ?? 1),
     gkind: defs.map(d => d.kind ?? ''), reflect: defs.map(d => d.reflect ?? 0), absorb: defs.map(d => d.absorb ?? 0),
-    accel: en.accelMul ?? 1, enRegen: (b.enRegen ?? 1) * mul('enRegen'), dash: b.dash ?? 0,
+    accel: en.accelMul ?? 1, enRegen: (b.enRegen ?? 1) * mul('enRegen'), dash: b.dash ?? 0, warp: b.warp ?? 0, warpCharge: b.warpCharge ?? 0,
     pdCd: pd?.cd ?? 0, pdR: pd?.radius ?? 0,
     autoDmg: mx('autoDmg'), autoCd: Math.max(0, ...cus.map(c => c.autoCd ?? 0)), autoRange: mx('autoRange'), regen: cus.reduce((a, c) => a + (c.regen ?? 0), 0), magnet: mx('magnet'),
     dmgMul: mul('dmgMul'), rofMul: mul('rofMul'), jam: mx('jam'), luck: cus.reduce((a, c) => a + (c.luck ?? 0), 0),
@@ -467,3 +471,88 @@ export function shipStats(eq: Equip, lv = 1): ShipStats {
 
 // スキンは敵・宝箱からドロップする「スキンデータ」として残骸に入る（拾うとすぐに使えるようになる）
 for (const k of SKINS) ITEMS[skinItem(k.id)] = { id: skinItem(k.id), name: `スキンデータ「${k.name}」`, weight: 0, price: 0, desc: '拾うとスキンが使えるようになる' };
+
+// アイテムの説明（数値は画面で実際の性能から出すので、ここは「どんな物か」だけ）
+const DESC: Record<string, string> = {
+  laser_mk1: '機首の向きへまっすぐ撃つ、いちばん基本の武器。癖がなく扱いやすい',
+  laser_mk2: 'レーザーの強化版。威力と弾の速さが上がっている（製作でのみ手に入る）',
+  minigun: '弾をばらまく速射砲。1発は弱いが、近〜中距離で当て続けると強い',
+  cannon: '重い一撃を正面へ撃つ砲。連射は遅いが、1発がとても重く弾も速い',
+  aim_gun: '機首の向きに関係なく、狙った方向（マウス・右スティック）へ撃てる砲。逃げながら撃てる',
+  missile_launcher: '近くの敵を自動で追いかけるミサイル。狙わなくても当たりやすい。弾薬が必要',
+  mine_layer: '機体の後ろに地雷を置く。追ってくる敵を迎え撃つのに向く。弾薬が必要',
+  emp: '周りに電磁波を放ち、敵の武器とブーストをしばらく止める。逃げる・反撃のきっかけに',
+  barrier: '付けた向き（機首=前・左翼=左・右翼=右・後部=後ろ）から受けるダメージを減らす盾。受けすぎると割れ、しばらく攻撃を受けなければ回復',
+  flare: '追ってくるミサイルを、まとめて撃ち落とす欺瞞弾を自動で出す。後部の防御枠だけに付けられる',
+  engine_std: 'ふつうのエンジン。巡航速度が上がる',
+  engine_tuned: 'よく調整されたエンジン。巡航速度が大きく上がる',
+  booster_std: 'ふつうのブースター。ブースト中だけ速く飛べる',
+  booster_hi: '出力の高いブースター。ブースト中がとても速いが、エネルギーの減りも早い',
+  cus_turn: '機首の向きを変える速さが上がる。撃ち合いで相手を正面にとらえやすい',
+  cus_load: '装備できる重さの上限が上がる。重い部品をたくさん付けられる',
+  chip_radar: 'レーダー（右上のミニマップ）に映る範囲が広がる',
+  shotgun: '散弾を扇形に撃つ。近いほど多く当たって強い（Brawl Stars のショットガン・Everspace 2 のスキャッターガン）',
+  twin_laser: '2本のレーザーを平行に撃つ（Starblast の連装）',
+  railgun: '一瞬で遠くまで届き、敵を貫通する重い一撃（Everspace 2・Nova Drift）',
+  flak: '当たるか射程の端まで届くと炸裂し、周りの敵もまとめて傷つける（Everspace 2・Nova Drift のフラック）',
+  plasma_cannon: '遅いが大きなプラズマ弾。当たると爆発して周りにも当たる',
+  ion_blaster: '当てた相手の武器とブーストを一瞬止める（Everspace のショックライフル）',
+  tesla: '射程は短いが、当たると近くの敵へ電撃が飛び移る。群れに強い',
+  pulse_beam: 'とても速い短射程のビームを連射し、敵を貫通する（Everspace 2 のパルスレーザー）',
+  flamethrower: 'すぐ前を焼き払う。射程はごく短いが、連射が速く貫通する',
+  swarm: '小さな追跡ミサイルを数発まとめて撃つ（Space Arena のハイドラ）',
+  torpedo: '遅いがとても重い追跡弾。当たると大爆発する（Starblast の魚雷）',
+  barrier_hi: '分厚いバリア。ふつうのバリアより多くのダメージを減らし、割れにくい',
+  reflect_shield: '受けたダメージの一部を、撃ってきた相手へ跳ね返すバリア（Nova Drift の反射シールド）',
+  absorb_shield: '防いだダメージをブーストのエネルギーに変えるバリア。ブーストを多く使える',
+  armor_plate: 'ダメージを減らす装甲板。バリアより軽減は小さいが、割れない（Everspace 2 の装甲）',
+  pd_laser: '近づいたミサイル・地雷を自動で撃ち落とすレーザー。どの防御枠にも付けられる（Starsector のPD）',
+  hull_plate: '船体を補強して、最大HPを増やす',
+  engine_light: '軽いエンジン。重さが半分なので、ほかの部品を多く付けられる',
+  engine_eco: '燃料が長もちするエンジン。遠くまで探索しやすい',
+  engine_vector: '向きを変えるノズル付きのエンジン。旋回も速くなる',
+  engine_accel: '加速と減速が速いエンジン。止まる・切り返すのがすばやい',
+  engine_ion: 'とても速いが、燃料の減りが早いエンジン',
+  booster_eco: 'エネルギーをあまり使わないブースター。長く使い続けられる',
+  booster_long: 'エネルギーの回復が速くなるブースター。こまめに何度も使える',
+  booster_after: 'とても速くなるが、エネルギーをすぐ使い切るブースター。一気に逃げる・詰める用',
+  warp_drive: 'ブーストを押すと約2秒エネルギーをため、機首の向きへ一定の距離を瞬間移動する。ためている間は行き先とルートが表示される。壁や小惑星はすり抜けない',
+  booster_blink: 'ブーストを押すと、進んでいる方向へ一瞬で飛び出す（Nova Drift のブリンク）。押し続けても加速はしない',
+  cus_turret: '近くの敵を自動で撃つ小さな砲塔（Diep.io のオート砲）。自分の向きと関係なく撃つ',
+  cus_regen: 'しばらく攻撃を受けていないと、HPが少しずつ回復する（Everspace のナノボット）',
+  cus_magnet: '近くのドロップ品を自動で吸い寄せて回収する（Everspace 2 のトラクタービーム）',
+  cus_amp: '付けている全部の武器の威力が上がる',
+  cus_overclock: '付けている全部の武器の連射が速くなる',
+  cus_energy: 'ブーストのエネルギーの回復が速くなる',
+  cus_jammer: '追跡ミサイルに狙われにくくなる。かなり近づかれるまで追われない',
+  cus_salvage: '敵が落とす部品が、高いレアリティになりやすい',
+  chip_bank_slot: 'メモリーバンク（撃墜されても落とさない持ち物欄）のマスを増やす',
+  chip_bank_kg: 'メモリーバンクに入れられる重さを増やす',
+  chip_cargo_slot: '戦利品・物資保管庫のマスを増やす',
+  chip_cargo_kg: '戦利品・物資保管庫に入れられる重さを増やす',
+  chip_tank_slot: '貯蔵タンク（弾薬）のマスを増やす',
+  chip_tank_kg: '貯蔵タンクに入れられる重さを増やす',
+  ore_iron: 'いちばん基本の鉱石。合金板などの材料になる',
+  ore_copper: '電気を通す鉱石。銅線などの材料になる',
+  ore_titan: '硬くて軽い鉱石。チタン装甲板などの材料になる',
+  ore_crystal: 'エネルギーをためた結晶。エネルギー系の部品の材料',
+  scrap: '壊れた機械の部品。合金板や銅線に作り直せる',
+  bio_tissue: '生き物から取れる組織。生体ポリマーの材料',
+  plasma_gel: '高温のプラズマを閉じ込めたジェル。プラズマ系・高級な部品の材料',
+  core_chip: '敵の頭脳にあたる演算装置。高度な部品の材料',
+  boss_core: 'ボスの動力核。最上級の部品の材料。ボスを倒すと必ず落とす',
+  alloy: '合金の板。多くの部品の基本材料',
+  copper_wire: '銅の配線。電子部品の材料',
+  titan_plate: 'チタンの装甲板。防御部品や上級の部品の材料',
+  circuit: '回路基板。武器やチップの材料',
+  power_cell: '電気をためるセル。エンジン・エネルギー系の部品の材料',
+  bio_polymer: '生体素材から作る樹脂。修復・軽量系の部品の材料',
+  servo: '精密に動く機構。旋回・砲塔などの部品の材料',
+  focus_lens: '光を集めるレンズ。レーザー・ビーム系の部品の材料',
+  quantum_proc: 'とても高度な演算装置。最上級の部品の材料',
+  shield_emitter: 'シールドを張る装置。バリア系の部品の材料',
+  ammo_missile: '追跡ミサイル・スウォームミサイルの弾',
+  ammo_mine: '地雷の弾',
+  ammo_torpedo: '魚雷の弾',
+};
+for (const [k, v] of Object.entries(DESC)) if (ITEMS[k]) ITEMS[k].desc = v;

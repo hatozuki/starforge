@@ -1,10 +1,10 @@
 // 格納庫（出撃準備）・製作・ショップ・取引所・コロシアム・飛行中の積荷パネル・チャット・お知らせ
-import { RARITY_LV, safeFor } from '../shared/progress';
-import { type Cargo, rarityOdds, CHEST_SLOTS, FUEL_KG, KIND_JA, LOADOUT_SLOTS, RARITY, RARITY_COLOR, SLOTS, SLOT_JA, STAT_JA, item, ITEMS, RECIPES, SHOP_ALWAYS, dailyShop, fuelKg, isAmmo, itemName, shipStats, shopPrice } from '../shared/defs';
+import { type Cargo, rarityOdds, CHEST_SLOTS, FUEL_KG, KIND_JA, LOADOUT_SLOTS, RARITY, RARITY_COLOR, SLOTS, SLOT_JA, item, ITEMS, RECIPES, SHOP_ALWAYS, dailyShop, fuelKg, isAmmo, itemName, shipStats, shopPrice } from '../shared/defs';
 import { clearPick, paint, setupPick } from './pick';
 import { S, el, stn as st } from './state';
 import { icon } from './icons';
 import { shipPanel } from './inv';
+import { skinsPage } from './growth';
 
 const $ = (s: string) => document.querySelector(s) as HTMLElement;
 let tab = 'ship';
@@ -15,6 +15,12 @@ export const menuOpen = () => !$('#menu').classList.contains('hide');
  * 運営からのお知らせ（新しい順）。更新のたびに一番上へ足す。d = 日付
  */
 const NEWS: { d: string; t: string; m: string[] }[] = [
+  { d: '2026-12-18', t: 'ワープドライブ・アイテムの説明・スキンとレベルの場所', m: [
+    '新しいブースター「ワープドライブ」: ブーストを押すと約2秒ためて、機首の向きへ一定の距離を瞬間移動します。ためている間は行き先（輪）とルート（点線）が出て、画面も行き先が見えるように引きます。研究施設で出やすく、製作もできます',
+    '持ち物で選んだアイテムの動かせるカードに、すべての説明を出すようにしました（「詳細」を押す必要はありません）',
+    'アイテムの説明を全面的に見直し: 「できること」を実際の性能の数値で、部品は「今の装備と比べて付けると何がどう変わるか」、素材は使い道・作り方・手に入る場所を出します',
+    'スキンの変更はアウトフィッター（拠点）の「スキン」タブへ移しました。レベル・実績は画面左上の「Lv」を押すと開きます（設定からは外しました）',
+  ] },
   { d: '2026-12-18', t: 'フレアの演出・製作の表示の不具合', m: [
     '2回目以降の製作で、できた物の表示が出たり消えたりする不具合を直しました',
     'フレアが作動すると、機体の後ろから光る火の玉を左右へ連続でばらまき、煙の尾を引いて燃え尽きるようにしました（ミサイルを引きつけて防ぐ演出）',
@@ -180,56 +186,14 @@ function renderFab(body: HTMLElement) {
   body.append(grid);
 }
 
-/* ---------- アイテムの詳細 ---------- */
-/** どこに付ける・入れる物か */
-export function placeOf(key: string) {
-  const it = item(key); if (!it) return '';
-  if (it.part === 'atk') return '攻撃枠（左翼・機首・右翼の先端）に付ける';
-  if (it.part === 'def') return it.rearOnly ? '防御枠のうち、後部（中央の下）だけに付ける' : '防御枠（左翼・機首・右翼の先端と後部）に付ける';
-  if (it.part === 'cus') return 'カスタム枠（左右の翼の胴）に付ける';
-  if (it.part === 'engine') return 'エンジン枠（中央の下）に付ける';
-  if (it.part === 'booster') return 'ブースター枠（中央の下）に付ける';
-  if (it.part === 'chip') return '拡張チップ枠（3つ）に付ける。持ち物欄を広げる';
-  if (isAmmo(key)) return '貯蔵タンク（弾薬）に入れて使う';
-  return '素材。ファブリケーターで加工・製作に使う。トレーディングポストで売れる';
-}
-const KIND_TXT: Record<string, string> = { bullet: '弾を撃つ', missile: '追尾するミサイル', mine: '後ろに置く地雷', emp: '周りを止める電磁波', flare: 'ミサイルを撃ち落とす', barrier: '付けた方向のダメージを減らす' };
-export function itemInfo(key: string): HTMLElement {
-  const it = item(key); if (!it) return el('p', { class: 'note' }, key);
-  const box = el('div', { class: 'iinfo' });
-  if (it.part) {
-    const r = it.rarity;
-    box.append(el('div', { class: 'irow' }, r === undefined ? el('span', { class: 'rar', style: 'background:#55606c' }, '標準品') : el('span', { class: 'rar', style: `background:${RARITY_COLOR[r]}` }, RARITY[r]),
-      el('span', { class: 'note' }, `${KIND_JA[it.part]}の部品　${it.weight}kg${it.stats?.kind ? `　${KIND_TXT[it.stats.kind] ?? ''}` : ''}`)));
-    if (r !== undefined && r > 0) {   // レア度の安全レベル（足りないと撃墜された時に落とす）
-      const ok = safeFor(r, S.prof.lv ?? 1);
-      box.append(el('p', { class: ok ? 'note safeok' : 'note safeng' }, ok ? `✓ 安全レベル ${RARITY_LV[r]}（撃墜されても落とさない）`
-        : `⚠ 安全レベル ${RARITY_LV[r]}（いまLv${S.prof.lv ?? 1}）: 撃墜されると、装備中でもメモリーバンクの中でも落としてしまう`));
-    }
-  }
-  box.append(el('p', { class: 'iplace' }, '📍 ' + placeOf(key)));
-  if (it.desc) box.append(el('p', { class: 'note' }, it.desc));
-  // 性能と個体値（0〜100）。レアリティごとの範囲の中で決まる
-  const stats = it.stats ?? {};
-  const lines = (Object.keys(STAT_JA) as (keyof typeof STAT_JA)[]).filter(k => typeof (stats as any)[k] === 'number');
-  if (lines.length) {
-    const tb = el('div', { class: 'istats' });
-    for (const k of lines) {
-      const R = STAT_JA[k]!, v = (stats as any)[k] as number, iv = it.iv?.[k];
-      const shown = k === 'guard' ? `${Math.round(v * 100)}%` : k === 'cd' ? `${v.toFixed(2)}${R.unit}` : `${v}${R.unit ?? ''}`;
-      tb.append(el('span', {}, R.ja), el('b', {}, shown),
-        iv === undefined ? el('small', { class: 'note' }, '—') : el('span', { class: 'ivbar', title: `個体値 ${iv}/100` }, el('i', { style: `width:${iv}%;background:${RARITY_COLOR[it.rarity ?? 0]}` }), el('em', {}, String(iv))));
-    }
-    box.append(tb, el('p', { class: 'note' }, it.iv ? '右の数字は個体値（0〜100）。レアリティごとに範囲が決まっていて、上のレアリティは超えません。' : '標準品は個体値のない基本の性能です。'));
-  }
-  if (it.price) box.append(el('p', { class: 'note' }, `売値 ${it.price} cr`));
-  return box;
-}
+/* ---------- アイテムの詳細（iteminfo.ts） ---------- */
+import { itemInfo, placeOf } from './iteminfo';
+export { itemInfo, placeOf };
 
 /* ---------- 格納庫と拠点メニュー ---------- */
-const TABS: [string, string][] = [['ship', 'アウトフィッター'], ['craft', 'ファブリケーター'], ['shop', 'ショップ'], ['sell', '売る'], ['market', '取引所'], ['arena', 'コロシアム']];
+const TABS: [string, string][] = [['ship', 'アウトフィッター'], ['skin', 'スキン'], ['craft', 'ファブリケーター'], ['shop', 'ショップ'], ['sell', '売る'], ['market', '取引所'], ['arena', 'コロシアム']];
 /** 施設ごとに開けるタブ */
-const FAC_TABS: Record<string, string[]> = { outfit: ['ship'], fab: ['craft'], trade: ['shop', 'sell', 'market'], arena: ['arena'] };
+const FAC_TABS: Record<string, string[]> = { outfit: ['ship', 'skin'], fab: ['craft'], trade: ['shop', 'sell', 'market'], arena: ['arena'] };
 let facNow = '';
 export function openMenu(fac: string, t?: string) {
   facNow = fac; const ok = FAC_TABS[fac] ?? [];
@@ -248,6 +212,7 @@ export function renderMenu() {
   $('#menuCredits').textContent = `${S.prof.credits.toLocaleString()} cr`;
   const body = $('#menuBody'); body.textContent = ''; body.className = 'pbody';
   if (tab === 'ship') return renderShipTab(body);
+  if (tab === 'skin') return skinsPage(body, id => S.send({ t: 'act', k: 'skin', id }));   // 機体の見た目（スキン）はアウトフィッターで変える
   const P = S.prof;
   if (tab === 'craft') {
     renderFab(body);

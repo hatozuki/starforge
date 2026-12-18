@@ -4,6 +4,21 @@ import type { ShipStats } from './defs';
 export interface ShipState { x: number; y: number; vx: number; vy: number; a: number; en: number; bst: number; fuel: number; /** ブーストを押していたか（ブリンクは押した瞬間だけ） */ bp?: number; }
 /** ブリンクドライブで1回飛び出すのに使うエネルギー */
 export const DASH_COST = 40;
+/** ワープドライブ: 使うエネルギー・使ったあと次に使えるまでの秒 */
+export const WARP_COST = 60, WARP_CD = 3;
+/** ワープの行き先: 機首の向きへ dist だけ。ダンジョンの壁・世界の端は越えられない。小惑星は飛び越えるが、中には着かない（サーバーと画面で同じ） */
+export function warpDest(x: number, y: number, a: number, dist: number, env: { w: number; h: number; walls: Rect[]; rocks?: { x: number; y: number; r: number }[] }, R = SHIP.radius) {
+  const cx = Math.cos(a), cy = Math.sin(a), step = 20;
+  let far = 0;
+  for (let d = step; d <= dist; d += step) {
+    const px = x + cx * d, py = y + cy * d;
+    if (px < R || py < R || px > env.w - R || py > env.h - R || inWall(env.walls, px, py, R)) break;
+    far = d;
+  }
+  const inRock = (px: number, py: number) => !!env.rocks?.some(o => (px - o.x) ** 2 + (py - o.y) ** 2 < (o.r + R) ** 2);
+  while (far > 0 && inRock(x + cx * far, y + cy * far)) far -= step;   // 小惑星の中なら手前へ
+  return { x: x + cx * far, y: y + cy * far };
+}
 /** w = 押している武器ボタン（1つ目=1, 2つ目=2, 3つ目=4） */
 /** a = 機首を向ける方向（移動の向き＋少しのオートエイム）、t = 手動照準砲で狙う方向（マウス・右スティック） */
 export interface Input { s: number; mx: number; my: number; a: number; w: number; b: 0 | 1; t?: number; }
@@ -38,7 +53,7 @@ export function stepShip(s: ShipState, i: Input, dt: number, env: MoveEnv): void
   if (len > 1) { mx /= len; my /= len; }
   const moving = len > 0.05;
   const dash = env.st.dash ?? 0;
-  const boosting = !dash && !!i.b && s.en > 0 && moving && !env.stunned && s.fuel > 0;
+  const boosting = !dash && !env.st.warp && !!i.b && s.en > 0 && moving && !env.stunned && s.fuel > 0;
   s.en = clamp(s.en + (boosting ? -env.st.drain : SHIP.energyRegen * (env.st.enRegen ?? 1)) * dt, 0, SHIP.energy);
   s.bst = boosting ? 1 : 0;
   // ブリンクドライブ: 押した瞬間だけ、進んでいる方向へ一気に飛び出す（あとは普通に減速する）

@@ -62,7 +62,7 @@ export const DUNGEON_LOOT: Record<DungeonKind, DungeonLoot> = {
     chest: [{ d: 'ore_crystal', p: 1, n: [1, 2], nl: 2 }, { d: 'plasma_gel', p: 1, n: [1, 2], nl: 4 }, { d: 'core_chip', p: 0.15, pl: 0.03, n: [1, 1] }, { d: 'power_cell', p: 0.3, n: [1, 1] }, { d: 'focus_lens', p: 0.15, pl: 0.02, n: [1, 1] }],
     special: [{ d: 'plasma_gel', p: 0.25, n: [1, 1] }, { d: 'power_cell', p: 0.08, pl: 0.008, n: [1, 1] }, { d: 'focus_lens', p: 0.05, pl: 0.006, n: [1, 1] }, { d: 'quantum_proc', p: 0.012, pl: 0.002, n: [1, 1] }],
     boss: [{ d: 'boss_core', p: 1, n: [1, 1] }, { d: 'focus_lens', p: 1, n: [1, 2], nl: 5 }, { d: 'quantum_proc', p: 0.5, pl: 0.05, n: [1, 1] }, { d: 'core_chip', p: 1, n: [1, 2], nl: 5 }],
-    parts: ['plasma_cannon', 'ion_blaster', 'tesla', 'emp', 'reflect_shield', 'absorb_shield', 'engine_ion', 'engine_vector', 'booster_blink', 'cus_overclock', 'cus_energy', 'cus_jammer'],
+    parts: ['plasma_cannon', 'ion_blaster', 'tesla', 'emp', 'reflect_shield', 'absorb_shield', 'engine_ion', 'engine_vector', 'booster_blink', 'warp_drive', 'cus_overclock', 'cus_energy', 'cus_jammer'],
   },
   derelict: {
     note: 'スクラップと合金、まれにシールド発生器。古い部品やカスタム',
