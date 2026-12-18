@@ -110,6 +110,8 @@ export class Store {
       CREATE TABLE IF NOT EXISTS pets(account_id INTEGER NOT NULL, pet INTEGER NOT NULL, got_at INTEGER NOT NULL, PRIMARY KEY(account_id, pet));`);
     try { this.db.exec('ALTER TABLE pets ADD COLUMN nick TEXT'); } catch { /* 追加済み */ }
     try { this.db.exec('ALTER TABLE pets ADD COLUMN deco TEXT'); } catch { /* 追加済み */ }
+    try { this.db.exec('ALTER TABLE pets ADD COLUMN aff REAL NOT NULL DEFAULT 0'); } catch { /* 追加済み */ }
+    this.db.exec('CREATE TABLE IF NOT EXISTS pemotes(account_id INTEGER NOT NULL, emote INTEGER NOT NULL, got_at INTEGER NOT NULL, PRIMARY KEY(account_id, emote))');
     this.db.exec('CREATE TABLE IF NOT EXISTS accs(account_id INTEGER NOT NULL, acc INTEGER NOT NULL, got_at INTEGER NOT NULL, PRIMARY KEY(account_id, acc))');
     try { this.db.exec('ALTER TABLE accounts ADD COLUMN pet INTEGER NOT NULL DEFAULT -1'); } catch { /* 追加済み */ }
     this.db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS accounts_login ON accounts(login_id) WHERE login_id IS NOT NULL;
@@ -322,19 +324,26 @@ export class Store {
   setSkin(acc: number, skin: number) { this.db.prepare('UPDATE accounts SET skin=? WHERE id=?').run(skin, acc); }
   // ---- ペット（見た目だけ） ----
   /** スキン・ペットを買う（クレジットを引いてから持たせる）。持っていれば断る */
-  buyCos(acc: number, kind: 'skin' | 'pet' | 'acc', id: number, price: number) {
+  buyCos(acc: number, kind: 'skin' | 'pet' | 'acc' | 'emote', id: number, price: number) {
     let ok = false;
     this.tx(() => {
-      if (kind === 'skin' ? this.db.prepare('SELECT 1 FROM skins WHERE account_id=? AND skin=?').get(acc, id) : kind === 'acc' ? this.db.prepare('SELECT 1 FROM accs WHERE account_id=? AND acc=?').get(acc, id) : this.db.prepare('SELECT 1 FROM pets WHERE account_id=? AND pet=?').get(acc, id)) throw new Refuse('もう持っています');
+      if (kind === 'skin' ? this.db.prepare('SELECT 1 FROM skins WHERE account_id=? AND skin=?').get(acc, id) : kind === 'emote' ? this.db.prepare('SELECT 1 FROM pemotes WHERE account_id=? AND emote=?').get(acc, id) : kind === 'acc' ? this.db.prepare('SELECT 1 FROM accs WHERE account_id=? AND acc=?').get(acc, id) : this.db.prepare('SELECT 1 FROM pets WHERE account_id=? AND pet=?').get(acc, id)) throw new Refuse('もう持っています');
       if ((this.account(acc).credits as number) < price) throw new Refuse('クレジットが足りません');
       this.db.prepare('UPDATE accounts SET credits=credits-? WHERE id=?').run(price, acc);
-      ok = kind === 'skin' ? this.addSkin(acc, id) : kind === 'acc' ? this.addAcc(acc, id) : this.addPet(acc, id);
+      ok = kind === 'skin' ? this.addSkin(acc, id) : kind === 'emote' ? this.addEmote(acc, id) : kind === 'acc' ? this.addAcc(acc, id) : this.addPet(acc, id);
     });
     return ok;
   }
   petsOf(acc: number): number[] { return (this.db.prepare('SELECT pet FROM pets WHERE account_id=? ORDER BY got_at').all(acc) as any[]).map(r => r.pet); }
   /** 持っていなかったペットなら true */
   addPet(acc: number, pet: number) { return this.db.prepare('INSERT OR IGNORE INTO pets(account_id, pet, got_at) VALUES(?,?,?)').run(acc, pet, Date.now()).changes > 0; }
+  // ---- ペットの好感度・エモート ----
+  petAffs(acc: number): Record<number, number> { const o: Record<number, number> = {}; for (const r of this.db.prepare('SELECT pet, aff FROM pets WHERE account_id=? AND aff>0').all(acc) as any[]) o[r.pet] = Math.round(r.aff * 10) / 10; return o; }
+  petAff(acc: number, pet: number): number { return (this.db.prepare('SELECT aff FROM pets WHERE account_id=? AND pet=?').get(acc, pet) as any)?.aff ?? 0; }
+  /** 好感度を足して、足した後の値を返す（持っていないペットなら -1） */
+  addAff(acc: number, pet: number, n: number): number { if (!this.db.prepare('UPDATE pets SET aff=aff+? WHERE account_id=? AND pet=?').run(n, acc, pet).changes) return -1; return this.petAff(acc, pet); }
+  emotesOf(acc: number): number[] { return (this.db.prepare('SELECT emote FROM pemotes WHERE account_id=? ORDER BY emote').all(acc) as any[]).map(r => r.emote); }
+  addEmote(acc: number, id: number) { return this.db.prepare('INSERT OR IGNORE INTO pemotes(account_id, emote, got_at) VALUES(?,?,?)').run(acc, id, Date.now()).changes > 0; }
   // ---- ペットのアクセサリー ----
   accsOf(acc: number): number[] { return (this.db.prepare('SELECT acc FROM accs WHERE account_id=? ORDER BY got_at').all(acc) as any[]).map(r => r.acc); }
   /** 持っていなかったアクセサリーなら true */

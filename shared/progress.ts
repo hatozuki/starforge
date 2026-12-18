@@ -458,6 +458,47 @@ export const decoFromStr = (t: string): Deco[] => cleanDeco(String(t || '').spli
 /** アクセサリーを初めて付ける時の置き場所（場所の種類ごと） */
 export const ACC_SPOT_POS: Record<AccSpot, [number, number]> = { '頭': [0, -42], '顔': [0, -8], '首': [0, 22], '背中': [-6, 0], 'そば': [44, -30] };
 
+// ---------------- ペットの好感度とエモート ----------------
+/**
+ * 好感度: 連れて歩いた時間などで、ペットごと（同じ形でも色＝レア度がちがえば別々）にたまる。
+ * レア度が高いペットほど少しだけたまりやすい（気難しいけど、なつくと早い）。
+ * 好感度のレベル（♥1〜10）が上がると、そのペットと使えるエモートが増える
+ */
+export const AFF_LV = [0, 15, 45, 90, 150, 230, 330, 460, 620, 820] as const;
+export const affLevel = (pts: number) => { let lv = 1; for (let i = 1; i < AFF_LV.length; i++) if (pts >= AFF_LV[i]) lv = i + 1; return lv; };
+export const affNext = (pts: number) => { const lv = affLevel(pts); return lv >= AFF_LV.length ? null : AFF_LV[lv]; };
+/** 1分連れて歩くと増える好感度（レア度で少し差がつく） */
+export const affPerMin = (tier: number) => 1 + 0.15 * tier;
+/** ダンジョンを一緒に攻略すると増える好感度 */
+export const AFF_CLEAR = 6;
+export interface PetEmote { id: number; name: string; icon: string; src: 'aff' | 'level' | 'shop'; /** aff: 好感度のレベル / level: プレイヤーのレベル / shop: 値段 */ need: number; desc: string }
+const EMO_RAW: [string, string, PetEmote['src'], number, string][] = [
+  ['なでなで', '🤚', 'aff', 1, 'ペットが寄ってきて、なでてもらう'], ['ごあいさつ', '👋', 'aff', 1, '手（ひれ・羽）をふってあいさつ'],
+  ['ぴょんぴょん', '🐇', 'aff', 2, 'うれしくて跳ねる'], ['くるりん', '🌀', 'aff', 2, 'その場でくるりと回る'],
+  ['すりすり', '💞', 'aff', 3, '機体にすり寄って甘える'], ['ダンス', '💃', 'aff', 3, '音に合わせて踊る'],
+  ['宙返り', '🤸', 'aff', 4, 'かっこよく宙返り'], ['ぐるぐる', '🔄', 'aff', 4, '機体の周りをぐるぐる回る'],
+  ['ハイタッチ', '✋', 'aff', 5, '機体とハイタッチ！ 火花が散る'], ['びっくり', '❗', 'aff', 5, 'びっくりして飛び上がる'],
+  ['いっしょにお昼寝', '💤', 'aff', 6, 'そばで一緒に眠る'], ['きらきら', '✨', 'aff', 6, '星の光をまとってきらめく'],
+  ['なかよしループ', '💫', 'aff', 7, 'ハートを出しながら大きく1周'], ['ころころ', '🎲', 'aff', 7, 'ころころ転がって遊ぶ'],
+  ['ハートシャワー', '💗', 'aff', 8, 'ハートをいっぱい降らせる'], ['星のワルツ', '🌟', 'aff', 8, '星くずの中でワルツを踊る'],
+  ['ないしょ話', '🤫', 'aff', 9, '機体に寄って、こっそり何かをささやく'], ['だいすき', '💖', 'aff', 10, 'いちばんの気持ち。ハートと星があふれる'],
+  ['花火', '🎆', 'level', 8, '小さな花火を打ち上げる'], ['紙吹雪', '🎊', 'level', 18, '紙吹雪をまいてお祝い'],
+  ['拍手', '👏', 'level', 28, 'ぴょんぴょん跳ねて拍手'], ['敬礼', '🫡', 'level', 38, 'きりっと敬礼する'],
+  ['投げキッス', '😘', 'level', 52, 'ハートを投げる'], ['勝利のポーズ', '🏆', 'level', 70, '宙返りして花火でお祝い'],
+  ['うたう', '🎵', 'shop', 1500, '楽しそうに歌う'], ['泣きまね', '😢', 'shop', 1500, 'しくしく泣いたふり'],
+  ['ぷんぷん', '💢', 'shop', 1500, 'ぷんぷん怒る'], ['はてな', '❓', 'shop', 1500, '首をかしげる'],
+  ['てれてれ', '☺️', 'shop', 3000, 'のぞき見して照れる'], ['パーティー', '🥳', 'shop', 6000, '紙吹雪の中で大はしゃぎ'],
+];
+export const PET_EMOTES: PetEmote[] = EMO_RAW.map(([name, icon, src, need, desc], id) => ({ id, name, icon, src, need, desc }));
+export const emoteDef = (id: number) => (Number.isInteger(id) && id >= 0 && id < PET_EMOTES.length ? PET_EMOTES[id] : undefined);
+export const levelEmotesAt = (lv: number) => PET_EMOTES.filter(e => e.src === 'level' && e.need === lv).map(e => e.id);
+/** そのペットとエモートが使えるか（owned = 持っているレベル報酬・ショップのエモート） */
+export function canEmote(id: number, affPts: number, owned: Set<number> | number[]) {
+  const e = emoteDef(id); if (!e) return false;
+  if (e.src === 'aff') return affLevel(affPts) >= e.need;
+  return (owned instanceof Set ? owned : new Set(owned)).has(id);
+}
+
 // ---------------- 日替わりのスキン・ペット ----------------
 /** 日本時間の0時で入れ替わる日の番号（defs.ts の shopDay と同じ） */
 const cosDay = (now = Date.now()) => Math.floor((now + 9 * 3600_000) / 86400_000);

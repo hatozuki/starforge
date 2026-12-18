@@ -26,6 +26,7 @@ import { drawWarp, warpActive, warpCharge, warpDone, warpJump } from './warp';
 import { closeCodex, codexOpen, openCodex, setEnemyArt, setupCodex } from './codex';
 import { Backdrop, FONT, FONT_HEAD, Fx, Muzzle, makeFxTextures } from './fx';
 import { Rail } from './railgun';
+import { closeEmotes, emoteLabel, emoteOpen, openEmotes, renderEmotes } from './emotes';
 import { WeaponFx, wpnCol } from './weaponfx';
 import { comboOn, keyName, saveSettings, settings, onSettings } from './settings';
 import { engine as engineSnd, setCombat, setListener, setScene, sfx, unlockAudio, vibrate, type Sfx } from './audio';
@@ -215,7 +216,7 @@ function onMsg(m: ServerMsg) {
     case 'prof': {
       loadMarks(m.marks);   // 地図のピン・スタンプ（PCとスマホで同じ）
       const eq = JSON.stringify(m.equip); if (lastEquip && eq !== lastEquip) sfx('equip'); lastEquip = eq;
-      S.prof = m; renderMenu(); renderInv(); renderChest(); drawMap(); refreshGrowth(); break;
+      S.prof = m; renderMenu(); renderInv(); renderChest(); drawMap(); refreshGrowth(); if (emoteOpen()) renderEmotes(); break;
     }
     case 'fix': showFix(m); break;                     // 名前・IDに使えない言葉 → 直すまで遊べない
     case 'fixErr': fixErr(m.k, m.m); break;
@@ -374,12 +375,13 @@ function pressKey(c: string, e: Event) {
   if (c === K.inventory || c === 'Tab') toggleInv();
   if (c === K.map) { if (mapOpen()) { closeMap(); sfx('ui_close'); } else { openMap(mapMe, toApp); sfx('ui_open'); } }
   if (c === K.chat) { e.preventDefault(); openChat(); }
+  if (c === K.emote) { e.preventDefault(); openEmotes(); }
   if (c === K.rank) { if (rankOpen()) closeRank(); else openRank(); }
   if (c === K.codex) { if (codexOpen()) closeCodex(); else openCodex(); }
   if (c === K.autoFire) toggleAutoFire();
   if (c === K.lootAll) lootAll();
   for (const [k, kind] of [['useHeal', 'heal'], ['useFuel', 'fuel'], ['useShield', 'shield'], ['useEnergy', 'energy']] as const) if (c === K[k]) useKind(kind);
-  if (c === 'Escape') { if (!$('#sheet').classList.contains('hide')) closeSheet(); else { closeMap(); closeMenu(); closeInv(); closeChest(); if (rankOpen()) closeRank(); if (onlineOpen()) closeOnline(); if (codexOpen()) closeCodex(); $('#news').classList.add('hide'); } }
+  if (c === 'Escape') { if (!$('#sheet').classList.contains('hide')) closeSheet(); else { closeEmotes(); closeMap(); closeMenu(); closeInv(); closeChest(); if (rankOpen()) closeRank(); if (onlineOpen()) closeOnline(); if (codexOpen()) closeCodex(); $('#news').classList.add('hide'); } }
 }
 /** 左・右クリックが、武器ではなくほかの操作に割り当てられているか */
 const clickBound = (b: number) => Object.values(settings.keys).includes('Mouse' + b);
@@ -457,7 +459,7 @@ function toggleFacility() {
 function toggleInv() { if (invOpen()) { closeInv(); sfx('ui_close'); } else { closeMenu(); openInv(); sfx('ui_open'); } }
 $('#menuClose').onclick = closeMenu; $('#invClose').onclick = closeInv; $('#chestClose').onclick = closeChest;
 $('#gearBtn').onclick = () => openSettings();
-$('#chatBtn').onclick = openChat; $('#invBtn').onclick = toggleInv; $('#lostInfo').onclick = () => { const L = S.you?.lost; if (!L) return; setWaypoint(L[0], L[1], 'ロストボックス'); openMap(mapMe, toApp); }; $('#facBtn').onclick = toggleFacility;
+$('#chatBtn').onclick = openChat; $('#emoBtn').onclick = openEmotes; $('#invBtn').onclick = toggleInv; $('#lostInfo').onclick = () => { const L = S.you?.lost; if (!L) return; setWaypoint(L[0], L[1], 'ロストボックス'); openMap(mapMe, toApp); }; $('#facBtn').onclick = toggleFacility;
 /** 星図に渡す自分の位置（開いている間ずっと最新を描く） */
 function mapMe() { return { x: me.x, y: me.y, a: me.a }; }
 setupMap(); $('#actBtn').onclick = interact; $('#lootBtn').onclick = lootAll;
@@ -1140,6 +1142,10 @@ class Space extends Phaser.Scene {
       if (e.k === 'chat') sfx('chat');
       if (e.k === 'msg' && e.m.includes('発見')) sfx('discover');
       if (e.k === 'boom' || e.k === 'kill') { const sz = e.k === 'kill' || ('big' in e && e.big) ? 1.7 : 1; this.add.sprite(e.x, e.y, 'boom').setScale(sz).setDepth(8).setBlendMode(Phaser.BlendModes.ADD).play('boom'); this.fx.boom(e.x, e.y, sz, near); if ('sk' in e && e.sk !== undefined) killFx(this, e.x, e.y, e.sk); }
+      else if (e.k === 'pemote') {   // ペットのエモート（自分もほかの人も）
+        if (e.id === S.myId) { this.mePet?.emote(e.e); emoteLabel(this, me.x + corr.x, me.y + corr.y, e.e); }
+        else { const v = this.views.get(e.id); v?.pet?.emote(e.e); if (v) emoteLabel(this, v.spr.x, v.spr.y, e.e); }
+      }
       else if (e.k === 'rch') { if (e.id !== S.myId) { const id = e.id, sd = e.s; this.rail.charge('p' + id + ':' + sd, e.t, () => { const v = this.views.get(id); if (!v || !v.spr.visible) return null; const a = v.spr.rotation, c = Math.cos(a), sn = Math.sin(a);
         return { x: v.spr.x + c * (sd ? 22 : 34) - sn * sd * 22, y: v.spr.y + sn * (sd ? 22 : 34) + c * sd * 22, a }; }, railCol(pmeta.get(id)?.skin)); } }
       else if (e.k === 'wch') { warpCharge(e.id, e.t, e.d); if (e.t > 0 && e.id === S.myId) sfx('shield', { rate: 0.5, vol: 0.5 }); }

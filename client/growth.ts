@@ -2,12 +2,13 @@
  * 設定画面の「スキン」「レベル・実績」ページ。
  * スキンは柄ごとにまとめて並べ、持っている物は選べる。持っていない物は手に入れ方を出す。
  */
-import { TRAIT_DESC, TRAIT_JA, ACCS, ACC_BASES, ACC_SPOT_POS, DECO_MAX, accDef, accHow, accPrice, cleanDeco, type Deco, dailyCos, PETS, PET_KINDS, PET_TIER_PERKS, petDef, petHow, petPrice, skinPrice, levelSkinsAt, levelPetsAt, EVOLVE_AT, SHINY_RATE, TIER_COLOR, TIER_JA, TIER_PERKS, FX_JA, seriesOf, ACHIEVEMENTS, COLORWAYS, RARITY_LV, SERIES, SKINS, SKIN_DROP, XP, lvCredits, lvFuel, lvHp, skinDef, skinHow, xpToNext } from '../shared/progress';
+import { TRAIT_DESC, TRAIT_JA, PET_EMOTES, canEmote, ACCS, ACC_BASES, ACC_SPOT_POS, DECO_MAX, accDef, accHow, accPrice, cleanDeco, type Deco, dailyCos, PETS, PET_KINDS, PET_TIER_PERKS, petDef, petHow, petPrice, skinPrice, levelSkinsAt, levelPetsAt, EVOLVE_AT, SHINY_RATE, TIER_COLOR, TIER_JA, TIER_PERKS, FX_JA, seriesOf, ACHIEVEMENTS, COLORWAYS, RARITY_LV, SERIES, SKINS, SKIN_DROP, XP, lvCredits, lvFuel, lvHp, skinDef, skinHow, xpToNext } from '../shared/progress';
 import { RARITY, RARITY_COLOR } from '../shared/defs';
 import { S, el } from './state';
 import { skinUrl, startPreview } from './skins';
 import { decoAt, drawDecos, paintPet, petUrl, startPetPreview } from './pets';
 import { accUrl } from './accs';
+import { affBar } from './emotes';
 
 const SRC = { level: 'レベル報酬', drop: 'ドロップ', ach: '実績', shop: 'ショップ' } as const;
 let filter: 'all' | 'own' | 'lock' = 'all';
@@ -163,7 +164,7 @@ export function petsPage(body: HTMLElement, send: (id: number) => void) {
       el('h2', { class: 'skname', style: `color:${tc}` }, S.prof.petNames?.[id] ? `${S.prof.petNames[id]}（${p.kindName}）` : p.kindName, el('span', {}, `「${p.name.replace(/^.*「|」$/g, '')}」`)),
       el('p', { class: 'skdesc' }, k.desc),
       el('p', { class: 'skdesc' }, el('b', {}, `性格: ${TRAIT_JA[k.trait]}`), `　${TRAIT_DESC[k.trait]}`),
-      ...(has ? [petNameBox(id), el('button', { class: 'skuse deco', onclick: () => openDecoEditor(id) }, `🎀 アクセサリーを付ける（${cleanDeco(S.prof.petDecos?.[id] ?? []).length}/${DECO_MAX}）`)] : []),
+      ...(has ? [affBar(id), el('small', { class: 'note' }, `このペットと使えるエモート: ${PET_EMOTES.filter(e => canEmote(e.id, S.prof.petAff?.[id] ?? 0, S.prof.emotes ?? [])).length} / ${PET_EMOTES.length}（連れて歩くと好感度が上がって増えます。T キー・エモートボタンで使えます）`), petNameBox(id), el('button', { class: 'skuse deco', onclick: () => openDecoEditor(id) }, `🎀 アクセサリーを付ける（${cleanDeco(S.prof.petDecos?.[id] ?? []).length}/${DECO_MAX}）`)] : []),
       has ? (sel === id ? el('div', { class: 'skuse on' }, '✓ 連れている') : el('button', { class: 'skuse', onclick: () => send(id) }, 'このペットを連れて歩く'))
         : el('div', { class: 'skhow' }, el('b', {}, '🔒 手に入れ方'), el('span', {}, petHow(id)), petPrice(id) ? buyBtn('pet', id, petPrice(id)) : null),
       el('div', { class: 'skperk' }, el('b', {}, 'このレア度の見た目'), el('ul', {}, ...PET_TIER_PERKS.slice(0, p.tier + 1).map(t => el('li', {}, t.replace(/^＋/, ''))))),
@@ -213,7 +214,7 @@ export function cosShopPage(body: HTMLElement) {
   const ownS = new Set(S.prof.skins ?? []), ownP = new Set(S.prof.pets ?? []);
   body.textContent = '';
   const today = dailyCos(S.prof.shopDay || undefined);
-  body.append(el('p', { class: 'note' }, '今日のスキンとペット（品ぞろえは毎日 日本時間の0時に入れ替わります）。買うとすぐ手に入り、アウトフィッターの「スキン」「ペット」で使えます（見た目だけ。強さは変わりません）。'));
+  body.append(el('p', { class: 'note' }, '今日のスキン・ペット・アクセサリー（品ぞろえは毎日 日本時間の0時に入れ替わります）。買うとすぐ手に入り、アウトフィッターの「スキン」「ペット」で使えます（見た目だけ。強さは変わりません）。'));
   const card = (img: HTMLElement, name: string, sub: string, tier: number, price: number, own: boolean, buy: () => void) => el('div', { class: 'scard', style: `--rc:${TIER_COLOR[tier]}` },
     el('div', { class: 'shead' }, img, el('div', {}, el('b', {}, name), el('small', {}, `${TIER_JA[tier]}・${sub}　${price.toLocaleString()} cr`))),
     el('div', { class: 'sbtns' }, own ? el('span', { class: 'owned' }, '✓ 持っている') : (() => { const b = el('button', { class: 'pri', onclick: buy }, '買う') as HTMLButtonElement; b.disabled = (S.prof.credits ?? 0) < price; return b; })()));
@@ -226,7 +227,10 @@ export function cosShopPage(body: HTMLElement) {
   body.append(gs, el('h3', {}, 'ペットのアクセサリー'));
   const ownA = new Set(S.prof.accs ?? []), ga = el('div', { class: 'sellgrid' });
   for (const a of today.accs.map(id => accDef(id)!)) ga.append(card(el('img', { class: 'sicon', src: accUrl(a.id), alt: '' }), a.name, `${a.spot}に付ける`, a.tier, accPrice(a.id), ownA.has(a.id), () => S.send({ t: 'st', k: 'buyCos', cos: 'acc', id: a.id })));
-  body.append(ga);
+  body.append(ga, el('h3', {}, 'ペットのエモート（いつでも買えます）'));
+  const ownE = new Set(S.prof.emotes ?? []), ge = el('div', { class: 'sellgrid' });
+  for (const e of PET_EMOTES.filter(x => x.src === 'shop')) ge.append(card(el('span', { class: 'sicon emoicon' }, e.icon), e.name, e.desc, e.need >= 6000 ? 2 : e.need >= 3000 ? 1 : 0, e.need, ownE.has(e.id), () => S.send({ t: 'st', k: 'buyCos', cos: 'emote', id: e.id })));
+  body.append(ge);
 }
 
 let aShown = 0, aFilter: 'all' | 'own' | 'lock' = 'all', aTop = 0;

@@ -564,6 +564,31 @@ assert.equal((await import('../server/rules.json', { with: { type: 'json' } })).
       store.addCredits(A.acc, 10000); A.fac = 'trade'; const c1 = store.account(A.acc).credits as number;
       w.station(A, { t: 'st', k: 'buyCos', cos: 'acc', id: buyA } as any); assert.ok(store.accsOf(A.acc).includes(buyA)); assert.equal(store.account(A.acc).credits, c1 - P2.accPrice(buyA)); A.fac = '';
       ok('アクセサリーは日替わりで6つ並び、トレーディングポストで買える'); }
+    // ペットの好感度とエモート
+    { const P3 = await import('../shared/progress');
+      assert.equal(P3.PET_EMOTES.length, 30); assert.equal(P3.PET_EMOTES.filter(e => e.src === 'aff').length, 18); assert.equal(P3.PET_EMOTES.filter(e => e.src === 'level').length, 6); assert.equal(P3.PET_EMOTES.filter(e => e.src === 'shop').length, 6);
+      ok('ペットのエモートは30種（好感度18・レベル報酬6・ショップ6）');
+      const same = P3.PETS.filter(q => q.kind === P3.petDef(pet)!.kind).map(q => q.id), other = same.find(x => x !== pet)!;
+      store.addPet(A.acc, other); A.pet = pet; A.alive = true; A.idle = 0; A.emoT = 0;
+      const a0 = store.petAff(A.acc, pet), o0 = store.petAff(A.acc, other);
+      g.everyMinute(Date.now()); assert.ok(store.petAff(A.acc, pet) > a0, '連れて歩いても好感度が増えない'); assert.equal(store.petAff(A.acc, other), o0, '連れていない色ちがいも増えた');
+      assert.ok(P3.affPerMin(4) > P3.affPerMin(0)); ok('好感度は連れているペットだけ増え、同じ形でも色（レア度）ごとに別々（レア度が高いほど少し早い）');
+      const hi = P3.PET_EMOTES.find(e => e.src === 'aff' && e.need === 10)!;
+      const nEv = () => (inbox.c ?? []).flatMap((m: any) => m.ev ?? []).filter((e: any) => e.k === 'pemote').length;
+      const cnt0 = A.ev.filter((e: any) => e.k === 'pemote').length;
+      w.act(A, { t: 'act', k: 'pemote', id: hi.id } as any); assert.equal(A.emoT, 0, '好感度が足りないのに使えた');
+      g.petAffGain(A, 2000); assert.equal(P3.affLevel(store.petAff(A.acc, pet)), 10);
+      w.act(A, { t: 'act', k: 'pemote', id: hi.id } as any); assert.ok(A.emoT > 0, '好感度が足りても使えない');
+      assert.equal(P3.affLevel(store.petAff(A.acc, other)), 1); void nEv; void cnt0;
+      ok('好感度のレベルが届くとエモートが使える（色ちがいのペットの好感度は別）');
+      const shopE = P3.PET_EMOTES.find(e => e.src === 'shop')!; A.emoT = 0;
+      w.act(A, { t: 'act', k: 'pemote', id: shopE.id } as any); assert.equal(A.emoT, 0);
+      store.addCredits(A.acc, 5000); A.fac = 'trade'; w.station(A, { t: 'st', k: 'buyCos', cos: 'emote', id: shopE.id } as any); A.fac = '';
+      assert.ok(store.emotesOf(A.acc).includes(shopE.id)); A.pet = other; A.emoT = 0; w.act(A, { t: 'act', k: 'pemote', id: shopE.id } as any); assert.ok(A.emoT > 0);
+      ok('ショップのエモートは買えば、どのペットとでも使える');
+      const lvE = P3.PET_EMOTES.find(e => e.src === 'level')!; const lvNow = levelOf(store.xpOf(A.acc)).lv; g.syncRewards(A);
+      assert.equal(store.emotesOf(A.acc).includes(lvE.id), lvNow >= lvE.need); ok('レベル報酬のエモートは、そのレベルでもらえる（届いていれば自動）');
+      A.pet = pet; }
     const { dailyCos, petPrice } = await import('../shared/progress'); const today = dailyCos();
     assert.equal(today.pets.length, 6); assert.equal(today.skins.length, 6); assert.notDeepEqual(dailyCos(1).pets.concat(dailyCos(1).skins), dailyCos(2).pets.concat(dailyCos(2).skins));
     const shopPet = today.pets.find(id => !store.petsOf(A.acc).includes(id))!, cost = petPrice(shopPet), offDay = PETS.find(p => p.src === 'shop' && !today.pets.includes(p.id))!.id;

@@ -574,7 +574,26 @@ interface PEmo { e: Emo; x: number; y: number; vy: number; life: number; max: nu
 /** 動いている全ペット（近くのペット同士で遊ぶため） */
 const live = new Set<PetSim>();
 /** ひとりの時の動き */
-type Act = 'none' | 'loop' | 'flip' | 'dance' | 'nap' | 'scan' | 'fire' | 'hop' | 'spin' | 'stare' | 'circle' | 'shake' | 'roll' | 'zoom' | 'peek' | 'tumble' | 'twinkle' | 'yawn' | 'tail' | 'wave' | 'beam' | 'ink' | 'gear' | 'spout' | 'snap' | 'dust';
+type Act = 'none' | 'cuddle' | 'loop' | 'flip' | 'dance' | 'nap' | 'scan' | 'fire' | 'hop' | 'spin' | 'stare' | 'circle' | 'shake' | 'roll' | 'zoom' | 'peek' | 'tumble' | 'twinkle' | 'yawn' | 'tail' | 'wave' | 'beam' | 'ink' | 'gear' | 'spout' | 'snap' | 'dust';
+/** エモートの演出（shared/progress.ts の PET_EMOTES と同じ並び） */
+type EmoFx = 'hearts' | 'stars' | 'confetti' | 'fireworks' | 'sparks';
+const EMOTE_ANIM: { act: Act; len: number; emo: Emo[]; fx?: EmoFx }[] = [
+  { act: 'cuddle', len: 2.2, emo: ['heart', 'heart'] }, { act: 'wave', len: 1.8, emo: ['note'] },
+  { act: 'hop', len: 1.8, emo: ['note', 'note'] }, { act: 'spin', len: 1.2, emo: ['spark'] },
+  { act: 'cuddle', len: 2.6, emo: ['heart', 'heart', 'heart'] }, { act: 'dance', len: 3, emo: ['note', 'note', 'note'] },
+  { act: 'flip', len: 1, emo: ['spark'], fx: 'stars' }, { act: 'circle', len: 2.6, emo: ['note', 'spark'] },
+  { act: 'cuddle', len: 1.4, emo: ['bang'], fx: 'sparks' }, { act: 'shake', len: 1.2, emo: ['bang', 'sweat'] },
+  { act: 'nap', len: 4, emo: ['zz', 'zz', 'zz'] }, { act: 'twinkle', len: 2.2, emo: ['spark', 'spark'], fx: 'stars' },
+  { act: 'loop', len: 2.4, emo: ['heart', 'heart', 'heart'] }, { act: 'tumble', len: 1.6, emo: ['note'] },
+  { act: 'hop', len: 2.4, emo: ['heart'], fx: 'hearts' }, { act: 'dance', len: 3, emo: ['spark', 'note'], fx: 'stars' },
+  { act: 'cuddle', len: 2.6, emo: ['dots', 'q', 'heart'] }, { act: 'loop', len: 3, emo: ['heart', 'spark', 'heart'], fx: 'hearts' },
+  { act: 'spin', len: 2.4, emo: ['bang'], fx: 'fireworks' }, { act: 'hop', len: 2.2, emo: ['note'], fx: 'confetti' },
+  { act: 'hop', len: 2, emo: ['spark', 'spark', 'spark'] }, { act: 'stare', len: 1.8, emo: ['bang'] },
+  { act: 'cuddle', len: 2, emo: ['heart'], fx: 'hearts' }, { act: 'flip', len: 2, emo: ['spark'], fx: 'fireworks' },
+  { act: 'dance', len: 3, emo: ['note', 'note', 'note', 'note'] }, { act: 'shake', len: 2, emo: ['tear', 'tear', 'tear'] },
+  { act: 'shake', len: 1.6, emo: ['anger', 'anger'] }, { act: 'stare', len: 1.8, emo: ['q', 'q'] },
+  { act: 'peek', len: 2.4, emo: ['heart', 'sweat'] }, { act: 'dance', len: 3, emo: ['note', 'spark'], fx: 'confetti' },
+];
 /** 形ごとの得意な動き（ひとりで遊ぶ時に選ばれやすい） */
 const KIND_ACTS: Partial<Record<PetShape, Act[]>> = {
   quad: ['roll', 'scan', 'circle'], eye: ['stare', 'scan', 'peek'], ufo: ['beam', 'circle', 'spin'], probe: ['scan', 'spin'], wing: ['loop', 'roll', 'circle'],
@@ -626,6 +645,30 @@ export class PetSim {
   constructor(id: number, public quality = 1) { this.def = petDef(id)!; const c = petColors(this.def); this.glow = c.glow; this.glow2 = c.glow2; live.add(this); }
   dispose() { live.delete(this); const d = duos.get(this); if (d) { d.done = true; duos.delete(d.a); duos.delete(d.b); } }
   private start(a: Act, len: number) { this.act = a; this.actT = 0; this.actLen = len; this.hx = this.ox; this.hy = this.oy; }
+  /** エモート中の残り秒（この間は、機体が動いていてもエモートの動きを続ける） */
+  private forceT = 0; private emoQ: { t: number; e: Emo; n: number }[] = []; private fxQ: { t: number; fx: EmoFx }[] = [];
+  /** エモートをする（持ち主の操作。ほかの人の画面でも同じ動き） */
+  emote(id: number) {
+    const A = EMOTE_ANIM[id]; if (!A) return;
+    const duo = duos.get(this); if (duo) { duo.done = true; duos.delete(duo.a); duos.delete(duo.b); }
+    this.start(A.act, A.len); this.forceT = A.len; this.emoQ = []; this.fxQ = [];
+    A.emo.forEach((e, i) => this.emoQ.push({ t: (i * A.len) / Math.max(1, A.emo.length), e, n: i === 0 ? 2 : 1 }));
+    if (A.fx) for (let i = 0; i < (A.fx === 'fireworks' ? 3 : 4); i++) this.fxQ.push({ t: (i * A.len) / 4 + 0.1, fx: A.fx });
+  }
+  private emoteTick(dt: number) {
+    if (this.forceT <= 0) return;
+    this.forceT -= dt; const u = this.actT;
+    while (this.emoQ.length && this.emoQ[0].t <= u) { const q = this.emoQ.shift()!; this.emo(q.e, q.n); }
+    while (this.fxQ.length && this.fxQ[0].t <= u) {
+      const q = this.fxQ.shift()!, Q = this.quality;
+      if (q.fx === 'hearts') { for (let i = 0; i < 3; i++) this.emos.push({ e: 'heart', x: this.x + (Math.random() - 0.5) * 70, y: this.y - 20 - Math.random() * 30, life: 1.4, max: 1.4, vy: -30 }); this.burst(this.x, this.y, Math.round(10 * Q), [0xff7ab0, 0xffb0d0, 0xffffff], 90); }
+      else if (q.fx === 'stars') this.burst(this.x, this.y, Math.round(18 * Q), [0xfff1a0, 0xffd36a, 0xffffff, 0x9fe6ff], 140);
+      else if (q.fx === 'confetti') this.burst(this.x, this.y - 20, Math.round(26 * Q), [0xff5d8a, 0x5dd8ff, 0xffe14a, 0x7dff9a, 0xc79bff], 200);
+      else if (q.fx === 'fireworks') { const fx = this.x + (Math.random() - 0.5) * 80, fy = this.y - 60 - Math.random() * 40, c = [0xff5d5d, 0x5dd8ff, 0xffe14a, 0xc79bff][Math.floor(Math.random() * 4)]; this.burst(fx, fy, Math.round(30 * Q), [c, 0xffffff, c], 170); }
+      else if (q.fx === 'sparks') this.burst(this.ownerX + (this.x - this.ownerX) * 0.5, this.ownerY + (this.y - this.ownerY) * 0.5, Math.round(16 * Q), [0xffffff, 0xffe8a0, 0x9fe4ff], 220);
+    }
+    if (this.forceT <= 0) { this.act = 'none'; this.emoQ = []; this.fxQ = []; }
+  }
   private emo(e: Emo, n = 1, vy = -22) { for (let i = 0; i < n; i++) this.emos.push({ e, x: this.x + (Math.random() - 0.5) * 16 + (e === 'tear' ? this.face * 6 : 0), y: this.y - (e === 'tear' ? 4 : 18) - i * 8, vy: e === 'tear' ? 30 : vy, life: 1.4, max: 1.4 }); }
   private burst(x: number, y: number, n: number, cols: number[], sp = 120) { for (let i = 0; i < n && this.pts.length < 90; i++) { const a = Math.random() * Math.PI * 2, v = sp * (0.4 + Math.random() * 0.6); this.pts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.45, max: 0.45, r: 2.4, c: cols[i % cols.length] }); } }
   /** 2匹の場面での、目標の位置（世界の座標）。なければ null */
@@ -697,13 +740,14 @@ export class PetSim {
     this.still = moving ? 0 : this.still + dt;
     const bx = spd > 20 ? -this.vxs / spd : -Math.cos(rot), by = spd > 20 ? -this.vys / spd : -Math.sin(rot), sxv = -by, syv = bx;
     this.sx = 1; this.sy = 1; this.spin = 0;
+    this.emoteTick(dt);
     // ---- 2匹の場面 ----
     let D = duos.get(this);
     if (D && (D.done || moving || D.a.isMoving || D.b.isMoving || now() - D.t0 > D.len || !live.has(D.a) || !live.has(D.b))) {
       D.done = true; duos.delete(D.a); duos.delete(D.b); D.a.duoCd = D.b.duoCd = 9 + Math.random() * 10; D = undefined; this.lastPhase = -1;
     }
     this.duoCd -= dt;
-    if (!D && !moving && this.still > 1.2 && this.duoCd <= 0 && this.act === 'none') {
+    if (!D && !moving && this.still > 1.2 && this.duoCd <= 0 && this.act === 'none' && this.forceT <= 0) {
       for (const o of live) if (o !== this && !duos.has(o) && !o.isMoving && o.duoCd <= 0 && Math.hypot(o.ownerX - ox, o.ownerY - oy) > 20 && Math.hypot(o.x - this.x, o.y - this.y) < 240) {
         const P0 = pickDuo(this, o); D = { ...P0, t0: now(), mx: (this.x + o.x) / 2, my: (this.y + o.y) / 2 - 10, sparkT: -1 };
         duos.set(this, D); duos.set(o, D); this.lastPhase = o.lastPhase = -1; o.act = 'none'; break;
@@ -712,7 +756,7 @@ export class PetSim {
     // ---- ひとりの時のレアな動き ----
     this.nextRare -= dt;
     if (D) this.act = 'none';
-    else if (this.act !== 'none') { this.actT += dt; if (this.actT >= this.actLen || (moving && !['roll', 'zoom'].includes(this.act))) this.act = 'none'; }
+    else if (this.act !== 'none') { this.actT += dt; if (this.actT >= this.actLen || (moving && this.forceT <= 0 && !['roll', 'zoom'].includes(this.act))) this.act = 'none'; }
     else if (this.nextRare <= 0) {
       this.nextRare = 5 + Math.random() * 9;
       if (moving) this.start(Math.random() < 0.5 ? 'roll' : 'zoom', 1);
@@ -726,7 +770,7 @@ export class PetSim {
     let tx: number, ty: number, stiff: number;
     const dt0 = D ? this.duoTarget(D, ox, oy) : null;
     if (dt0) { tx = dt0[0] - ox; ty = dt0[1] - oy; stiff = dt0[2]; }
-    else if (moving) {   // ついてくる位置（形ごと）: 後ろ・斜め後ろ・周りを回る
+    else if (moving && this.forceT <= 0) {   // ついてくる位置（形ごと）: 後ろ・斜め後ろ・周りを回る
       if (d.motion === 'orbit') { const a = t * 1.8; tx = Math.cos(a) * 56; ty = Math.sin(a) * 56; stiff = 8; }
       else if (d.motion === 'zip') { this.zipT -= dt; if (this.zipT <= 0) { this.zipT = 0.6 + Math.random() * 0.6; this.wx = (Math.random() - 0.5) * 90; this.wy = (Math.random() - 0.5) * 90; } tx = bx * 50 + this.wx * 0.6; ty = by * 50 + this.wy * 0.6; stiff = 6; }
       else { const side = d.motion === 'hover' ? 30 : d.motion === 'bob' ? -30 : d.motion === 'drift' ? 16 * Math.sin(t * 0.8) : 0, back = d.motion === 'follow' ? 64 : 54; tx = bx * back + sxv * side; ty = by * back + syv * side; stiff = d.motion === 'drift' ? 3 : 5; }
@@ -740,6 +784,7 @@ export class PetSim {
       switch (this.act) {
         case 'loop': { const a = k * Math.PI * 2; tx = Math.cos(a) * 84; ty = Math.sin(a) * 84; stiff = 10; break; }
         case 'circle': { const a = k * Math.PI * 4; tx = Math.cos(a) * 60; ty = Math.sin(a) * 60; stiff = 12; break; }
+        case 'cuddle': { const l = Math.hypot(this.hx, this.hy) || 1; tx = (this.hx / l) * 40 + Math.sin(u * 7) * 3; ty = (this.hy / l) * 40 + Math.cos(u * 5) * 2; stiff = 9; this.face = this.hx > 0 ? -1 : 1; this.tilt = Math.sin(u * 6) * 0.15; break; }   // 機体に寄りそう
         case 'nap': case 'yawn': tx = this.hx; ty = this.hy + Math.sin(t * 1.2) * 2; stiff = 2; break;
         case 'dance': tx = this.hx + Math.sin(u * 10) * 10; ty = this.hy - Math.abs(Math.sin(u * 8)) * 16; stiff = 14; break;
         case 'hop': tx = this.hx; ty = this.hy - Math.abs(Math.sin(u * 9)) * 22; stiff = 16; break;
@@ -812,7 +857,7 @@ export function drawDecos(g: CanvasRenderingContext2D, deco: Deco[], cx: number,
   }
 }
 /** Phaser 用: ペット1匹（絵・影・光・粒・気持ちのマーク）。owner が消えたら destroy */
-export interface PetInst { id: number; update(dt: number, x: number, y: number, rot: number, moving: boolean, alpha: number): void; destroy(): void; /** 名前（空なら出さない） */ setName(n: string): void; /** 付けているアクセサリー */ setDeco(d: Deco[]): void }
+export interface PetInst { id: number; update(dt: number, x: number, y: number, rot: number, moving: boolean, alpha: number): void; destroy(): void; /** 名前（空なら出さない） */ setName(n: string): void; /** 付けているアクセサリー */ setDeco(d: Deco[]): void; /** エモートをする */ emote(id: number): void }
 const PET_SCALE = 0.34;   // 128px の絵を約44px で表示
 export function makePet(scene: Phaser.Scene, id: number): PetInst | null {
   const d = petDef(id); if (!d) return null;
@@ -826,6 +871,7 @@ export function makePet(scene: Phaser.Scene, id: number): PetInst | null {
   let label: Phaser.GameObjects.Text | null = null, nm = '', decoKey = '', decoImgs: { d: Deco; img: Phaser.GameObjects.Image }[] = [];
   return {
     id,
+    emote(id: number) { sim.emote(id); },
     setDeco(d: Deco[]) {
       const k = JSON.stringify(d); if (k === decoKey) return; decoKey = k;
       for (const o of decoImgs) o.img.destroy();

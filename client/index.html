@@ -105,6 +105,15 @@ body.touch #useBar{bottom:auto;top:calc(8px + var(--sat))}body.phone #useBar but
 .decofoot{display:flex;gap:8px;justify-content:flex-end;padding:10px 14px;border-top:1px solid rgba(127,212,255,.15)}
 .accbig{width:180px;height:180px;object-fit:contain;margin:30px auto;display:block}.skuse.deco{margin-top:4px}
 body.phone .decomain{flex-direction:column;align-items:center}
+#emoPanel{position:fixed;right:calc(10px + var(--sar,0px));bottom:calc(70px + var(--sab,0px));z-index:30;width:min(420px,calc(100vw - 20px));max-height:min(560px,calc(100vh - 120px));overflow:auto;background:rgba(8,14,28,.95);border:1px solid #c0558a;border-radius:12px;padding:10px 12px;box-shadow:0 8px 30px rgba(0,0,0,.6)}
+.emohead{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}.emohead button{min-height:0;padding:3px 9px}
+.affbar{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;margin:4px 0}.affbar b{color:#ff8ab8;font-size:13px}.affbar small{color:#c8a8b8;font-size:11px}
+.affg{height:8px;border-radius:5px;background:rgba(255,255,255,.08);overflow:hidden}.affg i{display:block;height:100%;background:linear-gradient(90deg,#ff5d9a,#ffb0d0)}
+.emogrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(70px,1fr));gap:6px;margin:6px 0}
+.emo{position:relative;min-height:0;padding:6px 2px;display:flex;flex-direction:column;align-items:center;gap:2px;border-radius:9px;border:1px solid rgba(255,138,184,.35);background:rgba(255,138,184,.06)}
+.emo .ei{font-size:22px;line-height:1.1}.emo small{font-size:10.5px;line-height:1.2;text-align:center}.emo.lock{opacity:.45;filter:grayscale(.7)}.emo .elk{position:absolute;top:2px;right:3px;font-size:9.5px;font-style:normal;color:#ffd0e0}
+.emo.src-level{border-color:rgba(127,212,255,.4)}.emo.src-shop{border-color:rgba(255,200,90,.45)}
+.emoicon{display:grid;place-items:center;font-size:30px}
 #chat .chin{display:flex;gap:6px}#chat input{flex:1;min-width:0}#chat .chin button{flex:none}
 body.phone #chatLog{height:calc(var(--vh) * 38)}
 
@@ -439,6 +448,7 @@ body.phone .diag .slotw .cell.eq{width:8.75cqw;height:8.75cqw}
 <!-- 右上のメニュー（原神のように小さな丸いアイコン） -->
 <div id="menuIcons" class="hud hide">
   <button id="invBtn" class="mi" aria-label="持ち物"><svg viewBox="0 0 24 24"><path d="M7 8V6a5 5 0 0 1 10 0v2h2.5l1 13h-17l1-13zm2 0h6V6a3 3 0 0 0-6 0z"/></svg><small>持ち物</small></button>
+  <button id="emoBtn" class="mi" aria-label="ペットのエモート"><svg viewBox="0 0 24 24"><path d="M12 21s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.5-7 10-7 10z"/></svg><small>エモート</small></button>
   <button id="chatBtn" class="mi" aria-label="チャット"><svg viewBox="0 0 24 24"><path d="M4 4h16v11H9l-5 4z"/></svg><b id="chatN" class="mib chatn hide">0</b><small>チャット</small></button>
   <button id="fsBtn" class="mi touchonly hide" aria-label="全画面"><svg viewBox="0 0 24 24"><path d="M4 9V4h5v2H6v3zm11-5h5v5h-2V6h-3zM4 15h2v3h3v2H4zm14 3v-3h2v5h-5v-2z"/></svg><small>全画面</small></button>
   <button id="onlineBtn" class="mi" aria-label="参加者"><svg viewBox="0 0 24 24"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM1 20a8 8 0 0 1 16 0zm16.5 0a9.5 9.5 0 0 0-3-6.6A6 6 0 0 1 23 19v1z"/></svg><b id="onlineN" class="mib">0</b><small>参加者</small></button>

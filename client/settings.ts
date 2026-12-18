@@ -1,5 +1,5 @@
 /** 設定の中身（端末に保存）。変えたら onSettings に登録した処理が呼ばれる */
-export type Action = 'up' | 'down' | 'left' | 'right' | 'weapon2' | 'weapon3' | 'boost' | 'interact' | 'facility' | 'inventory' | 'map' | 'chat' | 'rank' | 'autoFire' | 'lootAll' | 'useHeal' | 'useFuel' | 'useShield' | 'useEnergy' | 'codex' | 'combo1' | 'combo2';
+export type Action = 'up' | 'down' | 'left' | 'right' | 'weapon2' | 'weapon3' | 'boost' | 'interact' | 'facility' | 'inventory' | 'map' | 'chat' | 'emote' | 'rank' | 'autoFire' | 'lootAll' | 'useHeal' | 'useFuel' | 'useShield' | 'useEnergy' | 'codex' | 'combo1' | 'combo2';
 export type Ctl = 'stick' | 'atk0' | 'atk1' | 'atk2' | 'cmb0' | 'cmb1' | 'boost' | 'act' | 'use';
 export interface Place { x: number; y: number; s: number }
 export interface Settings {
@@ -27,12 +27,12 @@ export type TouchMode = 'smart' | 'tank' | 'twin' | 'tap';
 export type AutoFire = 'off' | 'sight' | 'stop';
 export const ACTION_JA: Record<Action, string> = {
   up: '前進（方向式では上へ）', down: '後退（方向式では下へ）', left: '左に旋回（方向式では左へ）', right: '右に旋回（方向式では右へ）', weapon2: '武器2（右クリックでも）', weapon3: '武器3', boost: 'ブースト',
-  useHeal: '修理キットを使う', useFuel: '燃料缶を使う', useShield: 'シールドセルを使う', useEnergy: 'エネルギーセルを使う', autoFire: '自動射撃の入／切', lootAll: '近くのドロップ品・宝箱をまとめて回収', interact: '入る・開ける・調べる', facility: '拠点の施設を開く', inventory: '持ち物', map: '星図（マップ）', chat: 'チャット', rank: '週間ランキング', codex: '図鑑', combo1: '統合キー1', combo2: '統合キー2',
+  useHeal: '修理キットを使う', useFuel: '燃料缶を使う', useShield: 'シールドセルを使う', useEnergy: 'エネルギーセルを使う', autoFire: '自動射撃の入／切', lootAll: '近くのドロップ品・宝箱をまとめて回収', interact: '入る・開ける・調べる', facility: '拠点の施設を開く', inventory: '持ち物', map: '星図（マップ）', chat: 'チャット', emote: 'ペットのエモート', rank: '週間ランキング', codex: '図鑑', combo1: '統合キー1', combo2: '統合キー2',
 };
 export const CTL_JA: Record<Ctl, string> = { stick: '移動スティック', atk0: '武器1', atk1: '武器2', atk2: '武器3', cmb0: '統合ボタン1', cmb1: '統合ボタン2', boost: 'ブースト', act: '調べる・まとめて回収', use: '使うアイテム（修理・燃料など）' };
 export const DEFAULT_KEYS: Record<Action, string> = {
   up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', weapon2: 'KeyQ', weapon3: 'Space', boost: 'ShiftLeft',
-  useHeal: 'Digit1', useFuel: 'Digit2', useShield: 'Digit3', useEnergy: 'Digit4', autoFire: 'KeyX', lootAll: 'KeyG', interact: 'KeyF', facility: 'KeyC', inventory: 'KeyE', map: 'KeyM', chat: 'Enter', rank: 'KeyR', codex: 'KeyB', combo1: 'KeyZ', combo2: 'KeyV',
+  useHeal: 'Digit1', useFuel: 'Digit2', useShield: 'Digit3', useEnergy: 'Digit4', autoFire: 'KeyX', lootAll: 'KeyG', interact: 'KeyF', facility: 'KeyC', inventory: 'KeyE', map: 'KeyM', chat: 'Enter', emote: 'KeyT', rank: 'KeyR', codex: 'KeyB', combo1: 'KeyZ', combo2: 'KeyV',
 };
 /** 画面の横・縦に対する位置（0〜1）と大きさ（1 = 標準） */
 export const DEFAULT_LAYOUT: Record<Ctl, Place> = {
