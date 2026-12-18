@@ -473,6 +473,7 @@ export function startPreview(cv: HTMLCanvasElement, id: number, shiny: boolean, 
   const s = skinDef(id);
   void (async () => { const img = seriesOf(id)?.hull === 'base' ? await loadSkinBase() : null; ship = id < 0 ? null : paintSkin(img, id, 128, shiny); })();
   const sim = s ? new SkinFxSim(id, 1, shiny) : null;
+  const tracer = !!s && s.tier >= 3, shots: { x: number; y: number; vx: number; vy: number; t: number }[] = []; let shotT = 0;   // レジェンダリー以上: 専用の曳光弾も見せる
   const W = cv.width, H = cv.height, sc = W / 220;
   const stars = Array.from({ length: 50 }, () => [Math.random() * W, Math.random() * H, Math.random()]);
   const loop = () => {
@@ -486,6 +487,17 @@ export function startPreview(cv: HTMLCanvasElement, id: number, shiny: boolean, 
     g.save(); g.scale(sc, sc);
     const x = cx / sc, y = cy / sc, stg = getStage();
     if (sim) { sim.update(dt, x, y, rot, true, stg); g.globalCompositeOperation = 'lighter'; sim.draw(canvasFxDraw(g, () => ship, 1), x, y, stg); g.globalCompositeOperation = 'source-over'; }
+    if (tracer) {
+      shotT -= dt; if (shotT <= 0) { shotT = 0.45; shots.push({ x: x + Math.cos(rot) * 22, y: y + Math.sin(rot) * 22, vx: Math.cos(rot) * 260, vy: Math.sin(rot) * 260, t: 0.7 }); }
+      const gl = COLORWAYS[s!.color].g; g.globalCompositeOperation = 'lighter';
+      for (let i = shots.length - 1; i >= 0; i--) {
+        const b = shots[i]; b.t -= dt; b.x += b.vx * dt; b.y += b.vy * dt; if (b.t <= 0) { shots.splice(i, 1); continue; }
+        g.save(); g.translate(b.x, b.y); g.rotate(Math.atan2(b.vy, b.vx)); g.globalAlpha = Math.min(1, b.t * 3);
+        const q = g.createLinearGradient(-24, 0, 6, 0); q.addColorStop(0, 'rgba(0,0,0,0)'); q.addColorStop(0.7, gl); q.addColorStop(1, '#ffffff');
+        g.fillStyle = q; g.beginPath(); g.ellipse(-9, 0, 15, 2.6, 0, 0, 7); g.fill(); g.restore();
+      }
+      g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+    }
     if (ship) {
       g.save(); g.translate(x, y); g.rotate(rot); g.globalAlpha = sim?.sprAlpha ?? 1; const c = sim?.sprTint; g.drawImage(c != null ? tinted(ship, `rgba(${(c >> 16) & 255},${(c >> 8) & 255},${c & 255},0.35)`) : ship, -32, -32, 64, 64);
       g.restore();

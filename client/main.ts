@@ -13,14 +13,14 @@ import { appSize, viewSize } from './viewport';
 import { drawPin as _dp, loadMarks, marks, pinName, reachPins } from './marks';
 import { PIN_COLORS, STAMPS } from '../shared/constants';
 import { $, COLOR_HEX as HEX, S, clearedLeftMin, clearedText, el, lostLeft, minSec } from './state';
-import { ensureTracer, killFx, makeSkinFx, skinGlow, skinKey, skinKeyShiny, warpFx, type SkinFxInst } from './skins';
+import { killFx, makeSkinFx, skinGlow, skinKey, skinKeyShiny, warpFx, type SkinFxInst } from './skins';
 import { hasTracer } from '../shared/progress';
 import { COLOR_HEX, KIND_COLOR, shape as dgShape, closeMap, coord, drawMap, mapOpen, openMap, setWaypoint, setupMap } from './map';
 import { addChatLine, setChatLog, closeMenu, closeSheet, feed, markUnread, menuOpen, openChat, openMenu, renderMenu, renderNews, setupChat } from './ui';
 import { icon } from './icons';
 import { makeEnemyTextures } from './enemyArt';
 import { flareBurst } from './flare';
-import { FX_LIFE, shotTex, styleShot } from './shots';
+import { FX_LIFE, shotLook, styleShot, type ShotSkin } from './shots';
 import { drawWarp, warpActive, warpCharge, warpDone, warpJump } from './warp';
 import { closeCodex, codexOpen, openCodex, setEnemyArt, setupCodex } from './codex';
 import { Backdrop, FONT, FONT_HEAD, Fx, Muzzle, makeFxTextures } from './fx';
@@ -252,7 +252,7 @@ const snaps: { time: number; ents: Map<number, Ent> }[] = [];
 let clockOff = NaN, jitter = 0.03, interpDelay = 0.13, rtS = NaN;
 const events: GameEvent[] = [];
 const pmeta = new Map<number, { color: string; name: string; skin: number; lv: number; shiny: boolean; dev: string }>();
-const bullets = new Map<number, { x: number; y: number; vx: number; vy: number; t0: number; own: boolean; color: string; sk?: number; spr?: Phaser.GameObjects.Image; fx?: number; seed?: number }>();
+const bullets = new Map<number, { x: number; y: number; vx: number; vy: number; t0: number; own: boolean; color: string; sk?: number; look?: ShotSkin; spr?: Phaser.GameObjects.Image; fx?: number; seed?: number }>();
 const clearBullets = () => { for (const b of bullets.values()) b.spr?.destroy(); bullets.clear(); };
 
 /** 機体の性能は装備かレベルが変わった時だけ計算し直す（毎フレーム何度も呼ばれるので） */
@@ -457,7 +457,7 @@ function applyView() {
 }
 onSettings(applyView);
 const localCd: Record<string, number> = {};
-const localBullets: { pierce?: number; x: number; y: number; vx: number; vy: number; life: number; big?: boolean; spr?: Phaser.GameObjects.Image; fx?: number; life0?: number; seed?: number }[] = [];
+const localBullets: { look?: ShotSkin; pierce?: number; x: number; y: number; vx: number; vy: number; life: number; big?: boolean; spr?: Phaser.GameObjects.Image; fx?: number; life0?: number; seed?: number }[] = [];
 /** 操作を作って送る。タイマーは重い端末だと遅れるので、実際に経った時間ぶん（1/30秒ごとに1つ）まとめて作る。
  *  こうするとサーバーと画面で進む量が必ずそろい、引き戻し（ロールバック）が起きない */
 let inAcc = 0, inLast = performance.now();
@@ -574,7 +574,7 @@ function makeInput() {
           localBullets.push({ pierce: st.pierce ?? 0, x: ox + Math.cos(aa) * 6 + px, y: oy + Math.sin(aa) * 6 + py, vx: Math.cos(aa) * sp + me.vx * 0.3, vy: Math.sin(aa) * sp + me.vy * 0.3, life: st.life ?? 0.9, big: (st.dmg ?? 8) >= 20 || !!st.aoe, fx: bulletFx(S.prof.equip[slot] ?? g.def), life0: st.life ?? 0.9, seed: Math.random() });
         }
         shot = (st.dmg ?? 8) >= 20 ? 'shot_heavy' : 'shot_laser';
-        scene?.muzzle.flash(ox + Math.cos(base) * 8, oy + Math.sin(base) * 8, bulletFx(S.prof.equip[slot] ?? g.def) === 1 ? 0xffa040 : 0xcfeeff, (st.dmg ?? 8) >= 20 ? 0.5 : 0.32);   // 銃口の光
+        scene?.muzzle.flash(ox + Math.cos(base) * 8, oy + Math.sin(base) * 8, hasTracer(S.prof.skin) ? skinGlow(S.prof.skin!) : bulletFx(S.prof.equip[slot] ?? g.def) === 1 ? 0xffa040 : 0xcfeeff, (st.dmg ?? 8) >= 20 ? 0.5 : 0.32);   // 銃口の光
       }
       if (shot) sfx(shot, { rate: 0.94 + Math.random() * 0.12, vol: 0.8 });
     });
@@ -1041,20 +1041,21 @@ class Space extends Phaser.Scene {
       const age = stt - bl.t0;
       if (age > 2.5) { bl.spr?.destroy(); bullets.delete(id); continue; }
       if (bl.own) continue;
-      if (!bl.spr && bl.fx) bl.spr = this.add.image(0, 0, shotTex(bl.fx, bl.color ? `laser_${bl.color}` : 'plasma')).setRotation(Math.atan2(bl.vy, bl.vx)).setDepth(5).setBlendMode(Phaser.BlendModes.ADD);
-      if (!bl.spr) { const tr = bl.sk !== undefined && hasTracer(bl.sk % 1000); bl.spr = this.add.image(0, 0, tr ? ensureTracer(this) : bl.color ? `laser_${bl.color}` : 'plasma').setScale(0.8).setRotation(Math.atan2(bl.vy, bl.vx)).setDepth(5).setBlendMode(Phaser.BlendModes.ADD); if (tr) bl.spr.setTint(skinGlow(bl.sk!)); }   // レジェンダリー以上は専用の曳光弾
+      if (!bl.spr) {   // 形は武器、色はスキン（レジェンダリー以上）か機体カラー・武器の色（shots.ts の shotLook）
+        const L = shotLook(this, bl.fx ?? 0, bl.sk, bl.color ? `laser_${bl.color}` : 'plasma'); bl.look = L.sk;
+        bl.spr = this.add.image(0, 0, L.tex).setScale(0.8).setRotation(Math.atan2(bl.vy, bl.vx)).setDepth(5).setBlendMode(Phaser.BlendModes.ADD); if (L.tint !== undefined) bl.spr.setTint(L.tint);
+      }
       const bx = bl.x + bl.vx * age, by = bl.y + bl.vy * age;
       if (S.layout.kind === 'space' && propHit(bx, by)) { bl.spr.destroy(); bullets.delete(id); continue; }
       bl.spr.setPosition(bx, by);
-      if (bl.fx) { const L = FX_LIFE[bl.fx]; if (L && age > L) { bl.spr.destroy(); bullets.delete(id); continue; } const [jx, jy] = styleShot(bl.spr, bl.fx, L ? age / L : 0.5, bl.seed ?? 0, Math.atan2(bl.vy, bl.vx)); bl.spr.setPosition(bx + jx, by + jy); }
+      if (bl.fx) { const L = FX_LIFE[bl.fx]; if (L && age > L) { bl.spr.destroy(); bullets.delete(id); continue; } const [jx, jy] = styleShot(bl.spr, bl.fx, L ? age / L : 0.5, bl.seed ?? 0, Math.atan2(bl.vy, bl.vx), bl.look); bl.spr.setPosition(bx + jx, by + jy); }
     }
     this.muzzle.update(dt);
     for (let n = localBullets.length - 1; n >= 0; n--) {
       const lb = localBullets[n]; lb.x += lb.vx * dt; lb.y += lb.vy * dt; lb.life -= dt;
-      if (!lb.spr && lb.fx) lb.spr = this.add.image(lb.x, lb.y, shotTex(lb.fx, `laser_${S.color}`)).setDepth(5).setBlendMode(Phaser.BlendModes.ADD);   // 武器ごとの見た目（炎など）
-      if (!lb.spr) { const tr = hasTracer(S.prof.skin); lb.spr = this.add.image(lb.x, lb.y, tr ? ensureTracer(this) : `laser_${S.color}`).setScale(lb.big ? 1.3 : 0.8).setDepth(5).setBlendMode(Phaser.BlendModes.ADD); if (tr) lb.spr.setTint(skinGlow(S.prof.skin)); }
+      if (!lb.spr) { const L = shotLook(this, lb.fx ?? 0, S.prof.skin, `laser_${S.color}`); lb.look = L.sk; lb.spr = this.add.image(lb.x, lb.y, L.tex).setScale(lb.big ? 1.3 : 0.8).setDepth(5).setBlendMode(Phaser.BlendModes.ADD); if (L.tint !== undefined) lb.spr.setTint(L.tint); }
       lb.spr.setPosition(lb.x, lb.y).setRotation(Math.atan2(lb.vy, lb.vx));
-      if (lb.fx) { const [jx, jy] = styleShot(lb.spr, lb.fx, 1 - lb.life / (lb.life0 || 1), lb.seed ?? 0, Math.atan2(lb.vy, lb.vx)); lb.spr.setPosition(lb.x + jx, lb.y + jy); }
+      if (lb.fx) { const [jx, jy] = styleShot(lb.spr, lb.fx, 1 - lb.life / (lb.life0 || 1), lb.seed ?? 0, Math.atan2(lb.vy, lb.vx), lb.look); lb.spr.setPosition(lb.x + jx, lb.y + jy); }
       // 見た目の弾が相手に重なったら、その場で消す（当たりの判定はサーバー。消えずにすり抜けて見えるのを防ぐ）
       if (!lb.pierce && lb.life > 0) for (const v of this.views.values()) {
         if (!v.r || !v.spr.visible || (v.t === 1 && S.layout.kind === 'space' && safeAt(v.spr.x, v.spr.y))) continue;

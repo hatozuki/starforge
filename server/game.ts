@@ -125,7 +125,7 @@ export class World {
       if (p.conn && p.conn !== conn) { p.conn.send({ t: 'err', m: 'ほかの端末で同じ口座にログインしたため、この端末は切断しました。こちらで続けるには「出撃」を押してください。' }); p.conn.close(); }
       // ack=0: 画面を開き直すと入力の通し番号が1から始まるので、受け取り済みの番号も戻す（戻さないと操作が全部捨てられる）
       Object.assign(p, { lvl: levelOf(this.store.xpOf(acc.id)).lv, skin: this.store.skinSel(acc.id), shiny: this.store.isShiny(acc.id, this.store.skinSel(acc.id)) });
-      if (p.dev !== dev) for (const q of this.players.values()) q.knownP.delete(p.id);   // 端末が変わったら、周りの人へ名前などを送り直す
+      for (const q of this.players.values()) q.knownP.delete(p.id);   // 入り直したら（端末・名前・色が変わっているかも）周りの人へ名前などを送り直す
       Object.assign(p, { conn, dcAt: 0, dev, name, color, inputs: [], last: { ...IDLE, a: p.a }, ack: 0, knownB: new Set(), knownP: new Set(), credit: 1, starve: 0, idle: 0, openDrop: 0, sentE: new Map(), sentY: {} });
     } else {
       const row = this.store.account(acc.id);
