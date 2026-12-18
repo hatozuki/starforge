@@ -2,7 +2,7 @@
  * アイテムの説明（持ち物の動かせる情報カード・製作の結果・ショップなどで共通）
  * 「どんな物か」「何ができて、付けると機体がどう変わるか」「性能と個体値」「使い道・手に入る場所」を1か所にまとめる
  */
-import { FRAME, KIND_JA, RARITY, RARITY_COLOR, RECIPES, SHIELD_HP, SHIELD_REGEN_SEC, SHOP_ALWAYS, SLOTS, SLOT_JA, STAT_JA, fitsSlot, slotOpen, isAmmo, item, itemName, ITEMS, shipStats, shopPrice, type ItemDef, type ShipStats, type Slot } from '../shared/defs';
+import { REGEN_CAP, REGEN_POOL, FRAME, KIND_JA, RARITY, RARITY_COLOR, RECIPES, SHIELD_HP, SHIELD_REGEN_SEC, SHOP_ALWAYS, SLOTS, SLOT_JA, STAT_JA, fitsSlot, slotOpen, isAmmo, item, itemName, ITEMS, shipStats, shopPrice, type ItemDef, type ShipStats, type Slot } from '../shared/defs';
 import { DASH_COST, WARP_COST, WARP_CD } from '../shared/physics';
 import { RARITY_LV, safeFor } from '../shared/progress';
 import { DUNGEON_LOOT, ENEMY_LOOT, LOOT_KIND_JA } from '../shared/loot';
@@ -91,7 +91,7 @@ export function effectLines(it: ItemDef): string[] {
     if (s.addEquipKg) L.push(`装備できる重さ +${s.addEquipKg}kg（基本 ${FRAME.equipKg}kg）`);
     if (s.radar) L.push(`レーダー（ミニマップ）の範囲 ×${s.radar}`);
     if (s.autoDmg) L.push(`半径${s.autoRange}の敵を自動で撃つ（威力 ${n1(s.autoDmg)}・${n1(s.autoCd ?? 0)}秒ごと）。向きに関係なく撃つ`);
-    if (s.regen) L.push(`戦闘中でない時（攻撃した・受けたあと8秒たつと）、HPが毎秒${n1(s.regen)}回復`);
+    if (s.regen) L.push(`応急修理: 戦闘中でない時（攻撃した・受けたあと8秒たつと）、HPが毎秒${n1(s.regen)}回復。最大HPの${REGEN_CAP * 100}%までしか戻らず、1回の出撃で直せるのは最大HPの${REGEN_POOL * 100}%まで（拠点に戻るとまた使える）`);
     if (s.magnet) L.push(`半径${s.magnet}のドロップ品を自動で回収（0.5秒ごと）`);
     if (s.dmgMul) L.push(`全部の武器の威力 ×${s.dmgMul}`);
     if (s.rofMul) L.push(`全部の武器の撃つ間隔 ×${s.rofMul}（速く撃てる）`);

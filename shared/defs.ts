@@ -190,7 +190,7 @@ export const ITEMS: Record<string, ItemDef> = {
   booster_blink: { id: 'booster_blink', name: 'ブリンクドライブ', weight: PART_KG, price: 230, part: 'booster', desc: 'ブーストを押すと、進んでいる方向へ一瞬で飛び出す（エネルギー40。Nova Drift のブリンク）', stats: { dash: 1300 } },
   // ===== 追加のカスタム部品 =====
   cus_turret: { id: 'cus_turret', name: '自動砲塔', weight: PART_KG, price: 180, part: 'cus', desc: '近くの敵を自動で撃つ小さな砲塔（Diep.io のオート砲・Starsector の自動砲台）', stats: { autoDmg: 6, autoCd: 0.5, autoRange: 600 } },
-  cus_regen: { id: 'cus_regen', name: '自己修復ナノマシン', weight: PART_KG, price: 170, part: 'cus', desc: '戦闘が終わると（攻撃した・受けたから8秒）HPが毎秒3回復（Everspace のナノボット）', stats: { regen: 3 } },
+  cus_regen: { id: 'cus_regen', name: '自己修復ナノマシン', weight: PART_KG, price: 170, part: 'cus', desc: '応急修理: 戦闘が終わると（攻撃した・受けたから8秒）HPがゆっくり回復。最大HPの40%までしか戻らず、1回の出撃で直せるのは最大HPの25%まで（拠点に戻るとまた使える）', stats: { regen: 0.6 } },
   cus_magnet: { id: 'cus_magnet', name: '回収マグネット', weight: PART_KG, price: 120, part: 'cus', desc: '近く（220）のドロップ品を自動で回収（Everspace 2 のトラクタービーム）', stats: { magnet: 220 } },
   cus_amp: { id: 'cus_amp', name: '火力増幅器', weight: PART_KG, price: 160, part: 'cus', desc: '全武器の威力×1.15', stats: { dmgMul: 1.15 } },
   cus_overclock: { id: 'cus_overclock', name: '火器オーバークロック', weight: PART_KG, price: 160, part: 'cus', desc: '全武器の連射間隔×0.85（速く撃てる）', stats: { rofMul: 0.85 } },
@@ -425,6 +425,8 @@ export const BOX_REVEAL_MIN = 5;  // 攻撃されて偽装が解けてから、�
 /** トレーディングポストの日替わりショップ。日本時間の0時に入れ替わる。基本の品は毎日ある */
 export const SHOP_ALWAYS = ['ammo_missile', 'ammo_mine', 'ammo_torpedo', 'repair_kit', 'fuel_can', 'energy_cell', 'laser_mk1', 'engine_std', 'booster_std', 'flare'];
 export const shopDay = (now = Date.now()) => Math.floor((now + 9 * 3600_000) / 86400_000);
+/** 自己修復ナノマシン: 最大HPのこの割合までしか戻さない・1回の出撃で直せる量（最大HPに対する割合）。本格的な回復は修理キットか拠点で */
+export const REGEN_CAP = 0.4, REGEN_POOL = 0.25;
 export const shopPrice = (def: string) => ITEMS[def]?.buy ?? Math.round((ITEMS[def]?.price ?? 0) * 10);   // 店は高め（売値の約10倍）
 export function dailyShop(day = shopDay()): string[] {
   const pool = Object.values(ITEMS).filter(i => i.part && !SHOP_ALWAYS.includes(i.id) && i.price > 0).map(i => i.id).sort();
@@ -527,7 +529,7 @@ const DESC: Record<string, string> = {
   warp_drive: 'ブーストを押すと約2秒エネルギーをため、機首の向きへ一定の距離を瞬間移動する。ためている間は行き先とルートが表示される。壁や小惑星はすり抜けない',
   booster_blink: 'ブーストを押すと、進んでいる方向へ一瞬で飛び出す（Nova Drift のブリンク）。押し続けても加速はしない',
   cus_turret: '近くの敵を自動で撃つ小さな砲塔（Diep.io のオート砲）。自分の向きと関係なく撃つ',
-  cus_regen: '戦闘が終わると、HPが少しずつ回復する（Everspace のナノボット）',
+  cus_regen: '戦闘が終わると、HPをゆっくり応急修理する（最大HPの40%まで・1回の出撃で最大HPの25%まで）',
   cus_magnet: '近くのドロップ品を自動で吸い寄せて回収する（Everspace 2 のトラクタービーム）',
   cus_amp: '付けている全部の武器の威力が上がる',
   cus_overclock: '付けている全部の武器の連射が速くなる',

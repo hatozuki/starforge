@@ -500,8 +500,11 @@ assert.equal((await import('../server/rules.json', { with: { type: 'json' } })).
   { // 自己修復ナノマシン: 戦闘中は回復せず、戦闘が終わると毎秒回復する
     const eq0 = { ...A.equip }; A.equip = { ...A.equip, cusL: 'cus_regen' }; (w as any).recalc(A);
     A.hp = A.st.hp - 50; A.fight = 3; for (let i = 0; i < 30; i++) w.step(); assert.equal(Math.round(A.hp), Math.round(A.st.hp - 50), '戦闘中に回復した');
-    A.fight = 0; const h0 = A.hp; for (let i = 0; i < 60; i++) w.step(); assert.ok(A.hp > h0 + 3, `回復しない ${h0}→${A.hp}`);
-    A.equip = eq0; (w as any).recalc(A); A.hp = A.st.hp; ok('自己修復ナノマシンは戦闘が終わるとHPを毎秒回復する（戦闘中は止まる）'); }
+    A.fight = 0; A.regenUsed = 0; A.hp = A.st.hp * 0.1; const h0 = A.hp; for (let i = 0; i < 90; i++) w.step(); assert.ok(A.hp > h0 + 0.5, `回復しない ${h0}→${A.hp}`); assert.ok(A.hp < h0 + 5, '速すぎる');
+    for (let i = 0; i < 30 * 600; i++) { A.fight = 0; (w as any).partEffects?.(A, A.room, Date.now(), false); if (i % 300 === 0) w.step(); }
+    assert.ok(A.hp <= A.st.hp * 0.4 + 0.01 && A.regenUsed <= A.st.hp * 0.25 + 0.01, `上限を超えた ${A.hp}/${A.st.hp} used ${A.regenUsed}`);
+    const capped = A.hp; A.hp = A.st.hp * 0.3; A.regenUsed = A.st.hp * 0.25; for (let i = 0; i < 90; i++) w.step(); assert.ok(A.hp <= A.st.hp * 0.3 + 0.01, '出撃ごとの上限'); void capped;
+    A.equip = eq0; (w as any).recalc(A); A.hp = A.st.hp; A.regenUsed = 0; ok('自己修復ナノマシンは戦闘が終わるとゆっくり回復（最大HPの40%まで・1回の出撃で25%まで、戦闘中は止まる）'); }
   assert.ok(store.achievedOf(A.acc).includes('lv_10')); assert.ok(store.skinsOf(A.acc).includes(ACHIEVEMENTS.find(x => x.id === 'lv_10')!.skin)); ok('実績（レベル10）を達成すると専用スキンがもらえる');
   // スキンを選ぶ
   const own = store.skinsOf(A.acc)[0]; w.act(A, { t: 'act', k: 'skin', id: own } as any); assert.equal(store.skinSel(A.acc), own); assert.equal(A.skin, own);
