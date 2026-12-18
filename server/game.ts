@@ -31,7 +31,7 @@ const HOLD_TICKS = 15;
 export interface Player extends ShipState {
   dev?: string;   // 遊んでいる端末 PC / MO
   kind: 1; id: number; acc: number; name: string; color: string; room: Room;
-  hp: number; inv: number; alive: boolean; rs: number; wcd: Record<string, number>; flareCd: number; stun: number;
+  hp: number; inv: number; alive: boolean; rs: number; wcd: Record<string, number>; chg?: Record<string, number>; flareCd: number; stun: number;
   cargo: Cargo; ammo: Cargo; safe: Cargo; equip: Equip; st: ShipStats; home: number; docked: boolean; fac: FacKind | ''; openBox: number; fuelLoad: number;
   inputs: Input[]; last: Input; ack: number; combat: number; conn: Conn | null; dcAt: number; ev: GameEvent[];
   knownB: Set<number>; knownP: Set<number>; team: number; saveT: number; chatT: number; warnT: number; lastHitBy: number; credit: number; starve: number; owed?: number; idle?: number; rttMs?: number; bp?: number; /** 撃墜された時に残ったロストボックス（ドロップ品） */ lost?: { room: Room; id: number; x: number; y: number; exp: number; d: number }; pdCd?: number; autoT?: number; magT?: number; useCd?: Record<string, number>; openDrop?: number; /** 直してもらう必要がある名前・ID（あれば遊べない） */ fix?: { name?: string; id?: string }; renameT?: number; /** レベル・選んだスキン（輝く個体か）・出撃してからの撃墜数（ミシックの進化） */ lvl?: number; skin?: number; shiny?: boolean; streak?: number; /** 連れているペット（-1 なし） */ pet?: number; /** この出撃で自己修復が直した量 */ regenUsed?: number; /** シールドの残り（undefined=満タン）・割れているか・最後に攻撃を受けた時刻 */ sh?: number; shBroke?: boolean; hitAt?: number; token?: string; lagMs?: number; /** セーフティに入った時刻・透明化しているか */ safeIn?: number; cloak?: boolean; /** ワープ: ためている残り秒・前にブーストを押していたか・次に使えるまで */ /** 戦闘中（攻撃した・受けた）の残り秒。この間は回復・燃料補給ができない */ fight?: number; /** 拠点の外で使った回数（修理キット・燃料缶）。拠点に戻ると0 */ uses?: { heal: number; fuel: number }; /** 過去の位置（弾の当たり判定の巻き戻し用） */ tr?: Float32Array; warpT?: number; warpEnd?: number; wbp?: number; warpCd?: number;
@@ -1108,8 +1108,18 @@ export class World {
     for (const k in p.wcd) p.wcd[k] = Math.max(0, p.wcd[k] - DT);
     // 武器の種類ごとにボタンが1つ。押されたボタンの武器を、付けている枠からそれぞれ撃つ
     weaponGroups(p.equip).forEach((g, gi) => {
-      if (!(i.w & (1 << gi)) || !canFire) return;
-      for (const slot of g.slots) if ((p.wcd[slot] ?? 0) <= 0) this.fireSlot(p, slot, p.equip[slot] ?? g.def, i, now);
+      const chg = (p.chg ??= {});
+      if (!(i.w & (1 << gi)) || !canFire) { for (const slot of g.slots) delete chg[slot]; return; }
+      for (const slot of g.slots) {
+        if ((p.wcd[slot] ?? 0) > 0) continue;
+        const def = p.equip[slot] ?? g.def, ch = item(def)?.stats?.charge;
+        if (ch) {   // ためる武器（レールガン）: 押し続けてためてから撃つ。ため始めを周りに知らせて、光と音を出してもらう
+          if (chg[slot] === undefined) { chg[slot] = 0; this.near(room, p, { k: 'rch', id: p.id, s: slot === 'atkL' ? -1 : slot === 'atkR' ? 1 : 0, t: ch }); }
+          chg[slot] += DT; if (chg[slot] + 1e-6 < ch) continue;
+          delete chg[slot];
+        }
+        this.fireSlot(p, slot, def, i, now);
+      }
     });
     // 後部のフレア: 近づいてきたミサイルを自動で撃ち落とす
     p.flareCd = Math.max(0, p.flareCd - DT);

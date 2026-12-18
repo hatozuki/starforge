@@ -68,7 +68,7 @@ export interface PartStats {
   addCargo?: number; addBank?: number; addTank?: number; addSlots?: number; addBankSlots?: number; addTankSlots?: number; radar?: number; turnMul?: number; addEquipKg?: number;
   // ---- 弾の特徴 ----
   /** 1回に出る弾の数。twin なら平行に並べる、そうでなければ扇形に広げる */ pellets?: number; twin?: boolean;
-  /** 貫通して当たる数 */ pierce?: number; /** 当たる・届くと爆発する範囲 */ aoe?: number;
+  /** 貫通して当たる数 */ pierce?: number; /** 撃つ前にためる秒（ボタンを押し続けるとためてから撃つ） */ charge?: number; /** 当たる・届くと爆発する範囲 */ aoe?: number;
   /** 当たると止める秒 */ stunHit?: number; /** カスタム枠を増やす数（カスタム増設ユニット） */ addCus?: number; /** ワープの距離・ためる秒 */ warp?: number; warpCharge?: number; /** 当たった相手から近くの敵へ連鎖する数 */ chain?: number;
   // ---- 防御 ----
   /** バリアの耐久（標準35） */ shieldHp?: number; /** 受けたダメージの一部を相手へ返す割合 */ reflect?: number; /** 防いだダメージの一部をブーストのエネルギーにする割合 */ absorb?: number;
@@ -145,8 +145,8 @@ export const ITEMS: Record<string, ItemDef> = {
     stats: { kind: 'bullet', pellets: 6, dmg: 5, cd: 0.75, speed: 850, spread: 0.32, life: 0.42 } },
   twin_laser: { id: 'twin_laser', name: 'ツインレーザー', weight: PART_KG, price: 120, part: 'atk', desc: '2本のレーザーを平行に撃つ（Starblast の連装）',
     stats: { kind: 'bullet', pellets: 2, twin: true, dmg: 6, cd: 0.15, speed: 950, spread: 0.01, life: 0.9 } },
-  railgun: { id: 'railgun', name: 'レールガン', weight: PART_KG, price: 180, part: 'atk', desc: '遠くまで一瞬で届き、3体まで貫通する重い一撃（Everspace 2・Nova Drift）',
-    stats: { kind: 'bullet', pierce: 3, dmg: 42, cd: 1.5, speed: 2100, spread: 0, life: 0.75 } },
+  railgun: { id: 'railgun', name: 'レールガン', weight: PART_KG, price: 180, part: 'atk', desc: '押し続けると0.4秒エネルギーをためて、遠くまで一瞬で届く極太の光線を撃つ。3体まで貫通する重い一撃（Everspace 2・Nova Drift）',
+    stats: { kind: 'bullet', pierce: 3, dmg: 46, cd: 1.15, charge: 0.4, speed: 2600, spread: 0, life: 0.62 } },
   flak: { id: 'flak', name: 'フラック砲', weight: PART_KG, price: 140, part: 'atk', desc: '当たるか届くと炸裂し、周りもまとめて傷つける（Everspace 2・Nova Drift のフラック）',
     stats: { kind: 'bullet', aoe: 110, dmg: 12, cd: 0.7, speed: 800, spread: 0.04, life: 0.55 } },
   plasma_cannon: { id: 'plasma_cannon', name: 'プラズマ砲', weight: PART_KG, price: 170, part: 'atk', desc: '遅いが大きなプラズマ弾。当たると爆発する',

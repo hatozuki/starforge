@@ -44,6 +44,7 @@ export function effectLines(it: ItemDef): string[] {
       L.push(`撃つ間隔 ${n1(s.cd ?? 0)}秒（1秒に約${n1(1 / (s.cd || 1))}回）→ 全部当たると毎秒 約${Math.round(dps(it))}ダメージ`);
       L.push(`射程 約${Math.round((s.speed ?? 0) * (s.life ?? 0))}（弾の速さ ${s.speed}）${(s.spread ?? 0) >= 0.1 ? '。弾が散らばる' : ''}`);
       if (s.pierce) L.push(`敵を${s.pierce}体まで貫通する`);
+      if (s.charge) L.push(`押し続けると${s.charge}秒ためてから撃つ`);
       if (s.aoe) L.push(`当たると半径${s.aoe}が爆発し、周りの敵にも威力の60%${it.base === 'flak' || it.id === 'flak' ? '。当たらなくても射程の端で炸裂（80%）' : ''}`);
       if (s.chain) L.push(`当たると近くの敵へ電撃が${s.chain}回まで飛び移る（1回ごとに威力70%）`);
       if (s.stunHit) L.push(`当てた相手を${s.stunHit}秒止める（武器・ブーストが使えなくなる）`);

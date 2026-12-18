@@ -168,3 +168,68 @@ export function setCombat(v: number) {
   cur.combG.gain.setTargetAtTime(target, ctx.currentTime, target > cur.combG.gain.value ? 0.35 : 2.2);
 }
 export function vibrate(ms: number | number[]) { if (settings.snd.vibrate && navigator.vibrate) try { navigator.vibrate(ms); } catch { /* 振動できない端末 */ } }
+
+// ---- レールガン（その場で作る音）: ため「きゅいーーん」と、撃つ「じゅどーーん」 ----
+let noiseBuf: AudioBuffer | null = null, railLive = 0;
+function noise() {
+  if (noiseBuf || !ctx) return noiseBuf!;
+  const n = Math.round(ctx.sampleRate * 1.6); noiseBuf = ctx.createBuffer(1, n, ctx.sampleRate); const d = noiseBuf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+  return noiseBuf;
+}
+/** 距離による音量と左右（届かないときは null） */
+function place(x?: number, y?: number): { g: number; out: AudioNode } | null {
+  if (!ctx || ctx.state !== 'running') return null;
+  let g = 1, p = 0;
+  if (x !== undefined && y !== undefined) {
+    const dx = x - listener.x, dy = y - listener.y, d = Math.hypot(dx, dy);
+    if (d > 2200) return null; g = Math.pow(1 - d / 2200, 1.5); p = Math.max(-0.8, Math.min(0.8, dx / 900)); if (g < 0.03) return null;
+  }
+  let out: AudioNode = sfxG;
+  if (p && ctx.createStereoPanner) { const pn = ctx.createStereoPanner(); pn.pan.value = p; pn.connect(sfxG); out = pn; setTimeout(() => pn.disconnect(), 3000); }
+  return { g, out };
+}
+/** ため始めの音。dur 秒かけて高く・大きくなる。返す関数で途中でやめられる */
+export function railCharge(dur: number, x?: number, y?: number): () => void {
+  const P = place(x, y); if (!P || !ctx) return () => {};
+  const c = ctx, t = c.currentTime, end = t + dur;
+  const m = c.createGain(); m.gain.setValueAtTime(0.0001, t); m.gain.exponentialRampToValueAtTime(0.26 * P.g, end); m.connect(P.out);
+  const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 3; bp.frequency.setValueAtTime(500, t); bp.frequency.exponentialRampToValueAtTime(5200, end); bp.connect(m);
+  const o1 = c.createOscillator(), o2 = c.createOscillator(), o3 = c.createOscillator();
+  o1.type = 'sawtooth'; o1.frequency.setValueAtTime(160, t); o1.frequency.exponentialRampToValueAtTime(2400, end);
+  o2.type = 'square'; o2.frequency.setValueAtTime(323, t); o2.frequency.exponentialRampToValueAtTime(4850, end);
+  o3.type = 'sine'; o3.frequency.setValueAtTime(640, t); o3.frequency.exponentialRampToValueAtTime(7400, end);
+  const g2 = c.createGain(); g2.gain.value = 0.35; o2.connect(g2).connect(bp); o1.connect(bp); const g3 = c.createGain(); g3.gain.value = 0.5; o3.connect(g3).connect(m);
+  // 揺れ（だんだん速くなる「きゅいぃぃ」）
+  const lfo = c.createOscillator(), ld = c.createGain(); lfo.frequency.setValueAtTime(7, t); lfo.frequency.exponentialRampToValueAtTime(46, end); ld.gain.setValueAtTime(20, t); ld.gain.linearRampToValueAtTime(140, end);
+  lfo.connect(ld); ld.connect(o1.frequency); ld.connect(o3.frequency);
+  const all = [o1, o2, o3, lfo]; all.forEach(o => o.start(t));
+  let done = false;
+  const stop = (fade = 0.05) => {
+    if (done) return; done = true; const n = c.currentTime;
+    m.gain.cancelScheduledValues(n); m.gain.setValueAtTime(Math.max(0.0001, m.gain.value), n); m.gain.exponentialRampToValueAtTime(0.0001, n + fade);
+    all.forEach(o => o.stop(n + fade + 0.02)); setTimeout(() => m.disconnect(), (fade + 0.2) * 1000);
+  };
+  setTimeout(() => stop(0.03), dur * 1000 + 40);
+  return () => stop(0.06);
+}
+/** 撃った音。高い「バシッ」＋電気の「じゅ」＋重い「どーーん」＋長い残響 */
+export function railFire(x?: number, y?: number, big = 1) {
+  if (railLive >= 4) return;
+  const P = place(x, y); if (!P || !ctx) return;
+  const c = ctx, t = c.currentTime, G = P.g * big; railLive++; setTimeout(() => railLive--, 1600);
+  const nz = () => { const s = c.createBufferSource(); s.buffer = noise(); return s; };
+  const env = (peak: number, a: number, d: number) => { const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); g.connect(P.out); return g; };
+  // バシッ（はじける音）
+  { const s = nz(), hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 1800; s.connect(hp).connect(env(0.9 * G, 0.002, 0.09)); s.start(t, 0, 0.12); }
+  // じゅ（電気が走る）
+  { const o = c.createOscillator(), lp = c.createBiquadFilter(); o.type = 'sawtooth'; o.frequency.setValueAtTime(3400, t); o.frequency.exponentialRampToValueAtTime(90, t + 0.28); lp.type = 'lowpass'; lp.frequency.value = 7000; o.connect(lp).connect(env(0.32 * G, 0.004, 0.3)); o.start(t); o.stop(t + 0.36); }
+  // どーーん（低い音を少しひずませて重く）
+  { const o = c.createOscillator(), ws = c.createWaveShaper(), cv = new Float32Array(256); for (let i = 0; i < 256; i++) { const v = i / 128 - 1; cv[i] = Math.tanh(v * 3); } ws.curve = cv;
+    o.type = 'sine'; o.frequency.setValueAtTime(190, t); o.frequency.exponentialRampToValueAtTime(28, t + 1.0); o.connect(ws).connect(env(0.95 * G, 0.006, 1.25)); o.start(t); o.stop(t + 1.35); }
+  // ごごご（ゆれる残響）
+  { const s = nz(), lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(900, t); lp.frequency.exponentialRampToValueAtTime(120, t + 1.4); s.connect(lp).connect(env(0.7 * G, 0.01, 1.45)); s.start(t, 0.2, 1.5); }
+  // ーーーん（電気の余韻）
+  { const o = c.createOscillator(), v = c.createOscillator(), vd = c.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(1250, t); o.frequency.exponentialRampToValueAtTime(700, t + 0.9);
+    v.frequency.value = 23; vd.gain.value = 40; v.connect(vd).connect(o.frequency); o.connect(env(0.09 * G, 0.03, 0.85)); o.start(t); v.start(t); o.stop(t + 0.95); v.stop(t + 0.95); }
+}

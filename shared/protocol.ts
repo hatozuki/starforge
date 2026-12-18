@@ -65,6 +65,7 @@ export type GameEvent =
   | { k: 'rage'; x: number; y: number; r: number }
   | { k: 'zap'; x: number; y: number; x2: number; y2: number }
   | { k: 'heal'; x: number; y: number; id: number }
+  | { k: 'rch'; id: number; /** どの枠から（-1 左 0 中央 1 右） */ s: number; /** ためる秒 */ t: number }
   | { k: 'wch'; id: number; /** ため終わるまでの秒（0=やめた）・ワープの距離 */ t: number; d?: number }
   | { k: 'tp'; id: number; x: number; y: number; x2: number; y2: number }
   | { k: 'flare'; x: number; y: number; /** 機体の向き・撃った人 */ a?: number; id?: number }

@@ -25,6 +25,7 @@ import { FX_LIFE, shotLook, styleShot, type ShotSkin } from './shots';
 import { drawWarp, warpActive, warpCharge, warpDone, warpJump } from './warp';
 import { closeCodex, codexOpen, openCodex, setEnemyArt, setupCodex } from './codex';
 import { Backdrop, FONT, FONT_HEAD, Fx, Muzzle, makeFxTextures } from './fx';
+import { Rail } from './railgun';
 import { comboOn, keyName, saveSettings, settings, onSettings } from './settings';
 import { engine as engineSnd, setCombat, setListener, setScene, sfx, unlockAudio, vibrate, type Sfx } from './audio';
 import { refreshGrowth, closeSettings, go as goSettings, openSettings, settingsOpen, setupSettings } from './setui';
@@ -313,7 +314,10 @@ function onSnap(s: SSnap) {
     if (e[1] === 2) {
       if (!bullets.has(id)) {
         const o = e[6] as number; bullets.set(id, { x: e[2] as number, y: e[3] as number, vx: e[4] as number, vy: e[5] as number, t0: t, own: o === S.myId, color: o ? pmeta.get(o)?.color ?? 'blue' : '', sk: o ? pmeta.get(o)?.skin : undefined, fx: (e[7] as number) || 0, seed: Math.random(), w: Number(e[8] ?? 0) / 100, ac: Number(e[9] ?? 0) / 100, life: e[10] !== undefined ? Number(e[10]) / 10 : 2.5 });
-        if (o !== S.myId) sfx(o ? 'shot_laser' : 'shot_enemy', { x: e[2] as number, y: e[3] as number, vol: o ? 0.6 : 0.7, rate: 0.9 + Math.random() * 0.15 });
+        if (o && o !== S.myId && e[7] === 3 && scene) {   // ほかの人のレールガン
+          for (const sd of [-1, 0, 1]) scene.rail.cancel('p' + o + ':' + sd);
+          const vx = e[4] as number, vy = e[5] as number; scene.rail.fire(e[2] as number, e[3] as number, Math.atan2(vy, vx), Math.hypot(vx, vy) * (e[10] !== undefined ? Number(e[10]) / 10 : 0.6), railCol(pmeta.get(o)?.skin), false, railBlocked);
+        } else if (o !== S.myId) sfx(o ? 'shot_laser' : 'shot_enemy', { x: e[2] as number, y: e[3] as number, vol: o ? 0.6 : 0.7, rate: 0.9 + Math.random() * 0.15 });
       }
     } else {
       if (e[1] === 1 && e.length > 9) { const raw = Number(e[12] ?? -1); pmeta.set(id, { color: String(e[10]), name: String(e[11]), skin: raw >= 1000 ? raw - 1000 : raw, shiny: raw >= 1000, lv: Number(e[13] ?? 1), dev: e[14] === 1 ? 'MO' : 'PC', pet: Number(e[15] ?? -1) }); }
@@ -458,6 +462,15 @@ function applyView() {
 }
 onSettings(applyView);
 const localCd: Record<string, number> = {};
+/** ためる武器（レールガン）の、ためている秒 */
+const localChg: Record<string, number> = {};
+/** レールガンの光の色（レジェンダリー以上のスキンはスキンの色） */
+const railCol = (skin?: number) => skin !== undefined && hasTracer(skin % 1000) ? skinGlow(skin) : 0x8fe8ff;
+/** 光線を止める壁・岩 */
+const railBlocked = (x: number, y: number) => (S.layout.kind === 'space' && !!propHit(x, y)) || S.layout.walls.some(w => x > w.x && x < w.x + w.w && y > w.y && y < w.y + w.h);
+/** 自分の機体の、各枠の砲口（見た目の位置） */
+const myMuzzle = (slot: string) => { if (!S.you?.alive) return null; const side = slot === 'atkL' ? -1 : slot === 'atkR' ? 1 : 0, x = me.x + corr.x, y = me.y + corr.y, c = Math.cos(me.a), sn = Math.sin(me.a);
+  return { x: x + c * (side ? 14 : 26) - sn * side * 22 + c * 8, y: y + sn * (side ? 14 : 26) + c * side * 22 + sn * 8, a: me.a }; };
 const localBullets: { look?: ShotSkin; pierce?: number; x: number; y: number; vx: number; vy: number; life: number; big?: boolean; spr?: Phaser.GameObjects.Image; fx?: number; life0?: number; seed?: number }[] = [];
 /** 操作を作って送る。タイマーは重い端末だと遅れるので、実際に経った時間ぶん（1/30秒ごとに1つ）まとめて作る。
  *  こうするとサーバーと画面で進む量が必ずそろい、引き戻し（ロールバック）が起きない */
@@ -559,12 +572,18 @@ function makeInput() {
     for (const k in localCd) localCd[k] -= DT;
     const canFire = !(S.layout.kind === 'space' && safeAt(me.x, me.y)) && !env.stunned;
     // 見た目だけの自弾（命中はサーバーが判定）。各枠の先端から、サーバーと同じ向きで出す
-    if (canFire) weaponGroups(S.prof.equip).forEach((g, gi) => {
-      if (!(w & (1 << gi))) return;
+    weaponGroups(S.prof.equip).forEach((g, gi) => {
+      if (!(w & (1 << gi)) || !canFire) { for (const slot of g.slots) if (localChg[slot] !== undefined) { delete localChg[slot]; scene?.rail.cancel('me' + slot); } return; }
       let shot: Sfx | null = null;
       for (const slot of g.slots) {
         const st = item(S.prof.equip[slot] ?? g.def)?.stats; if (st?.kind !== 'bullet') continue;
-        if ((localCd[slot] ?? 0) > 0) continue; localCd[slot] = (st.cd ?? 0.14) * (moveEnv().st.rofMul || 1);
+        if ((localCd[slot] ?? 0) > 0) continue;
+        if (st.charge) {   // レールガン: 押し続けてためてから撃つ（サーバーと同じ数え方）
+          if (localChg[slot] === undefined) { localChg[slot] = 0; scene?.rail.charge('me' + slot, st.charge, () => myMuzzle(slot), railCol(S.prof.skin)); }
+          localChg[slot] += DT; if (localChg[slot] + 1e-6 < st.charge) continue;
+          delete localChg[slot];
+        }
+        localCd[slot] = (st.cd ?? 0.14) * (moveEnv().st.rofMul || 1);
         const side = slot === 'atkL' ? -1 : slot === 'atkR' ? 1 : 0, c = Math.cos(me.a), sn = Math.sin(me.a);
         const ox = me.x + c * (side ? 14 : 26) - sn * side * 22, oy = me.y + sn * (side ? 14 : 26) + c * side * 22;
         const base = st.aim ? t : me.a, n = Math.max(1, st.pellets ?? 1), sp = st.speed ?? 900;
@@ -574,6 +593,7 @@ function makeInput() {
           const px = st.twin ? -Math.sin(base) * off * 9 : 0, py = st.twin ? Math.cos(base) * off * 9 : 0;
           localBullets.push({ pierce: st.pierce ?? 0, x: ox + Math.cos(aa) * 6 + px, y: oy + Math.sin(aa) * 6 + py, vx: Math.cos(aa) * sp + me.vx * 0.3, vy: Math.sin(aa) * sp + me.vy * 0.3, life: st.life ?? 0.9, big: (st.dmg ?? 8) >= 20 || !!st.aoe, fx: bulletFx(S.prof.equip[slot] ?? g.def), life0: st.life ?? 0.9, seed: Math.random() });
         }
+        if (st.charge) { scene?.rail.fire(ox + Math.cos(base) * 8, oy + Math.sin(base) * 8, base, sp * (st.life ?? 0.9), railCol(S.prof.skin), true, railBlocked); continue; }
         shot = (st.dmg ?? 8) >= 20 ? 'shot_heavy' : 'shot_laser';
         scene?.muzzle.flash(ox + Math.cos(base) * 8, oy + Math.sin(base) * 8, hasTracer(S.prof.skin) ? skinGlow(S.prof.skin!) : bulletFx(S.prof.equip[slot] ?? g.def) === 1 ? 0xffa040 : 0xcfeeff, (st.dmg ?? 8) >= 20 ? 0.5 : 0.32);   // 銃口の光
       }
@@ -732,7 +752,7 @@ class Space extends Phaser.Scene {
   views = new Map<number, View>();
   propObjs = new Map<number, Phaser.GameObjects.Image[]>(); propT = 0;
   roomObjs: Phaser.GameObjects.GameObject[] = [];
-  mePet: PetInst | null = null; bg!: Backdrop; fx!: Fx; wasBoost = false; meShadow!: Phaser.GameObjects.Image; muzzle!: Muzzle; warpG!: Phaser.GameObjects.Graphics; spin: Phaser.GameObjects.Image[] = [];
+  mePet: PetInst | null = null; bg!: Backdrop; fx!: Fx; wasBoost = false; meShadow!: Phaser.GameObjects.Image; muzzle!: Muzzle; rail!: Rail; warpG!: Phaser.GameObjects.Graphics; spin: Phaser.GameObjects.Image[] = [];
   meSpr!: Phaser.GameObjects.Image; meFlame!: Phaser.GameObjects.Image; meRing!: Phaser.GameObjects.Graphics; aimG!: Phaser.GameObjects.Graphics;
   meFx: SkinFxInst | null = null; meFxSkin = -2;
   dLabels: { d: typeof DUNGEONS[number]; t: Phaser.GameObjects.Text; s: Phaser.GameObjects.Image }[] = [];
@@ -754,7 +774,7 @@ class Space extends Phaser.Scene {
     // 加算合成で画面の透明度（アルファ）を変えない。標準のままだと、爆発やエンジンの光の絵の四角い範囲だけ背景の見え方が変わり、薄い四角い枠が出る
     { const r = this.renderer as Phaser.Renderer.WebGL.WebGLRenderer; if (r.gl) { const gl = r.gl; r.blendModes[Phaser.BlendModes.ADD].func = [gl.ONE, gl.ONE, gl.ZERO, gl.ONE]; } }
     this.makeTextures();
-    this.bg = new Backdrop(this, STATIONS, TOUCH); this.fx = new Fx(this); this.muzzle = new Muzzle(this);
+    this.bg = new Backdrop(this, STATIONS, TOUCH); this.fx = new Fx(this); this.muzzle = new Muzzle(this); this.rail = new Rail(this, this.fx.sparks);
     this.anims.create({ key: 'boom', frames: this.anims.generateFrameNumbers('boom', { start: 0, end: 7 }), frameRate: 18, hideOnComplete: true });
     this.aimG = this.add.graphics().setDepth(5);
     this.meRing = this.add.graphics().setDepth(6);
@@ -805,7 +825,7 @@ class Space extends Phaser.Scene {
     makeFxTextures(this);   // 背景・天体・ステーション・施設・入口の絵（fx.ts）
   }
   applyGfx() {
-    const G = settings.gfx; this.bg?.setSimple(G.bg === 'simple'); if (this.fx) { this.fx.level = G.particles; this.fx.shake = G.shake; }
+    const G = settings.gfx; this.bg?.setSimple(G.bg === 'simple'); if (this.fx) { this.fx.level = G.particles; this.fx.shake = G.shake; } if (this.rail) { this.rail.level = G.particles; this.rail.shake = G.shake; }
     for (const v of this.views.values()) if (v.t === 1) v.label?.setVisible(G.names);
   }
   /** 部屋（宇宙・ダンジョン・コロシアム）の地形を作り直す */
@@ -1065,7 +1085,7 @@ class Space extends Phaser.Scene {
       bl.spr.setPosition(bx, by);
       if (bl.fx) { const L = FX_LIFE[bl.fx]; if (L && age > L) { bl.spr.destroy(); bullets.delete(id); continue; } const [jx, jy] = styleShot(bl.spr, bl.fx, L ? age / L : 0.5, bl.seed ?? 0, ba, bl.look); bl.spr.setPosition(bx + jx, by + jy); }
     }
-    this.muzzle.update(dt);
+    this.muzzle.update(dt); this.rail.update(dt);
     for (let n = localBullets.length - 1; n >= 0; n--) {
       const lb = localBullets[n]; lb.x += lb.vx * dt; lb.y += lb.vy * dt; lb.life -= dt;
       if (!lb.spr) { const L = shotLook(this, lb.fx ?? 0, S.prof.skin, `laser_${S.color}`); lb.look = L.sk; lb.spr = this.add.image(lb.x, lb.y, L.tex).setScale(lb.big ? 1.3 : 0.8).setDepth(5).setBlendMode(Phaser.BlendModes.ADD); if (L.tint !== undefined) lb.spr.setTint(L.tint); }
@@ -1095,6 +1115,8 @@ class Space extends Phaser.Scene {
       if (e.k === 'chat') sfx('chat');
       if (e.k === 'msg' && e.m.includes('発見')) sfx('discover');
       if (e.k === 'boom' || e.k === 'kill') { const sz = e.k === 'kill' || ('big' in e && e.big) ? 1.7 : 1; this.add.sprite(e.x, e.y, 'boom').setScale(sz).setDepth(8).setBlendMode(Phaser.BlendModes.ADD).play('boom'); this.fx.boom(e.x, e.y, sz, near); if ('sk' in e && e.sk !== undefined) killFx(this, e.x, e.y, e.sk); }
+      else if (e.k === 'rch') { if (e.id !== S.myId) { const id = e.id, sd = e.s; this.rail.charge('p' + id + ':' + sd, e.t, () => { const v = this.views.get(id); if (!v || !v.spr.visible) return null; const a = v.spr.rotation, c = Math.cos(a), sn = Math.sin(a);
+        return { x: v.spr.x + c * (sd ? 22 : 34) - sn * sd * 22, y: v.spr.y + sn * (sd ? 22 : 34) + c * sd * 22, a }; }, railCol(pmeta.get(id)?.skin)); } }
       else if (e.k === 'wch') { warpCharge(e.id, e.t, e.d); if (e.t > 0 && e.id === S.myId) sfx('shield', { rate: 0.5, vol: 0.5 }); }
       else if (e.k === 'tp') { warpDone(e.id); warpJump(this, e.x, e.y, e.x2, e.y2, e.id === S.myId); if (e.id === S.myId) { me.x = e.x2; me.y = e.y2; } }
       else if (e.k === 'warp') { warpFx(this, e.x, e.y, e.sk); sfx('discover', { x: e.x, y: e.y, rate: 1.4, vol: 0.6 }); }

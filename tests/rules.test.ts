@@ -702,7 +702,7 @@ assert.equal((await import('../server/rules.json', { with: { type: 'json' } })).
   const mk = (x: number) => { const id = 900000 + x; sp.enemies.set(id, { kind: 3, id, x, y: A.y, vx: 0, vy: 0, a: 0, hp: 500, max: 500, cds: [9, 9, 9], t: 0, gr: 0, sp: 0, blink: 0, shielded: false, spin: 0, lvl: 1, hx: x, hy: A.y, phase: 0, stun: 9 } as any); return sp.enemies.get(id)!; };
   const e1 = mk(A.x + 200), e2 = mk(A.x + 320), eq0 = A.equip.atkC;
   A.equip.atkC = 'railgun'; (w as any).recalc(A); A.a = 0; A.wcd = {};
-  for (let i = 0; i < 12; i++) { hold(A, { a: 0, w: 1 }); w.step(); e1.x = A.x + 200; e2.x = A.x + 320; e1.y = e2.y = A.y; }
+  for (let i = 0; i < 24; i++) { hold(A, { a: 0, w: 1 }); w.step(); e1.x = A.x + 200; e2.x = A.x + 320; e1.y = e2.y = A.y; }
   A.equip.atkC = eq0; (w as any).recalc(A);
   assert.ok(e1.hp < 500 && e2.hp < 500); ok('レールガンは2体を貫通する'); sp.enemies.clear();
   // 修理キット
