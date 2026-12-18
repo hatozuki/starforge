@@ -199,7 +199,7 @@ export function itemInfo(key: string): HTMLElement {
   if (it.part && r !== undefined && r > 0) {   // レア度の安全レベル（足りないと撃墜された時に落とす）
     const ok = safeFor(r, S.prof?.lv ?? 1);
     box.append(el('p', { class: ok ? 'note safeok' : 'note safeng' }, ok ? `✓ 安全レベル ${RARITY_LV[r]}（撃墜されても落とさない）`
-      : `⚠ 安全レベル ${RARITY_LV[r]}（いまLv${S.prof?.lv ?? 1}）: 撃墜されると、装備中でもメモリーバンクの中でも落としてしまう`));
+      : `⚠ 安全レベル ${RARITY_LV[r]}（いまLv${S.prof?.lv ?? 1}）: 撃墜されると、装備中でもメモリーバンクの中でも30%の確率で落としてしまう`));
   }
   box.append(el('p', { class: 'iplace' }, '📍 ' + placeOf(key)));
   if (it.desc) box.append(el('p', { class: 'idesc' }, it.desc));

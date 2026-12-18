@@ -669,7 +669,7 @@ export class World {
     const r = item(key)?.rarity; if (r === undefined) return;
     if (r >= 3) this.progress(p, 'epic', 1, true);
     if (r >= 4) this.progress(p, 'legend', 1, true);
-    if (!safeFor(r, p.lvl ?? 1)) p.ev.push({ k: 'msg', m: `注意: ${RARITY[r]}はレベル${RARITY_LV[r]}未満だと、撃墜された時に落としてしまいます（メモリーバンクの中でも）` });
+    if (!safeFor(r, p.lvl ?? 1)) p.ev.push({ k: 'msg', m: `注意: ${RARITY[r]}はレベル${RARITY_LV[r]}未満だと、撃墜された時に30%の確率で落としてしまいます（メモリーバンクの中でも）` });
   }
   /** スキンを選ぶ（-1 で機体カラーの標準） */
   private setSkin(p: Player, id: number) {
@@ -1556,13 +1556,18 @@ export class World {
     for (const [def, q] of Object.entries(v.cargo)) { const n = Math.floor(q * rules.cargoDropRate); if (n > 0) { drop[def] = n; this.store.log(v.acc, def, n, 'cargo', 'wreck', 'killed'); } }
     for (const [def, q] of Object.entries(v.ammo)) { const n = Math.floor(q * rules.ammoDropRate); if (n > 0) { drop[def] = (drop[def] ?? 0) + n; v.ammo[def] = q - n; if (!v.ammo[def]) delete v.ammo[def]; this.store.log(v.acc, def, n, 'ammo', 'wreck', 'killed'); } }
     v.cargo = {};
-    // レベルが足りないレア度の部品は、装備中でもメモリーバンクの中でも落としてしまう
-    const lost: string[] = [], lv = v.lvl ?? 1;
+    // レベルが足りないレア度の部品は、装備中でもメモリーバンクの中でも、1つずつ30%の確率で落としてしまう
+    const lost: string[] = [], lv = v.lvl ?? 1, P = (rules as any).unsafeDropChance ?? 0.3;
     for (const [slot, def] of Object.entries(v.equip) as [Slot, string][]) {
-      if (def && !safeFor(item(def)?.rarity, lv)) { delete v.equip[slot]; this.store.setEquip(v.acc, slot, null); drop[def] = (drop[def] ?? 0) + 1; lost.push(def); this.store.log(v.acc, def, 1, `equip:${slot}`, 'wreck', 'killed-unsafe'); }
+      if (def && !safeFor(item(def)?.rarity, lv) && Math.random() < P) { delete v.equip[slot]; this.store.setEquip(v.acc, slot, null); drop[def] = (drop[def] ?? 0) + 1; lost.push(def); this.store.log(v.acc, def, 1, `equip:${slot}`, 'wreck', 'killed-unsafe'); }
     }
     for (const [def, q] of Object.entries(v.safe)) {
-      if (q > 0 && !safeFor(item(def)?.rarity, lv)) { delete v.safe[def]; drop[def] = (drop[def] ?? 0) + q; lost.push(def); this.store.log(v.acc, def, q, 'safe', 'wreck', 'killed-unsafe'); }
+      if (q > 0 && !safeFor(item(def)?.rarity, lv)) {
+        let n = 0; for (let k = 0; k < q; k++) if (Math.random() < P) n++;
+        if (!n) continue;
+        if (n >= q) delete v.safe[def]; else v.safe[def] = q - n;
+        drop[def] = (drop[def] ?? 0) + n; lost.push(def); this.store.log(v.acc, def, n, 'safe', 'wreck', 'killed-unsafe');
+      }
     }
     this.store.tx(() => { this.store.setLoc(v.acc, 'cargo', v.cargo); this.store.setLoc(v.acc, 'ammo', v.ammo); this.store.setLoc(v.acc, 'safe', v.safe); this.store.savePos(v.acc, null, null, 0, v.fuel); });
     if (lost.length) v.ev.push({ k: 'msg', m: `レベルが足りない部品を落とした: ${lost.map(d => `${itemName(d)}［${RARITY[item(d)?.rarity ?? 0]}］`).join('、')}` });

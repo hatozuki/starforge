@@ -64,7 +64,7 @@ function slotCell(slot: Slot) {
   const b = el('button', { class: 'cell eq k-' + kind + (cur ? ' full' : ''), title: `${SLOT_JA[slot]}${cur ? '：' + itemName(cur) + (rr !== undefined ? `［${RARITY[rr]}］` : '') : '（空き）'}`, 'aria-label': `${SLOT_JA[slot]} ${cur ? itemName(cur) : '空き'}`,
     style: rr !== undefined ? `border-color:${RARITY_COLOR[rr]};box-shadow:inset 0 -3px 0 ${RARITY_COLOR[rr]}` : undefined },
     cur ? el('img', { src: icon(cur, itemName(cur)), alt: '' }) : el('i', { class: 'ki' }, KIND_JA[kind].slice(0, 1)));
-  if (cur && !safeFor(rr, S.prof.lv ?? 1)) { b.classList.add('unsafe'); b.append(el('span', { class: 'unsafe-m', title: `安全レベル${RARITY_LV[rr!]}未満: 撃墜されると落とします` }, '!')); }
+  if (cur && !safeFor(rr, S.prof.lv ?? 1)) { b.classList.add('unsafe'); b.append(el('span', { class: 'unsafe-m', title: `安全レベル${RARITY_LV[rr!]}未満: 撃墜されると30%の確率で落とします` }, '!')); }
   if (cur) pickCell(b, cur, 'equip', slot);
   dropZone(b, 'equip', slot, () => pickPart(slot));   // 何も選んでいないときに空の枠を押す → 付けられる部品の一覧
   return el('div', { class: 'slotw' }, b, kind === 'chip' ? null : el('small', {}, `${cur ? PART_KG.toFixed(1) : '0.0'}kg`));

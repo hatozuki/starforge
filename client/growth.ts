@@ -240,8 +240,8 @@ export function growthPage(body: HTMLElement) {
   body.append(el('p', { class: 'note' }, `毎レベル: クレジット（20＋レベル×10）・燃料のもち +0.3%。約3レベルごとに基礎体力 +1。5レベルごとにスキン、ほかにも Lv3〜96 でスキン30種・Lv2〜99 でペット30匹（届いたレベルの分は後からでも自動でもらえます）。スキンは敵（${SKIN_DROP.enemy * 100}%）・ボス（${SKIN_DROP.boss * 100}%）・宝箱（${SKIN_DROP.chest * 100}%）からも出ます。`));
   body.append(el('h3', { class: 'skser' }, el('span', {}, 'レア度の安全レベル')));
   body.append(el('div', { class: 'safetbl' }, ...RARITY.map((r, i) => el('div', { class: lv >= RARITY_LV[i] ? 'ok' : 'ng' },
-    el('b', { style: `color:${RARITY_COLOR[i]}` }, r), el('span', {}, `Lv${RARITY_LV[i]}〜`), el('small', {}, lv >= RARITY_LV[i] ? '安全' : '撃墜で落とす')))));
-  body.append(el('p', { class: 'note' }, '安全レベルに届いていないレア度の部品は、撃墜されると装備中でもメモリーバンクの中でもその場に落としてしまいます。'));
+    el('b', { style: `color:${RARITY_COLOR[i]}` }, r), el('span', {}, `Lv${RARITY_LV[i]}〜`), el('small', {}, lv >= RARITY_LV[i] ? '安全' : '撃墜で30%落とす')))));
+  body.append(el('p', { class: 'note' }, '安全レベルに届いていないレア度の部品は、撃墜されると、装備中でもメモリーバンクの中でも、1つずつ30%の確率でその場に落としてしまいます。'));
   body.append(el('h3', { class: 'skser' }, el('span', {}, '実績'), el('small', {}, `${done.size} / ${ACHIEVEMENTS.length}`)));
   const ratio = (a: typeof ACHIEVEMENTS[number]) => Math.min(1, (st[a.stat] ?? 0) / a.need);
   const list = [...ACHIEVEMENTS].sort((a, b) => Number(done.has(a.id)) - Number(done.has(b.id)) || ratio(b) - ratio(a));

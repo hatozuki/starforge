@@ -2,6 +2,7 @@
   "_comment": "撃墜・戦利品の仮ルール。企画が決まったらここを書き換える（コード変更不要）。",
   "cargoDropRate": 1.0,
   "ammoDropRate": 0.5,
+  "unsafeDropChance": 0.3,
   "equipLossChance": 0,
   "safeSlotsBase": 1,
   "respawnSec": 10,

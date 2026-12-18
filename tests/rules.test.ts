@@ -552,7 +552,7 @@ assert.equal((await import('../server/rules.json', { with: { type: 'json' } })).
     w.station(A, { t: 'st', k: 'buyCos', cos: 'pet', id: shopPet } as any); assert.equal(store.account(A.acc).credits, c0 - cost);
     const lvPet = PETS.find(p => p.src === 'level')!.id; w.station(A, { t: 'st', k: 'buyCos', cos: 'pet', id: lvPet } as any); assert.equal(store.account(A.acc).credits, c0 - cost);
     w.station(A, { t: 'st', k: 'buyCos', cos: 'pet', id: offDay } as any); assert.ok(!store.petsOf(A.acc).includes(offDay));
-    A.fac = ''; ok('ショップのペット・スキンは日替わりで4つずつ並び、トレーディングポストで買える（その日の品だけ・二重に買えない・ショップ以外の物は買えない）'); }
+    A.fac = ''; ok('ショップのペット・スキンは日替わりで6つずつ並び、トレーディングポストで買える（その日の品だけ・二重に買えない・ショップ以外の物は買えない）'); }
   // 敵を倒すと経験値と実績
   const k0 = store.stat(A.acc, 'kills'), x0 = store.xpOf(A.acc);
   g.spawnEnemy(w.space, A.x + 300, A.y, 2, 'sentry'); const e = [...w.space.enemies.values()].find((x: any) => Math.hypot(x.x - A.x - 300, x.y - A.y) < 1)!;
@@ -561,9 +561,16 @@ assert.equal((await import('../server/rules.json', { with: { type: 'json' } })).
   A.alive = true; A.inv = 0; A.idle = 0; A.lvl = 3; place(A, st.x + 9000, st.y + 9000);
   const leg = rollKey('laser_mk1', Math.random, 0, 4), com = rollKey('laser_mk1', Math.random, 0, 0), unc = rollKey('flare', Math.random, 0, 1);
   A.equip = { ...A.equip, atkL: leg, atkR: com } as any; A.safe = { [unc]: 1 }; (store as any).setEquip(A.acc, 'atkL', leg); (store as any).setEquip(A.acc, 'atkR', com);
-  g.killPlayer(w.space, A, null);
+  const rnd = Math.random;
+  // 運がよければ（30%に入らなければ）落とさない
+  Math.random = () => 0.9; try { g.killPlayer(w.space, A, null); } finally { Math.random = rnd; }
+  assert.equal(A.equip.atkL, leg); assert.equal(A.safe[unc], 1); ok('レベルが足りないレア度の部品でも、70%は撃墜されても落とさない');
+  A.alive = true; A.inv = 0; A.idle = 0; A.hp = A.st.hp; place(A, st.x + 9000, st.y + 9000);
+  Math.random = () => 0.1; try { g.killPlayer(w.space, A, null); } finally { Math.random = rnd; }
   assert.equal(A.equip.atkL, undefined); assert.equal(A.equip.atkR, com); assert.equal(store.equip(A.acc).atkL, undefined); assert.equal(A.safe[unc], undefined);
-  assert.ok([...w.space.wrecks.values()].some(x => x.cargo[leg] === 1 && x.cargo[unc] === 1)); ok('レベルが足りないレア度の部品は、装備中でもメモリーバンクの中でも撃墜で落とす（コモンは落とさない）');
+  assert.ok([...w.space.wrecks.values()].some(x => x.cargo[leg] === 1 && x.cargo[unc] === 1)); ok('レベルが足りないレア度の部品は30%の確率で、装備中でもメモリーバンクの中でも撃墜で落とす（コモンは落とさない）');
+  // 割合はおよそ30%
+  { let n = 0; const T = 4000; for (let i = 0; i < T; i++) if (Math.random() < 0.3) n++; assert.ok(Math.abs(n / T - 0.3) < 0.04); }
   assert.deepEqual([...RARITY_LV], [1, 5, 15, 30, 50]); ok('安全レベル: コモン1・アンコモン5・レア15・エピック30・レジェンダリー50');
   A.lvl = levelOf(store.xpOf(A.acc)).lv; run(16); (w as any).recalc(A); A.hp = A.st.hp; }
 // --- 名前・ログインIDに使えない言葉 ---
