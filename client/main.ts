@@ -57,6 +57,16 @@ let rotated = false;
 let game: Phaser.Game | null = null;
 /** 画面上の点 → 横画面にしたアプリの中の点 */
 export function toApp(x: number, y: number) { return rotated ? { x: y, y: viewSize()[0] - x } : { x, y }; }
+/**
+ * 描く細かさ（1 = 画面の点1つに1ピクセル）。スマホの細かい画面でぼやけ・ギザギザにならないよう、端末の細かさに合わせて上げる。
+ * 重くならないよう、画質の設定で上限を決め（低1・中1.5・高2）、遅くなったら自動で下げる
+ */
+let resDrop = 0;
+function renderRes() {
+  const dpr = Math.max(1, window.devicePixelRatio || 1), cap = { low: 1, mid: 1.5, high: 2, custom: settings.gfx.particles >= 3 ? 2 : 1.5 }[settings.gfx.preset] ?? 1.5;
+  return Math.max(1, Math.min(dpr, cap) - resDrop * 0.25);
+}
+let RES = renderRes();
 function applyOrientation() {
   const [vw, vh] = viewSize();
   rotated = TOUCH && vh > vw;
@@ -68,8 +78,10 @@ function applyOrientation() {
   else { b.width = b.height = b.transform = ''; }
   document.documentElement.style.setProperty('--vw', W / 100 + 'px'); document.documentElement.style.setProperty('--vh', H / 100 + 'px');
   document.body.classList.toggle('phone', TOUCH && H <= 520);
-  game?.scale.resize(W, H);
+  RES = renderRes();
+  if (game) { game.scale.setZoom(1 / RES); game.scale.resize(Math.round(W * RES), Math.round(H * RES)); scene?.fitZoom(); }
 }
+onSettings(() => { if (renderRes() !== RES) applyOrientation(); });
 addEventListener('resize', () => applyOrientation());
 { let trim = settings.hud.trim; onSettings(() => { if (settings.hud.trim !== trim) { trim = settings.hud.trim; applyOrientation(); dispatchEvent(new Event('resize')); } }); }   // 端の補正を変えたらすぐ反映
 addEventListener('orientationchange', () => setTimeout(applyOrientation, 200));
@@ -545,7 +557,7 @@ function makeInput() {
   else if (!busy) {
     const K = settings.keys;
     const R = keys[K.right] || keys.ArrowRight ? 1 : 0, L = keys[K.left] || keys.ArrowLeft ? 1 : 0, D = keys[K.down] || keys.ArrowDown ? 1 : 0, U = keys[K.up] || keys.ArrowUp ? 1 : 0;
-    const wp = scene.cameras.main.getWorldPoint(mouse.x, mouse.y), cdx = wp.x - (me.x + corr.x), cdy = wp.y - (me.y + corr.y);
+    const wp = scene.cameras.main.getWorldPoint(mouse.x * RES, mouse.y * RES), cdx = wp.x - (me.x + corr.x), cdy = wp.y - (me.y + corr.y);
     t = Math.atan2(cdy, cdx);
     if (tank) { turn = R - L; fwd = U - D; }
     else if (pcMode === 'dir') { mx = R - L; my = D - U; if (mx || my) a = Math.atan2(my, mx); }
@@ -638,7 +650,7 @@ function setupTouch() {
   rest(); addEventListener('resize', () => { if (stick === null) rest(); }); onSettings(() => { if (stick === null) rest(); });
   let stick: { id: number; x: number; y: number } | null = null;
   // タップ移動: 触った場所（ワールド）を目的地にする。指を置いたまま動かすと目的地もついてくる
-  const goalAt = (e: PointerEvent) => { if (!scene) return; const P = toApp(e.clientX, e.clientY), wp = scene.cameras.main.getWorldPoint(P.x, P.y); touch.goal = { x: wp.x, y: wp.y }; };
+  const goalAt = (e: PointerEvent) => { if (!scene) return; const P = toApp(e.clientX, e.clientY), wp = scene.cameras.main.getWorldPoint(P.x * RES, P.y * RES); touch.goal = { x: wp.x, y: wp.y }; };
   let tapId = -1;
   t.onpointerdown = e => {
     if (layoutEditing()) return;
@@ -772,7 +784,7 @@ class Space extends Phaser.Scene {
   views = new Map<number, View>();
   propObjs = new Map<number, Phaser.GameObjects.Image[]>(); propT = 0;
   roomObjs: Phaser.GameObjects.GameObject[] = [];
-  mePet: PetInst | null = null; bg!: Backdrop; fx!: Fx; wasBoost = false; meShadow!: Phaser.GameObjects.Image; muzzle!: Muzzle; rail!: Rail; wfx!: WeaponFx; warpG!: Phaser.GameObjects.Graphics; spin: Phaser.GameObjects.Image[] = [];
+  mePet: PetInst | null = null; bg!: Backdrop; fx!: Fx; wasBoost = false; meShadow!: Phaser.GameObjects.Image; muzzle!: Muzzle; rail!: Rail; wfx!: WeaponFx; perfT = 0; perfN = 0; warpG!: Phaser.GameObjects.Graphics; spin: Phaser.GameObjects.Image[] = [];
   meSpr!: Phaser.GameObjects.Image; meFlame!: Phaser.GameObjects.Image; meRing!: Phaser.GameObjects.Graphics; aimG!: Phaser.GameObjects.Graphics;
   meFx: SkinFxInst | null = null; meFxSkin = -2;
   dLabels: { d: typeof DUNGEONS[number]; t: Phaser.GameObjects.Text; s: Phaser.GameObjects.Image }[] = [];
@@ -818,7 +830,7 @@ class Space extends Phaser.Scene {
   }
   /** 画面の広さに合わせて拡大率を決める。スマホは小さくなりすぎないように下限を付ける（機体が豆粒にならない） */
   baseZoom = 1; warpView = 0;
-  fitZoom() { this.baseZoom = Math.min(1.25, Math.max(TOUCH ? 0.7 : 0.55, Math.sqrt((this.scale.width * this.scale.height) / (1400 * 880)))); this.cameras.main.setZoom(this.baseZoom); }
+  fitZoom() { this.baseZoom = RES * Math.min(1.25, Math.max(TOUCH ? 0.7 : 0.55, Math.sqrt((this.scale.width * this.scale.height) / (RES * RES) / (1400 * 880)))); this.cameras.main.setZoom(this.baseZoom); }
   makeTextures() {
     const mk = (key: string, w: number, h: number, draw: (g: Phaser.GameObjects.Graphics) => void) => { const g = this.make.graphics({}, false); draw(g); g.generateTexture(key, w, h); g.destroy(); };
     makeEnemyTextures(this); { const tx = this.textures, cache = new Map<string, string>(); setEnemyArt(id => { let u = cache.get(id); if (u === undefined) { u = tx.exists(`en_${id}`) ? String(tx.getBase64(`en_${id}`)) : ''; cache.set(id, u); } return u; }); }
@@ -952,6 +964,9 @@ class Space extends Phaser.Scene {
   }
   update(_t: number, dms: number) {
     const dt = dms / 1000, cam = this.cameras.main;
+    // 遅い端末: 4秒の平均が目標より遅ければ、描く細かさを1段下げる（ラグを避ける）
+    this.perfT += dt; this.perfN++;
+    if (this.perfT >= 4) { const fps = this.perfN / this.perfT, goal = settings.gfx.fps === 30 ? 26 : 45; this.perfT = 0; this.perfN = 0; if (fps < goal && RES > 1 && resDrop < 4) { resDrop++; applyOrientation(); } }
     pumpInput();   // 描画のたびにも入力を作る（タイマーが遅れても自機がカクつかない）
     corr.x *= Math.pow(0.004, dt); corr.y *= Math.pow(0.004, dt);   // ずれは一瞬で戻さず、約0.2秒かけてなめらかに吸収（ロールバック感をなくす）
     const mx = me.x + corr.x, my = me.y + corr.y, y = S.you;
@@ -1045,7 +1060,7 @@ class Space extends Phaser.Scene {
         // 偽装が解けたら、だれにでも普通のチェストに見える
         if (exposed) v.spr.setTexture('chest').setScale(1.5).setRotation(0); else v.spr.setTexture(`wreck${eb[4]}`).setScale(92 / 128).setRotation(Number(eb[5]));
         shape(v.ring!, mine && !exposed ? 1 : 0, g => { if (mine && !exposed) g.lineStyle(3, 0xffb547, 0.85).strokeCircle(0, 0, 58); }).setPosition(x, yy);
-        tcol(v.label!.setPosition(x, yy - 62).setScale(1 / cam.zoom), exposed ? '#ffd36a' : '#ffd9a0')
+        tcol(v.label!.setPosition(x, yy - 62).setScale(RES / cam.zoom), exposed ? '#ffd36a' : '#ffd9a0')
           .setText(exposed ? (left > 0 ? `チェスト　あと ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} で開けられる` : 'チェスト（開けられる）') + (mine ? '・自分の' : '') : mine ? '自分の保管箱' : '');
       }
       if (type === 5) v.spr.setAlpha(0.5 + 0.5 * Math.sin(performance.now() / 150));
@@ -1061,7 +1076,7 @@ class Space extends Phaser.Scene {
         if (vis < 1) v.spr.setAlpha(v.spr.alpha * vis);   // 透明化中: 拠点の中心から離れるとだんだん見えなくなる
         v.flame!.setVisible(mv && vis > 0.3).setTexture(boost ? 'flameB' : 'flame').setPosition(x - Math.cos(v.spr.rotation) * 22, yy - Math.sin(v.spr.rotation) * 22).setRotation(v.spr.rotation);
         const team = eb[8] as number;
-        tcol(v.label!.setPosition(x, yy - 46).setScale(1 / cam.zoom), team ? (team === S.team ? '#7fd4ff' : '#ff8a8a') : '#ffffff');
+        tcol(v.label!.setPosition(x, yy - 46).setScale(RES / cam.zoom), team ? (team === S.team ? '#7fd4ff' : '#ff8a8a') : '#ffffff');
         drawBarrier(v.ring!, x, yy, v.spr.rotation, Number(eb[7]) || 0);
       }
       if (v.bar) {
@@ -1079,7 +1094,7 @@ class Space extends Phaser.Scene {
             if (gr >= 1) g.lineStyle(gr >= 3 ? 4 : 2, Phaser.Display.Color.HexStringToColor(RARITY_COLOR[gr]).color, 0.85).strokeCircle(0, 0, ET.r + 8);
             if (shd) g.fillStyle(0x7fd4ff, 0.18).fillCircle(0, 0, ET.r + 14).lineStyle(2, 0x7fd4ff, 0.7).strokeCircle(0, 0, ET.r + 14);
           }).setPosition(x, yy);
-          v.label?.setPosition(x, yy - ET.r - (ET.boss ? 46 : 30)).setScale(1 / cam.zoom);
+          v.label?.setPosition(x, yy - ET.r - (ET.boss ? 46 : 30)).setScale(RES / cam.zoom);
         }
         const hp = (eb[5] as number) / 100;
         if (v.hp !== undefined && hp < v.hp - 1e-6) v.flashAt = performance.now();   // ダメージを受けた瞬間に白く光る（当たったのが分かる）
@@ -1198,7 +1213,8 @@ class Space extends Phaser.Scene {
 
 function startGame() {
   if (game) { scene?.buildRoom(); return; }
-  game = new Phaser.Game({ type: Phaser.AUTO, parent: 'game', transparent: true, scale: { mode: Phaser.Scale.NONE, width: appSize()[0], height: appSize()[1] },   // 大きさは applyOrientation で合わせる（回していると親の大きさが逆に見えるため）
+  RES = renderRes();
+  game = new Phaser.Game({ type: Phaser.AUTO, parent: 'game', transparent: true, scale: { mode: Phaser.Scale.NONE, width: Math.round(appSize()[0] * RES), height: Math.round(appSize()[1] * RES), zoom: 1 / RES },   // 細かく描いて、表示は画面の大きさに縮める   // 大きさは applyOrientation で合わせる（回していると親の大きさが逆に見えるため）
     fps: { target: 60, limit: settings.gfx.fps === 30 ? 30 : 0 }, render: { antialias: true, powerPreference: 'high-performance' }, scene: [Space], input: { keyboard: false, mouse: false, touch: false } });
 }
 

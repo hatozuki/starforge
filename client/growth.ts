@@ -286,11 +286,14 @@ export function openDecoEditor(petId: number) {
   document.getElementById('decoEd')?.remove();
   let deco: Deco[] = cleanDeco(S.prof.petDecos?.[petId] ?? []), cur = deco.length ? 0 : -1, dirty = false;
   const own = new Set(S.prof.accs ?? []);
-  const W = 320, K = 2.1, CX = W / 2, CY = W / 2 + 10;   // ペットは2.1倍で描く
-  const cv = el('canvas', { class: 'decocv', width: String(W), height: String(W) }) as HTMLCanvasElement, g = cv.getContext('2d')!;
+  // ペットは1.55倍で描く（大きなアクセサリーを付けても、はみ出しにくいように余白を取る）。細かい画面でもくっきり見えるよう2倍の解像度で描く
+  const W = 340, K = 1.55, CX = W / 2, CY = W / 2 + 6, DPR = Math.min(3, Math.max(2, window.devicePixelRatio || 1));
+  const cv = el('canvas', { class: 'decocv', width: String(W * DPR), height: String(W * DPR) }) as HTMLCanvasElement, g = cv.getContext('2d')!;
   const draw = () => {
-    g.clearRect(0, 0, W, W);
-    g.strokeStyle = 'rgba(127,212,255,.08)'; g.lineWidth = 1; for (let i = 20; i < W; i += 20) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, W); g.moveTo(0, i); g.lineTo(W, i); g.stroke(); }
+    g.setTransform(DPR, 0, 0, DPR, 0, 0); g.clearRect(0, 0, W, W);
+    g.strokeStyle = 'rgba(127,212,255,.07)'; g.lineWidth = 1; for (let i = 20; i < W; i += 20) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, W); g.moveTo(0, i); g.lineTo(W, i); g.stroke(); }
+    g.strokeStyle = 'rgba(127,212,255,.16)'; g.beginPath(); g.moveTo(CX, 0); g.lineTo(CX, W); g.moveTo(0, CY); g.lineTo(W, CY); g.stroke();   // 真ん中の目安
+    { const q = g.createRadialGradient(CX, CY + 60, 4, CX, CY + 60, 70); q.addColorStop(0, 'rgba(0,0,0,.35)'); q.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = q; g.beginPath(); g.ellipse(CX, CY + 72, 70, 14, 0, 0, 7); g.fill(); }   // 足もとの影
     drawDecos(g, deco, CX, CY, K, K, 0, true);
     g.drawImage(paintPet(petId, 128), CX - 64 * K, CY - 64 * K, 128 * K, 128 * K);
     drawDecos(g, deco, CX, CY, K, K, 0, false);
@@ -303,24 +306,29 @@ export function openDecoEditor(petId: number) {
   const renderCtl = () => {
     ctl.textContent = '';
     ctl.append(el('div', { class: 'decochips' }, el('b', {}, `付けている物 ${deco.length}/${DECO_MAX}`), ...deco.map((d, i) => {
-      const b = el('button', { class: 'decochip' + (i === cur ? ' on' : ''), onclick: () => { cur = i; renderCtl(); draw(); } }, el('img', { src: accUrl(d[0]), alt: '' }));
+      const b = el('button', { class: 'decochip' + (i === cur ? ' on' : ''), style: `--tc:${TIER_COLOR[accDef(d[0])?.tier ?? 0]}`, onclick: () => { cur = i; renderCtl(); draw(); } }, el('img', { src: accUrl(d[0]), alt: '' }));
       b.title = accDef(d[0])?.name ?? ''; return b;
     })));
     const d = deco[cur];
     if (d) {
-      const slider = (label: string, k: number, min: number, max: number, fmt: (v: number) => string) => {
-        const out = el('span', {}, fmt(d[k])), r = el('input', { type: 'range', min, max, step: 1, value: d[k] }) as HTMLInputElement;
-        r.oninput = () => { set(cur, k, Number(r.value)); out.textContent = fmt(Number(r.value)); };
-        return el('label', { class: 'decorow' }, el('small', {}, label), r, out);
+      // つまみ＋−ボタン（指でも細かく合わせられる）。右の数字を押すと元に戻す
+      const slider = (label: string, k: number, min: number, max: number, step: number, def: number, fmt: (v: number) => string) => {
+        const r = el('input', { type: 'range', min, max, step: 1, value: d[k] }) as HTMLInputElement, out = el('button', { class: 'decoval', title: '元に戻す' }, fmt(d[k]));
+        const put = (v: number) => { v = Math.max(min, Math.min(max, Math.round(v))); r.value = String(v); out.textContent = fmt(v); r.style.setProperty('--p', `${((v - min) / (max - min)) * 100}%`); set(cur, k, v); };
+        r.style.setProperty('--p', `${((d[k] - min) / (max - min)) * 100}%`);
+        r.oninput = () => put(Number(r.value)); out.onclick = () => put(def);
+        return el('div', { class: 'decorow' }, el('small', {}, label), el('button', { class: 'decostep', onclick: () => put(Number(r.value) - step), 'aria-label': `${label}を下げる` }, '−'), r, el('button', { class: 'decostep', onclick: () => put(Number(r.value) + step), 'aria-label': `${label}を上げる` }, '＋'), out);
       };
-      ctl.append(el('div', { class: 'decosel' }, el('b', {}, accDef(d[0])?.name ?? ''),
-        slider('大きさ', 3, 30, 220, v => `${v}%`), slider('回転', 4, -180, 180, v => `${v}°`),
+      const ad = accDef(d[0]);
+      ctl.append(el('div', { class: 'decosel' }, el('div', { class: 'decoselh' }, el('img', { src: accUrl(d[0]), alt: '' }), el('b', { style: `color:${TIER_COLOR[ad?.tier ?? 0]}` }, ad?.name ?? ''), el('small', {}, `${TIER_JA[ad?.tier ?? 0]}・${ad?.cat ?? ''}`)),
+        slider('大きさ', 3, 30, 220, 5, 100, v => `${v}%`), slider('回転', 4, -180, 180, 5, 0, v => `${v}°`),
         el('div', { class: 'decobtns' },
-          el('button', { onclick: () => { set(cur, 5, d[5] ^ 1); } }, '↔ 左右反転'),
-          el('button', { onclick: () => { set(cur, 5, d[5] ^ 2); renderCtl(); } }, d[5] & 2 ? 'ペットの後ろ → 前へ' : 'ペットの前 → 後ろへ'),
-          el('button', { onclick: () => { if (cur > 0) { [deco[cur - 1], deco[cur]] = [deco[cur], deco[cur - 1]]; cur--; dirty = true; renderCtl(); draw(); } } }, '奥へ'),
+          el('button', { class: d[5] & 1 ? 'on' : '', onclick: () => { set(cur, 5, d[5] ^ 1); renderCtl(); } }, '↔ 左右反転'),
+          el('div', { class: 'decoseg' }, el('button', { class: d[5] & 2 ? '' : 'on', onclick: () => { if (d[5] & 2) { set(cur, 5, d[5] ^ 2); renderCtl(); } } }, 'ペットの前'), el('button', { class: d[5] & 2 ? 'on' : '', onclick: () => { if (!(d[5] & 2)) { set(cur, 5, d[5] ^ 2); renderCtl(); } } }, 'ペットの後ろ')),
+          el('button', { title: '重なりの順番を手前に', onclick: () => { if (cur < deco.length - 1) { [deco[cur + 1], deco[cur]] = [deco[cur], deco[cur + 1]]; cur++; dirty = true; renderCtl(); draw(); } } }, '▲ 手前'),
+          el('button', { title: '重なりの順番を奥に', onclick: () => { if (cur > 0) { [deco[cur - 1], deco[cur]] = [deco[cur], deco[cur - 1]]; cur--; dirty = true; renderCtl(); draw(); } } }, '▼ 奥'),
           el('button', { class: 'danger', onclick: () => { deco.splice(cur, 1); cur = Math.min(cur, deco.length - 1); dirty = true; renderCtl(); draw(); } }, '外す')),
-        el('small', { class: 'note' }, 'ペットの上で引っぱると動かせます。矢印キーで少しずつ動かせます。')));
+        el('small', { class: 'note' }, '左の絵の上で引っぱって動かせます（PCはホイールで大きさ、矢印キーで少しずつ移動）。')));
     } else ctl.append(el('p', { class: 'note' }, '下の一覧からアクセサリーを選んで付けてください。'));
     const ownAll = ACCS.filter(a => own.has(a.id)), cats = ACC_CATS.filter(c => ownAll.some(a => a.cat === c));
     if (!cats.includes(edCat) && cats.length) edCat = cats[0];
@@ -338,7 +346,8 @@ export function openDecoEditor(petId: number) {
   };
   // ペットの上で引っぱって動かす（押した所にあるアクセサリーを選ぶ）
   let dragI = -1, ox = 0, oy = 0;
-  const local = (e: PointerEvent) => { const r = cv.getBoundingClientRect(); return { x: ((e.clientX - r.left) * (W / r.width) - CX) / K, y: ((e.clientY - r.top) * (W / r.height) - CY) / K }; };
+  // offsetX/Y は要素の中の位置（スマホを縦に持って画面ごと回している時も正しい）
+  const local = (e: PointerEvent) => ({ x: (e.offsetX * (W / (cv.clientWidth || W)) - CX) / K, y: (e.offsetY * (W / (cv.clientHeight || W)) - CY) / K });
   cv.onpointerdown = e => {
     const p = local(e); let hit = -1;
     for (let i = deco.length - 1; i >= 0; i--) { const d = deco[i], rr = 24 * d[3] / 100; if (Math.abs(p.x - d[1]) < rr && Math.abs(p.y - d[2]) < rr && !(d[5] & 2 && hit >= 0)) { hit = i; if (!(d[5] & 2)) break; } }
