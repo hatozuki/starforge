@@ -1,5 +1,6 @@
 // 格納庫（出撃準備）・製作・ショップ・取引所・コロシアム・飛行中の積荷パネル・チャット・お知らせ
 import { type Cargo, rarityOdds, CHEST_SLOTS, FUEL_KG, KIND_JA, LOADOUT_SLOTS, RARITY, RARITY_COLOR, SLOTS, SLOT_JA, item, ITEMS, RECIPES, SHOP_ALWAYS, dailyShop, fuelKg, isAmmo, itemName, shipStats, shopPrice } from '../shared/defs';
+import type { ChatRow } from '../shared/protocol';
 import { clearPick, paint, setupPick } from './pick';
 import { S, el, stn as st } from './state';
 import { icon } from './icons';
@@ -17,6 +18,7 @@ export const menuOpen = () => !$('#menu').classList.contains('hide');
 const NEWS: { d: string; t: string; m: string[] }[] = [
   { d: '2026-12-18', t: 'お知らせの切り替え', m: [
     'スマホの画面を見直し: ファブリケーターの「作る」ボタンが縦に潰れるのを直し（回数のボタンの下に横長で）、上に固定した説明を1行に。使うアイテムのボタン（修理など）が上のメニューに重なるので、初期の位置を画面の下中央へ。ショップも売る画面と同じカード表示に',
+    'プレイ中の端末を表示: 機体の名前、チャット、参加者の一覧に「PC」（パソコン）か「MO」（スマホ・タブレット）が付くようになりました',
     'セーフティの透明化を変更: 透明化してもセーフティの中心付近（ファブリケーターなど施設の輪のあたりまで）では姿が見え、そこより外側では見えません。境目ではだんだん薄く・濃くなります。透明化するまでの1分は今まで通りで、一度透明化したらセーフティを出るまで透明化中のままです',
     'スマホ: 撃墜後の小さなロストボックス表示がレーダーに重なるのを直しました。統合ボタンに入れた武器の元のボタンは、はじめから隠すようにしました（統合ボタンと重なって見えないように。設定 → 操作 で表示に戻せます）',
     '持ち物・倉庫・保管箱でアイテムを選んでいる時は、関係のない所を押すと選ぶのをやめて説明のカードも閉じるようにしました',
@@ -386,11 +388,13 @@ export function listPrompt(def: string, n: number, from = 'storage') {
 
 /* ---------- チャット ---------- */
 /* ---------- チャット（24時間分を残し、さかのぼって読める） ---------- */
-const chatLines: [number, string, number, string][] = [];
+const chatLines: ChatRow[] = [];
 const hhmm = (t: number) => new Date(t).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
 const dayOf = (t: number) => new Date(t).toLocaleDateString('ja-JP', { month: 'numeric', day: 'numeric', weekday: 'short' });
-function chatRow(r: [number, string, number, string]) {
-  return el('div', { class: 'cl' + (r[1] === S.name ? ' me' : '') }, el('time', {}, hhmm(r[0])), el('b', { class: 'lvb' }, `Lv${r[2]}`), el('span', { class: 'cn' }, r[1]), el('span', {}, r[3]));
+/** 端末の札（PC / MO）。記録が古くて分からない時は出さない */
+const devTag = (d?: string) => d === 'PC' || d === 'MO' ? [el('b', { class: 'dvb ' + d.toLowerCase() }, d)] : [];
+function chatRow(r: ChatRow) {
+  return el('div', { class: 'cl' + (r[1] === S.name ? ' me' : '') }, el('time', {}, hhmm(r[0])), ...devTag(r[4]), el('b', { class: 'lvb' }, `Lv${r[2]}`), el('span', { class: 'cn' }, r[1]), el('span', {}, r[3]));
 }
 function renderChatLog() {
   const box = $('#chatLog'); box.textContent = ''; let day = '';
@@ -399,19 +403,19 @@ function renderChatLog() {
   box.scrollTop = box.scrollHeight;
 }
 /** サーバーから届いた24時間分 */
-export function setChatLog(list: [number, string, number, string][]) { chatLines.length = 0; chatLines.push(...list); if (!$('#chat').classList.contains('hide')) renderChatLog(); }
+export function setChatLog(list: ChatRow[]) { chatLines.length = 0; chatLines.push(...list); if (!$('#chat').classList.contains('hide')) renderChatLog(); }
 /** 新しい発言 */
 /** まだ読んでいないチャットの数（チャットの画面を閉じている間に、ほかの人が話した分） */
 let chatUnread = 0;
 function chatBadge() { const b = document.getElementById('chatN'); if (!b) return; b.textContent = chatUnread > 99 ? '99+' : String(chatUnread); b.classList.toggle('hide', !chatUnread); }
-export function addChatLine(at: number, name: string, lv: number, m: string) {
+export function addChatLine(at: number, name: string, lv: number, m: string, dev = '') {
   if ($('#chat').classList.contains('hide') && name !== S.name) { chatUnread++; chatBadge(); }
-  chatLines.push([at, name, lv, m]); const cut = Date.now() - 24 * 3600_000; while (chatLines.length && (chatLines[0][0] < cut || chatLines.length > 500)) chatLines.shift();
+  chatLines.push([at, name, lv, m, dev]); const cut = Date.now() - 24 * 3600_000; while (chatLines.length && (chatLines[0][0] < cut || chatLines.length > 500)) chatLines.shift();
   if ($('#chat').classList.contains('hide')) return;
   const box = $('#chatLog'), atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
   box.querySelector('.note')?.remove();
   const last = chatLines[chatLines.length - 2]; if (!last || dayOf(last[0]) !== dayOf(at)) box.append(el('div', { class: 'cday' }, dayOf(at)));
-  box.append(chatRow([at, name, lv, m])); if (atEnd) box.scrollTop = box.scrollHeight;   // 読み返している時は勝手に下へ動かさない
+  box.append(chatRow([at, name, lv, m, dev])); if (atEnd) box.scrollTop = box.scrollHeight;   // 読み返している時は勝手に下へ動かさない
 }
 export function setupChat() {
   const input = $('#chatIn') as HTMLInputElement;

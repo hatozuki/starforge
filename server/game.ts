@@ -28,6 +28,7 @@ const HIST = 24;   // 過去の位置を覚えるティック数（0.8秒。遅�
 /** 入力が途切れたとき、その機体の計算を待つ最大tick数（200ミリ秒） */
 const HOLD_TICKS = 15;
 export interface Player extends ShipState {
+  dev?: string;   // 遊んでいる端末 PC / MO
   kind: 1; id: number; acc: number; name: string; color: string; room: Room;
   hp: number; inv: number; alive: boolean; rs: number; wcd: Record<string, number>; flareCd: number; stun: number;
   cargo: Cargo; ammo: Cargo; safe: Cargo; equip: Equip; st: ShipStats; home: number; docked: boolean; fac: FacKind | ''; openBox: number; fuelLoad: number;
@@ -112,7 +113,8 @@ export class World {
   private id() { return this.nextId++; }
 
   // ======================= 接続 =======================
-  join(conn: Conn, token: string | undefined, code: string | undefined, rawName: unknown, rawColor: unknown, rawHull: unknown) {
+  join(conn: Conn, token: string | undefined, code: string | undefined, rawName: unknown, rawColor: unknown, rawHull: unknown, rawDev?: unknown) {
+    const dev = rawDev === 'mo' ? 'MO' : 'PC';   // 遊んでいる端末（スマホ・タブレットは MO）
     const name0 = cleanName(rawName), badName = isNg(name0), name = badName ? 'パイロット' : name0;   // 使えない言葉の名前は預かりの名前にして、直すまで遊べない
     const color = (COLORS as readonly string[]).includes(String(rawColor)) ? String(rawColor) : 'blue';
     void rawHull;                                       // 機体は全員共通になった（古い画面から来ても無視）
@@ -123,11 +125,12 @@ export class World {
       if (p.conn && p.conn !== conn) { p.conn.send({ t: 'err', m: 'ほかの端末で同じ口座にログインしたため、この端末は切断しました。こちらで続けるには「出撃」を押してください。' }); p.conn.close(); }
       // ack=0: 画面を開き直すと入力の通し番号が1から始まるので、受け取り済みの番号も戻す（戻さないと操作が全部捨てられる）
       Object.assign(p, { lvl: levelOf(this.store.xpOf(acc.id)).lv, skin: this.store.skinSel(acc.id), shiny: this.store.isShiny(acc.id, this.store.skinSel(acc.id)) });
-      Object.assign(p, { conn, dcAt: 0, name, color, inputs: [], last: { ...IDLE, a: p.a }, ack: 0, knownB: new Set(), knownP: new Set(), credit: 1, starve: 0, idle: 0, openDrop: 0, sentE: new Map(), sentY: {} });
+      if (p.dev !== dev) for (const q of this.players.values()) q.knownP.delete(p.id);   // 端末が変わったら、周りの人へ名前などを送り直す
+      Object.assign(p, { conn, dcAt: 0, dev, name, color, inputs: [], last: { ...IDLE, a: p.a }, ack: 0, knownB: new Set(), knownP: new Set(), credit: 1, starve: 0, idle: 0, openDrop: 0, sentE: new Map(), sentY: {} });
     } else {
       const row = this.store.account(acc.id);
       p = {
-        kind: 1, id: this.id(), acc: acc.id, name, color, room: this.space, x: 0, y: 0, vx: 0, vy: 0, a: 0, en: SHIP.energy, bst: 0, fuel: row.fuel ?? 100,
+        kind: 1, id: this.id(), acc: acc.id, dev, name, color, room: this.space, x: 0, y: 0, vx: 0, vy: 0, a: 0, en: SHIP.energy, bst: 0, fuel: row.fuel ?? 100,
         hp: 1, inv: 3, alive: true, rs: 0, wcd: {}, flareCd: 0, stun: 0,
         cargo: this.store.get(acc.id, 'cargo'), ammo: this.store.get(acc.id, 'ammo'), safe: this.store.get(acc.id, 'safe'), equip: this.store.equip(acc.id),
         st: shipStats({}), home: row.home, docked: false, fac: '', openBox: 0, fuelLoad: row.fuel_load ?? 100, inputs: [], last: { ...IDLE }, ack: 0, combat: 0, conn, dcAt: 0, ev: [],
@@ -171,8 +174,9 @@ export class World {
     if (process.env.DEV === '1' && m.startsWith('/')) return this.devCommand(p, m);   // 開発用コマンド（本番では無効）
     if (!m) return;
     const mm = maskNg(m);   // 不適切な言葉は伏字にして残す・配る
-    this.store.addChat(p.acc, p.name, p.lvl ?? 1, mm);
-    this.broadcast({ k: 'chat', n: p.name, lv: p.lvl ?? 1, m: mm, at: Date.now() });
+    const at = Date.now();
+    this.store.addChat(p.acc, p.name, p.lvl ?? 1, mm, at, p.dev ?? 'PC');
+    this.broadcast({ k: 'chat', n: p.name, lv: p.lvl ?? 1, m: mm, at, d: p.dev ?? 'PC' });
   }
   private devCommand(p: Player, m: string) {
     const [cmd, a, b] = m.slice(1).split(/\s+/);
@@ -1300,7 +1304,7 @@ export class World {
     const was = this.onlineDirty; this.onlineDirty = false;
     const list = [...this.players.values()].filter(p => p.conn).map(p => {
       const place = !p.alive ? 'down' : p.room.match ? 'arena' : p.room.dungeon ? 'dungeon' : safeAt(p.x, p.y) ? 'safe' : 'hazard';
-      return [p.acc, p.name, p.color, place, Math.round(this.store.rankOf(this.week, p.acc).rating), p.lvl ?? 1] as [number, string, string, string, number, number];
+      return [p.acc, p.name, p.color, place, Math.round(this.store.rankOf(this.week, p.acc).rating), p.lvl ?? 1, p.dev ?? 'PC'] as [number, string, string, string, number, number, string];
     }).sort((a, b) => b[4] - a[4]);
     if (was) this.buildPings(Date.now());
     for (const p of this.players.values()) { p.conn?.send({ t: 'online', list }); if (was && this.pings) p.conn?.send(this.pings); }
@@ -1579,7 +1583,7 @@ export class World {
           let c = cache.get(o);
           if (!c) { const en = this.entOf(o, p); c = [en, o.kind === 8 ? '' : en.join('|')]; if (o.kind !== 8) cache.set(o, c); }   // 保管箱は見る人で中身が変わる
           let en = c[0];
-          if (o.kind === 1) { seenP.add(o.id); if (!p.knownP.has(o.id)) en = [...en, 'frame', o.color, o.name, (o.skin ?? -1) >= 0 ? (o.skin ?? 0) + (o.shiny ? 1000 : 0) : -1, o.lvl ?? 1]; }   // 初めて見る相手だけ名前など。輝く個体は +1000
+          if (o.kind === 1) { seenP.add(o.id); if (!p.knownP.has(o.id)) en = [...en, 'frame', o.color, o.name, (o.skin ?? -1) >= 0 ? (o.skin ?? 0) + (o.shiny ? 1000 : 0) : -1, o.lvl ?? 1, o.dev === 'MO' ? 1 : 0]; }   // 初めて見る相手だけ名前など。輝く個体は +1000
           e.push(en); keys.push(en === c[0] && c[1] ? c[1] : en.join('|'));
         }
         const now = new Set<number>(), g: number[] = [];

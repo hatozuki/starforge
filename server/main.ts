@@ -148,7 +148,7 @@ wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
           const r = await store.loginPw(lid, m.login.pw);
           badCode.delete('id:' + lid);
           const row = store.account(r.id);   // 名前と色は口座のものを使う（新しい端末の仮の名前で上書きしない）
-          token = r.token; player = world.join(conn, r.token, undefined, row.name, row.color, m.hull);
+          token = r.token; player = world.join(conn, r.token, undefined, row.name, row.color, m.hull, m.dev);
           sendAcct();
         } catch (e) {
           const bump = (k: string, f?: { n: number; t: number }) => badCode.set(k, { n: (f && now - f.t < 15 * 60_000 ? f.n : 0) + 1, t: now });
@@ -160,7 +160,7 @@ wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
       const code = typeof m.code === 'string' && m.code ? m.code.slice(0, 16) : undefined, bc = badCode.get(ip);
       if (code && bc && bc.n >= 10 && Date.now() - bc.t < 10 * 60_000) { conn.send({ t: 'err', m: '引き継ぎコードの失敗が多すぎます。10分ほど待ってください。' }); return ws.close(); }
       try {
-        player = world.join(conn, typeof m.token === 'string' ? m.token.slice(0, 64) : undefined, code, m.name, m.color, m.hull);
+        player = world.join(conn, typeof m.token === 'string' ? m.token.slice(0, 64) : undefined, code, m.name, m.color, m.hull, m.dev);
         token = player.token ?? '';
         // タイトル画面での新規登録: 入ったらすぐ、この口座にIDとパスワードを付ける
         if (m.register && typeof m.register === 'object') {

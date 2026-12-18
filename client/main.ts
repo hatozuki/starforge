@@ -164,7 +164,7 @@ function connect() {
     retry = 0; checkUpdate();
     const lg = takeLogin();   // ID・パスワードでのログイン（このときは端末の鍵を送らない）
     const rg = lg ? null : takeReg();
-    sock.send(JSON.stringify({ t: 'hello', v: PROTOCOL_VERSION, token: lg ? undefined : store.get('sf_token') || undefined, code: lg ? undefined : transferCode || undefined, login: lg ?? undefined, register: rg ?? undefined, name: myName || 'パイロット', color: myColor }));
+    sock.send(JSON.stringify({ t: 'hello', v: PROTOCOL_VERSION, dev: TOUCH ? 'mo' : 'pc', token: lg ? undefined : store.get('sf_token') || undefined, code: lg ? undefined : transferCode || undefined, login: lg ?? undefined, register: rg ?? undefined, name: myName || 'パイロット', color: myColor }));
     transferCode = '';
   };
   sock.onmessage = ev => { lastMsgAt = performance.now(); try { onMsg(JSON.parse(ev.data)); } catch (e) { console.error(e); } };
@@ -251,7 +251,7 @@ const snaps: { time: number; ents: Map<number, Ent> }[] = [];
 /** サーバーの時計の推定。早く届いた更新に合わせ、遅れて届いた分のばらつき（ジッター）を測る */
 let clockOff = NaN, jitter = 0.03, interpDelay = 0.13, rtS = NaN;
 const events: GameEvent[] = [];
-const pmeta = new Map<number, { color: string; name: string; skin: number; lv: number; shiny: boolean }>();
+const pmeta = new Map<number, { color: string; name: string; skin: number; lv: number; shiny: boolean; dev: string }>();
 const bullets = new Map<number, { x: number; y: number; vx: number; vy: number; t0: number; own: boolean; color: string; sk?: number; spr?: Phaser.GameObjects.Image; fx?: number; seed?: number }>();
 const clearBullets = () => { for (const b of bullets.values()) b.spr?.destroy(); bullets.clear(); };
 
@@ -309,7 +309,7 @@ function onSnap(s: SSnap) {
         if (o !== S.myId) sfx(o ? 'shot_laser' : 'shot_enemy', { x: e[2] as number, y: e[3] as number, vol: o ? 0.6 : 0.7, rate: 0.9 + Math.random() * 0.15 });
       }
     } else {
-      if (e[1] === 1 && e.length > 9) { const raw = Number(e[12] ?? -1); pmeta.set(id, { color: String(e[10]), name: String(e[11]), skin: raw >= 1000 ? raw - 1000 : raw, shiny: raw >= 1000, lv: Number(e[13] ?? 1) }); }
+      if (e[1] === 1 && e.length > 9) { const raw = Number(e[12] ?? -1); pmeta.set(id, { color: String(e[10]), name: String(e[11]), skin: raw >= 1000 ? raw - 1000 : raw, shiny: raw >= 1000, lv: Number(e[13] ?? 1), dev: e[14] === 1 ? 'MO' : 'PC' }); }
       entState.set(id, e);
     }
   }
@@ -1001,7 +1001,7 @@ class Space extends Phaser.Scene {
         const fl = Number(eb[6]) | 0, boost = !!(fl & 1), idle = !!(fl & 2), stage = ((fl >> 2) & 3) || 1, vis = fl & 32 ? cloakVis(x, yy) : 1;   // ビット: 1=ブースト 2=放置中 4・8=ミシックの進化段階 32=透明化中（拠点の中心から離れるほど薄く）
         if (mv && vis > 0.3) this.fx.trail(x - Math.cos(v.spr.rotation) * 26, yy - Math.sin(v.spr.rotation) * 26, HEX[pmeta.get(id)?.color ?? 'blue'] ?? 0x7fd4ff, 1, boost);
         v.spr.setAlpha(idle ? 0.55 : 1); v.label!.setAlpha(vis); v.ring!.setAlpha(vis); v.bar?.setAlpha(vis);
-        { const pm = pmeta.get(id); v.label!.setText(`Lv${pm?.lv ?? 1} ${pm?.name ?? ''}` + (idle ? '  [放置中・無敵]' : '')); if (pm) { const tk = pm.shiny && pm.skin >= 0 ? skinKeyShiny(this, pm.skin) : skinKey(this, pm.skin, pm.color); if (v.spr.texture.key !== tk) v.spr.setTexture(tk); const fk = pm.skin + (pm.shiny ? 1000 : 0); if (v.fxSkin !== fk) { v.fx?.destroy(); v.fx = makeSkinFx(this, pm.skin, pm.shiny); v.fxSkin = fk; v.spr.clearTint(); } if (vis >= 0.5) v.fx?.update(x, yy, v.spr.rotation, mv, dt, v.spr, stage); } }
+        { const pm = pmeta.get(id); v.label!.setText(`${pm?.dev ?? 'PC'}｜Lv${pm?.lv ?? 1} ${pm?.name ?? ''}` + (idle ? '  [放置中・無敵]' : '')); if (pm) { const tk = pm.shiny && pm.skin >= 0 ? skinKeyShiny(this, pm.skin) : skinKey(this, pm.skin, pm.color); if (v.spr.texture.key !== tk) v.spr.setTexture(tk); const fk = pm.skin + (pm.shiny ? 1000 : 0); if (v.fxSkin !== fk) { v.fx?.destroy(); v.fx = makeSkinFx(this, pm.skin, pm.shiny); v.fxSkin = fk; v.spr.clearTint(); } if (vis >= 0.5) v.fx?.update(x, yy, v.spr.rotation, mv, dt, v.spr, stage); } }
         if (vis < 1) v.spr.setAlpha(v.spr.alpha * vis);   // 透明化中: 拠点の中心から離れるとだんだん見えなくなる
         v.flame!.setVisible(mv && vis > 0.3).setTexture(boost ? 'flameB' : 'flame').setPosition(x - Math.cos(v.spr.rotation) * 22, yy - Math.sin(v.spr.rotation) * 22).setRotation(v.spr.rotation);
         const team = eb[8] as number;
@@ -1096,7 +1096,7 @@ class Space extends Phaser.Scene {
         if (e.id === S.myId) { sfx('ui_ok', { rate: 0.8 }); banner(`LEVEL UP!`, `レベル ${e.lv}`); vibrate([40, 40, 80]); }
       }
       if (e.k === 'ach') { sfx('ui_ok', { rate: 1.3 }); banner('実績達成', `${e.name}（${e.desc}）`); }
-      if (e.k === 'chat') { feed(`${e.lv ? `Lv${e.lv} ` : ''}${e.n}: ${e.m}`, 'chat'); addChatLine(e.at ?? Date.now(), e.n, e.lv ?? 1, e.m); }
+      if (e.k === 'chat') { feed(`${e.d ? `[${e.d}] ` : ''}${e.lv ? `Lv${e.lv} ` : ''}${e.n}: ${e.m}`, 'chat'); addChatLine(e.at ?? Date.now(), e.n, e.lv ?? 1, e.m, e.d ?? ''); }
     }
   }
 }

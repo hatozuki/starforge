@@ -4,7 +4,7 @@ import type { Cargo, Equip } from './defs';
 import type { RoomLayout } from './rooms';
 
 // ---- 画面 → サーバー ----
-export interface CHello { t: 'hello'; v: number; token?: string; code?: string; name: string; color: string; hull?: string; login?: { id: string; pw: string }; register?: { id: string; pw: string } }
+export interface CHello { t: 'hello'; v: number; token?: string; code?: string; name: string; color: string; hull?: string; dev?: 'pc' | 'mo'; login?: { id: string; pw: string }; register?: { id: string; pw: string } }
 /** ログインID・パスワードの操作（ゲーム中） */
 export interface CAcct { t: 'acct'; k: 'status' | 'register' | 'passwd' | 'logoutOthers' | 'logoutThis' | 'changeId'; id?: string; pw?: string; old?: string }
 /** 1/30秒ぶんの操作。w=押している武器ボタン（武器の種類ごと、ビット） b=ブースト */
@@ -70,7 +70,7 @@ export type GameEvent =
   | { k: 'ach'; name: string; desc: string; skin: number }
   | { k: 'skin'; id: number }
   | { k: 'msg'; m: string }
-  | { k: 'chat'; n: string; lv?: number; m: string; at?: number };
+  | { k: 'chat'; n: string; lv?: number; m: string; at?: number; d?: string };
 /** you は前回から変わった所だけ（毎回あるのは位置など）。e も変わった実体だけで、x は見えなくなった実体 */
 export interface SSnap { t: 'snap'; k: number; ack: number; you: YouState; e: Ent[]; g?: number[]; x?: number[]; ev?: GameEvent[]; }
 export interface SMarket { t: 'market'; list: { id: number; name: string; def: string; qty: number; price: number; mine: boolean }[]; }
@@ -82,7 +82,7 @@ export interface SRank { t: 'rank'; week: string; endsAt: number; list: RankRow[
 export interface SPings { t: 'pings'; list: [number, string, string, [number, number, string, number][]][] }
 /** いまサーバーにいるプレイヤー。[アカウント, 名前, 色, 場所(safe/hazard/dungeon/arena/down), 今週の強さ] */
 /** [アカウント, 名前, 色, 場所, レート, レベル] */
-export interface SOnline { t: 'online'; list: [number, string, string, string, number, number][] }
+export interface SOnline { t: 'online'; list: [number, string, string, string, number, number, string?][] }
 /** 口座の状態。loginId が無ければID・パスワード未登録。sessions = ログインしている端末の数 */
 export interface SAcct { t: 'acct'; loginId: string | null; sessions: number; ok?: boolean; m?: string; k?: string }
 /** ランキング1位の今の位置（いつでも見える）。いなければ null */
@@ -97,7 +97,9 @@ export interface SCode { t: 'code'; code: string; exp: number; }
 /** 発見済みのダンジョン一覧: [id, 入ったことがある(0/1), 攻略した回数] */
 export interface SMap { t: 'map'; found: [number, number, number][]; /** 攻略済みのダンジョン [id, リセットされる時刻(ms)] */ cl?: [number, number][]; }
 /** 24時間分のチャット [時刻, 名前, レベル, 本文] */
-export interface SChatLog { t: 'chatlog'; list: [number, string, number, string][] }
+export interface SChatLog { t: 'chatlog'; list: ChatRow[] }
+/** チャット1行: [時刻, 名前, レベル, 発言, 端末 'PC' | 'MO' | ''(記録が古い)] */
+export type ChatRow = [number, string, number, string, string?];
 export interface SPong { t: 'pong'; c: number; s: number; }
 export interface SErr { t: 'err'; m: string; }
 export type ServerMsg = SWelcome | SRoom | SProf | SBox | SDrop | SFix | SFixErr | SRenamed | SSnap | SMarket | SToast | SMade | SRank | SPings | STop | SOnline | SAcct | SCode | SMap | SPong | SChatLog | SErr;

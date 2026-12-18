@@ -74,6 +74,7 @@ export class Store {
     try { this.db.exec('ALTER TABLE accounts ADD COLUMN active_set INTEGER NOT NULL DEFAULT 0'); } catch { /* 追加済み */ }
     // v1.12: ログインID・パスワードと、端末ごとのログイン（PCとスマホで同じ口座を同時に使える）
     try { this.db.exec('ALTER TABLE accounts ADD COLUMN login_id TEXT'); } catch { /* 追加済み */ }
+    try { this.db.exec("ALTER TABLE chat_log ADD COLUMN dev TEXT NOT NULL DEFAULT ''"); } catch { /* 追加済み・表がまだない */ }
     try { this.db.exec("ALTER TABLE accounts ADD COLUMN marks TEXT NOT NULL DEFAULT ''"); } catch { /* 追加済み */ }
     try { this.db.exec('ALTER TABLE accounts ADD COLUMN pw_hash TEXT'); } catch { /* 追加済み */ }
     // レベル・スキン・実績
@@ -506,14 +507,14 @@ export class Store {
   }
   /** 最近の位置（1時間以内）。プレイヤーごとに新しい順 */
   /** チャットを残す（24時間より古い物は消す） */
-  addChat(acc: number, name: string, lv: number, m: string, at = Date.now()) {
-    this.db.prepare('INSERT INTO chat_log(at,account_id,name,lv,m) VALUES(?,?,?,?,?)').run(at, acc, name, lv, m);
+  addChat(acc: number, name: string, lv: number, m: string, at = Date.now(), dev = '') {
+    this.db.prepare('INSERT INTO chat_log(at,account_id,name,lv,m,dev) VALUES(?,?,?,?,?,?)').run(at, acc, name, lv, m, dev);
     this.db.prepare('DELETE FROM chat_log WHERE at<?').run(at - CHAT_KEEP_MS);
     this.db.prepare('DELETE FROM chat_log WHERE id<=(SELECT id FROM chat_log ORDER BY id DESC LIMIT 1 OFFSET 2000)').run();   // 荒らしで保存データが膨らまないよう、多くても2000件
   }
   /** 24時間分のチャット（古い順、多すぎる時は新しい物から） */
-  chatLog(now = Date.now()): [number, string, number, string][] {
-    return (this.db.prepare('SELECT at, name, lv, m FROM chat_log WHERE at>=? ORDER BY id DESC LIMIT 500').all(now - CHAT_KEEP_MS) as { at: number; name: string; lv: number; m: string }[]).reverse().map(r => [r.at, r.name, r.lv, r.m]);
+  chatLog(now = Date.now()): [number, string, number, string, string][] {
+    return (this.db.prepare('SELECT at, name, lv, m, dev FROM chat_log WHERE at>=? ORDER BY id DESC LIMIT 500').all(now - CHAT_KEEP_MS) as { at: number; name: string; lv: number; m: string; dev: string }[]).reverse().map(r => [r.at, r.name, r.lv, r.m, r.dev ?? '']);
   }
   recentPos(since: number) {
     return this.db.prepare(`SELECT p.account_id AS acc, a.name, a.color, p.at, p.x, p.y, p.place FROM pos_log p JOIN accounts a ON a.id=p.account_id WHERE p.at>=? ORDER BY p.account_id, p.at DESC`)
