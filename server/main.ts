@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { DT, MAX_PLAYERS, PROTOCOL_VERSION } from '../shared/constants';
 import type { ServerMsg } from '../shared/protocol';
-import { Refuse, Store } from './db';
+import { Refuse, Store, dmEncrypted } from './db';
 import { Persist } from './persist';
 import { World, type Conn } from './game';
 
@@ -24,6 +24,7 @@ if (DATABASE_URL) {
   store = new Store(snap ?? ':memory:');
   console.log(snap ? `PostgreSQL から復元しました（${(snap.length / 1024).toFixed(0)}KB）` : 'PostgreSQL に保存データがないので新しく始めます');
 } else store = new Store(DB_FILE);
+if (!dmEncrypted()) console.warn('CHAT_KEY が設定されていないため、個人チャットは暗号化せずに保存します');
 const world = new World(store);
 let savedAt = -1, saving = false;
 async function saveSnapshot(force = false) {

@@ -201,8 +201,9 @@ export class World {
     if (to === p.acc) return this.toast(p, '自分には送れません', false);
     const now = Date.now(); if (now - p.chatT < 1000) return; p.chatT = now;
     const m = String(raw ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 80); if (!m) return;
-    const on = [...this.players.values()].find(q => q.acc === to), acc = on ? null : this.store.account(to);
-    const toName = on?.name ?? acc?.name; if (!toName) return this.toast(p, '相手が見つかりません', false);
+    // 送れる相手: いま参加中の人か、前に個人チャットをしたことがある人だけ（でたらめな番号で、知らない人へ送ったり名前を調べたりできないように）
+    const on = [...this.players.values()].find(q => q.acc === to && q.conn), acc = on ? null : this.store.dmTalked(p.acc, to) ? this.store.account(to) : null;
+    const toName = on?.name ?? acc?.name; if (!toName) return this.toast(p, '相手が見つかりません（参加中の人か、前に話したことのある人にだけ送れます）', false);
     const mm = maskNg(m), row: [number, number, string, number, string, string, string] = [now, p.acc, p.name, to, toName, mm, p.dev ?? 'PC'];
     this.store.addDm(p.acc, to, p.name, toName, mm, now, p.dev ?? 'PC');
     for (const q of this.players.values()) if (q.acc === p.acc || q.acc === to) q.conn?.send({ t: 'dm', r: row });

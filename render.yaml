@@ -14,5 +14,7 @@ services:
         value: "22"
       - key: ALLOWED_ORIGINS
         value: https://hatozuki.github.io
+      - key: CHAT_KEY           # 個人チャットを暗号化して保存する鍵（自動で作る。変える・消すと過去の個人チャットは読めなくなる）
+        generateValue: true
       - key: DATABASE_URL       # Neon の接続文字列を Render の画面で貼り付ける
         sync: false

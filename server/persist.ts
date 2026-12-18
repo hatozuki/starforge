@@ -10,7 +10,7 @@ import pg from 'pg';
 export class Persist {
   private pool: pg.Pool;
   constructor(url: string) {
-    this.pool = new pg.Pool({ connectionString: url, max: 2, ssl: /localhost|127\.0\.0\.1/.test(url) ? undefined : { rejectUnauthorized: false } });
+    this.pool = new pg.Pool({ connectionString: url, max: 2, ssl: /localhost|127\.0\.0\.1/.test(url) ? undefined : { rejectUnauthorized: true } });   // 証明書を確かめる（途中で別のサーバーになりすまされないように）
   }
   async init() {
     await this.pool.query(`CREATE TABLE IF NOT EXISTS starforge_snapshots(name TEXT PRIMARY KEY, data BYTEA NOT NULL, saved_at TIMESTAMPTZ NOT NULL DEFAULT now())`);

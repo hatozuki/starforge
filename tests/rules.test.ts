@@ -769,11 +769,23 @@ assert.equal((await import('../server/rules.json', { with: { type: 'json' } })).
   assert.deepEqual(others.map(k => inbox[k].filter((m: any) => m.t === 'dm').length), n0, '関係ない人にも届いた');
   ok('個人チャットは送った人と相手にだけ届く');
   P.chatT = 0; w.dm(P, P.acc, '自分'); assert.ok(!store.dmsOf(P.acc).some(r => r[5] === '自分'));
-  const R = w.join(conn('dr'), undefined, undefined, 'るすのひと', 'green', 'arrow'), racc = R.acc; w.disconnect(R, R.conn as any); (w as any).players.delete(R.id);
+  // 知らない人（参加していない・話したこともない）には送れない（番号を順に試して名前を調べたり、迷惑な送信をしたりできない）
+  const R = w.join(conn('dr'), undefined, undefined, 'るすのひと', 'green', 'arrow'), racc = R.acc; w.disconnect(R, R.conn as any);
+  P.chatT = 0; w.dm(P, racc, 'しらないひとへ'); assert.ok(!store.dmsOf(racc).some(r => r[5] === 'しらないひとへ'), '知らない人に送れてしまった');
+  w.join(conn('dr'), (R as any).token, undefined, 'るすのひと', 'green', 'arrow'); P.chatT = 0; w.dm(P, racc, 'はじめまして');
+  w.disconnect(R, R.conn as any);
+  ok('個人チャットは、参加中の人か前に話した人にだけ送れる');
+  // 鍵（CHAT_KEY）があれば本文は暗号化して保存し、読む時に戻す
+  process.env.CHAT_KEY = 'test-key-1';
   P.chatT = 0; w.dm(P, racc, 'あとで読んでね'); assert.ok(store.dmsOf(racc).some(r => r[5] === 'あとで読んでね'));
+  const raw = (store as any).db.prepare('SELECT m FROM dm_log ORDER BY id DESC LIMIT 1').get().m as string;
+  assert.ok(raw.startsWith('e1:') && !raw.includes('あとで'), '暗号化されていない');
+  process.env.CHAT_KEY = 'other-key'; assert.ok(store.dmsOf(racc).some(r => r[5].includes('読めません')) && !store.dmsOf(racc).some(r => r[5] === 'あとで読んでね'));
+  process.env.CHAT_KEY = 'test-key-1';
+  ok('個人チャットの本文は暗号化して保存され、ちがう鍵では読めない');
   inbox.dr.length = 0; w.join(conn('dr'), (R as any).token, undefined, 'るすのひと', 'green', 'arrow');
   assert.ok(last('dr', 'dmlog')?.list.some((r: any) => r[5] === 'あとで読んでね'), 'いない間の個人チャットが届かない ' + JSON.stringify(inbox.dr.map((m: any) => m.t)) + JSON.stringify(last('dr', 'dmlog')));
-  ok('個人チャットは相手がいなくても残り、次に来た時に読める（自分あては送れない）'); }
+  ok('個人チャットは相手がいなくても残り、次に来た時に読める（自分あては送れない）'); delete process.env.CHAT_KEY; }
 // --- 戦闘中は回復・燃料補給ができない ---
 { const F = w.join(conn('f'), undefined, undefined, 'たたかう', 'red', 'arrow');
   place(F, st.x + 9000, st.y + 6000); F.alive = true; F.hp = 50; F.cargo = { repair_kit: 2 }; F.fight = 8; F.useCd = {};

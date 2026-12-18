@@ -2,7 +2,26 @@ import { NG_MSG, isNg } from '../shared/ngwords';
 import { SHINY_RATE, levelOf } from '../shared/progress';
 import { MAX_STAMPS, PIN_COLORS, STAMPS, WORLD_SIZE, type Marks } from '../shared/constants';
 import Database from 'better-sqlite3';
-import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+/**
+ * 個人チャットの本文の暗号化（保存する時だけ。AES-256-GCM）
+ * 鍵はサーバーの環境変数 CHAT_KEY（Render の画面で設定。どんな文字列でもよい）。保存データ（Neon のバックアップ）が漏れても本文は読めない。
+ * 鍵が無い時は今まで通りそのまま保存する。鍵を変える・なくすと、それまでの個人チャットは読めなくなる
+ */
+let keySrc: string | undefined, keyBuf: Buffer | null = null;
+const dmKey = () => { const k = process.env.CHAT_KEY || undefined; if (k !== keySrc) { keySrc = k; keyBuf = k ? createHash('sha256').update('starforge-dm:' + k).digest() : null; } return keyBuf; };
+export const dmEncrypted = () => !!dmKey();
+function sealDm(m: string) {
+  const DM_KEY = dmKey(); if (!DM_KEY) return m;
+  const iv = randomBytes(12), c = createCipheriv('aes-256-gcm', DM_KEY, iv), ct = Buffer.concat([c.update(m, 'utf8'), c.final()]);
+  return 'e1:' + Buffer.concat([iv, c.getAuthTag(), ct]).toString('base64');
+}
+function openDm(s: string) {
+  if (!s.startsWith('e1:')) return s;   // 暗号化する前に保存した物
+  const DM_KEY = dmKey(); if (!DM_KEY) return '（暗号化された個人チャットです。サーバーの鍵がないため読めません）';
+  try { const b = Buffer.from(s.slice(3), 'base64'), d = createDecipheriv('aes-256-gcm', DM_KEY, b.subarray(0, 12)); d.setAuthTag(b.subarray(12, 28)); return Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8'); }
+  catch { return '（この個人チャットは読めません。サーバーの鍵が変わった可能性があります）'; }
+}
 import { promisify } from 'node:util';
 const scryptA = promisify(scrypt) as (pw: string, salt: Buffer, len: number, opt: object) => Promise<Buffer>;
 /** パスワードの保存方式（scrypt。総当たりに時間がかかるように重くする） */
@@ -540,14 +559,18 @@ export class Store {
   }
   /** 個人チャットを残す（7日より古い物は消す） */
   addDm(from: number, to: number, fromName: string, toName: string, m: string, at = Date.now(), dev = '') {
-    this.db.prepare('INSERT INTO dm_log(at,from_acc,to_acc,from_name,to_name,m,dev) VALUES(?,?,?,?,?,?,?)').run(at, from, to, fromName, toName, m, dev);
+    this.db.prepare('INSERT INTO dm_log(at,from_acc,to_acc,from_name,to_name,m,dev) VALUES(?,?,?,?,?,?,?)').run(at, from, to, fromName, toName, sealDm(m), dev);
     this.db.prepare('DELETE FROM dm_log WHERE at<?').run(at - DM_KEEP_MS);
     this.db.prepare('DELETE FROM dm_log WHERE id<=(SELECT id FROM dm_log ORDER BY id DESC LIMIT 1 OFFSET 20000)').run();
   }
   /** その人が送った・受け取った個人チャット（7日分、古い順） */
   dmsOf(acc: number, now = Date.now()): [number, number, string, number, string, string, string][] {
     return (this.db.prepare('SELECT at, from_acc, from_name, to_acc, to_name, m, dev FROM dm_log WHERE (from_acc=? OR to_acc=?) AND at>=? ORDER BY id DESC LIMIT 400').all(acc, acc, now - DM_KEEP_MS) as any[])
-      .reverse().map(r => [r.at, r.from_acc, r.from_name, r.to_acc, r.to_name, r.m, r.dev ?? '']);
+      .reverse().map(r => [r.at, r.from_acc, r.from_name, r.to_acc, r.to_name, openDm(r.m), r.dev ?? '']);
+  }
+  /** 2人のあいだで個人チャットをしたことがあるか（7日以内） */
+  dmTalked(a: number, b: number, now = Date.now()) {
+    return !!this.db.prepare('SELECT 1 FROM dm_log WHERE ((from_acc=? AND to_acc=?) OR (from_acc=? AND to_acc=?)) AND at>=? LIMIT 1').get(a, b, b, a, now - DM_KEEP_MS);
   }
   recentPos(since: number) {
     return this.db.prepare(`SELECT p.account_id AS acc, a.name, a.color, p.at, p.x, p.y, p.place FROM pos_log p JOIN accounts a ON a.id=p.account_id WHERE p.at>=? ORDER BY p.account_id, p.at DESC`)
