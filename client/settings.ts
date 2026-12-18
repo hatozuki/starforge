@@ -1,5 +1,5 @@
 /** 設定の中身（端末に保存）。変えたら onSettings に登録した処理が呼ばれる */
-export type Action = 'up' | 'down' | 'left' | 'right' | 'weapon2' | 'weapon3' | 'boost' | 'interact' | 'facility' | 'inventory' | 'map' | 'chat' | 'rank';
+export type Action = 'up' | 'down' | 'left' | 'right' | 'weapon2' | 'weapon3' | 'boost' | 'interact' | 'facility' | 'inventory' | 'map' | 'chat' | 'rank' | 'autoFire';
 export type Ctl = 'stick' | 'atk0' | 'atk1' | 'atk2' | 'boost' | 'act';
 export interface Place { x: number; y: number; s: number }
 export interface Settings {
@@ -9,17 +9,25 @@ export interface Settings {
   touch: { layout: Record<Ctl, Place>; opacity: number; autoAim: boolean; stickFloat: boolean };
   /** trim: 画面の端の補正（px）。iPhone のホーム画面アプリで端が見切れる時に、縦持ちの下端＝横画面の右端を内側へ寄せる */
   hud: { scale: number; radar: number; ping: boolean; coords: boolean; feed: boolean; trim: number };
-  /** 移動のしかた: tank = 左右で旋回・前後で前進と後退 / dir = 押した方向へ進む */
-  ctl: { move: 'tank' | 'dir'; touchMove: 'smart' | 'tank' };
+  /**
+   * 操作のしかた（似たゲーム10本を参考に、好きな物を選べる）
+   * PC  move: tank 戦車式（Nova Drift・Cosmoteer）/ dir 方向式 / mouse マウス照準（Diep.io・ZombsRoyale）/ steer マウス操縦（Starsector・Starblast）
+   * スマホ touchMove: smart おまかせ（Brawl Stars）/ tank 戦車式（Starblast）/ twin ツインスティック（ZombsRoyale・Diep.io）/ tap タップ移動（Brawl Stars・Galaxy Attack）
+   * autoFire: off / sight 正面に敵が入ったら撃つ（Bullet Echo）/ stop 止まると近くの敵を撃つ（Archero）。autoLast は切り替えキーで戻す先
+   */
+  ctl: { move: MoveMode; touchMove: TouchMode; autoFire: AutoFire; autoLast: Exclude<AutoFire, 'off'> };
 }
+export type MoveMode = 'tank' | 'dir' | 'mouse' | 'steer';
+export type TouchMode = 'smart' | 'tank' | 'twin' | 'tap';
+export type AutoFire = 'off' | 'sight' | 'stop';
 export const ACTION_JA: Record<Action, string> = {
   up: '前進（方向式では上へ）', down: '後退（方向式では下へ）', left: '左に旋回（方向式では左へ）', right: '右に旋回（方向式では右へ）', weapon2: '武器2（右クリックでも）', weapon3: '武器3', boost: 'ブースト',
-  interact: '入る・開ける・調べる', facility: '拠点の施設を開く', inventory: '持ち物', map: '星図（マップ）', chat: 'チャット', rank: '週間ランキング',
+  autoFire: '自動射撃の入／切', interact: '入る・開ける・調べる', facility: '拠点の施設を開く', inventory: '持ち物', map: '星図（マップ）', chat: 'チャット', rank: '週間ランキング',
 };
 export const CTL_JA: Record<Ctl, string> = { stick: '移動スティック', atk0: '武器1', atk1: '武器2', atk2: '武器3', boost: 'ブースト', act: '調べる・施設' };
 export const DEFAULT_KEYS: Record<Action, string> = {
   up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', weapon2: 'KeyQ', weapon3: 'Space', boost: 'ShiftLeft',
-  interact: 'KeyF', facility: 'KeyC', inventory: 'KeyE', map: 'KeyM', chat: 'Enter', rank: 'KeyR',
+  autoFire: 'KeyX', interact: 'KeyF', facility: 'KeyC', inventory: 'KeyE', map: 'KeyM', chat: 'Enter', rank: 'KeyR',
 };
 /** 画面の横・縦に対する位置（0〜1）と大きさ（1 = 標準） */
 export const DEFAULT_LAYOUT: Record<Ctl, Place> = {
@@ -39,7 +47,7 @@ function defaults(): Settings {
     keys: { ...DEFAULT_KEYS },
     touch: { layout: JSON.parse(JSON.stringify(DEFAULT_LAYOUT)), opacity: 0.9, autoAim: true, stickFloat: true },
     hud: { scale: 100, radar: 100, ping: true, coords: true, feed: true, trim: 0 },
-    ctl: { move: 'tank', touchMove: 'smart' },
+    ctl: { move: 'tank', touchMove: 'smart', autoFire: 'off', autoLast: 'sight' },
   };
 }
 function load(): Settings {

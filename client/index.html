@@ -283,6 +283,7 @@ body:not(.touch) .touchonly{display:none}
 /* ===== スマホの操作 ===== */
 body.touch #hudB{left:auto;transform:none;right:calc(18px + var(--sar));bottom:calc(206px + var(--sab));flex-direction:column;align-items:flex-end}
 #touch{right:auto!important;width:50%}
+#touchR{display:none;position:fixed;top:0;bottom:0;right:0;width:50%;z-index:4;touch-action:none}body.touch.tm-twin #touchR{display:block}body.touch.tm-tap #touch{width:100%!important}body.touch.tm-tap #stickL{display:none}
 #tact{position:fixed;right:calc(14px + var(--sar));bottom:calc(14px + var(--sab));width:236px;height:196px;z-index:6;pointer-events:none}
 .atk{position:absolute;width:62px;height:62px;min-height:0;padding:0;border-radius:50%;display:grid;place-items:center;background:rgba(10,18,38,.7);border:2px solid rgba(160,185,225,.45);pointer-events:auto;touch-action:none;overflow:visible}
 .atk img{width:62%;height:62%;pointer-events:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.6))}.atk svg{width:28px;height:28px;fill:#7fd4ff}
@@ -434,7 +435,7 @@ body.phone .diag .slotw .cell.eq{width:8.75cqw;height:8.75cqw}
 </div>
 <div id="sheet" class="hide" role="dialog" aria-modal="true"><div id="sheetBody"></div></div>
 
-<div id="touch" class="hide"></div>
+<div id="touch" class="hide"></div><div id="touchR"></div>
 <div id="stickL" class="stick hide"><i></i></div>
 <!-- 右下の攻撃ボタン（ブロスタのように、押したまま引っぱると狙える。そのまま押すと近くの敵を自動で狙う） -->
 <div id="tact" class="hide">

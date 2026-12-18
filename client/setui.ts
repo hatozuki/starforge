@@ -121,9 +121,19 @@ function render(dir = 0) {
       body.append(el('div', { class: 'stabs' },
         el('button', { class: ctlTab === 'kb' ? 'on' : '', onclick: () => { ctlTab = 'kb'; render(); } }, 'キーボード・マウス'),
         el('button', { class: ctlTab === 'touch' ? 'on' : '', onclick: () => { ctlTab = 'touch'; render(); } }, 'タッチ（スマホ・タブレット）')));
-      body.append(row('PCの移動のしかた', settings.ctl.move === 'tank' ? '左右で機首を回し、前後で前進・後退（PCもスマホも同じ）' : '押した方向・スティックを倒した方向へ進む',
-        seg([['tank', '戦車式（旋回＋前後）'], ['dir', '方向式']] as const, () => settings.ctl.move, v => { settings.ctl.move = v; saveSettings(); render(); })));
+      const C = settings.ctl;
+      const AF_NOTE = { off: '自分で撃つ', sight: '機首の正面に敵が入ると武器1を自動で撃つ（Bullet Echo）', stop: '止まっている間、いちばん近い敵へ向いて武器1を撃つ（Archero）' } as const;
+      body.append(row('自動射撃', `${AF_NOTE[C.autoFire]}。PC は ${keyName(settings.keys.autoFire)} キーで入／切`,
+        seg([['off', '切'], ['sight', '正面の敵'], ['stop', '止まると撃つ']] as const, () => C.autoFire, v => { C.autoFire = v; if (v !== 'off') C.autoLast = v; saveSettings(); render(); })));
       if (ctlTab === 'kb') {
+        const PC_NOTE = {
+          tank: 'A・D で機首を回し、W・S で前進・後退（Nova Drift・Cosmoteer）',
+          dir: '押した方向へ進み、機首も進む向きを向く',
+          mouse: '機首はいつもマウスの方。WASD は画面の上下左右へ動く（Diep.io・ZombsRoyale.io）',
+          steer: '機首はマウスの方。W でその向きへ前進、S で後退、A・D で横へ平行移動（Starsector・Starblast.io）',
+        } as const;
+        body.append(row('PCの移動のしかた', PC_NOTE[C.move],
+          seg([['tank', '戦車式'], ['dir', '方向式'], ['mouse', 'マウス照準'], ['steer', 'マウス操縦']] as const, () => C.move, v => { C.move = v; saveSettings(); render(); })));
         body.append(row('照準', null, el('span', { class: 'fixk' }, 'マウス')), row('武器1', null, el('span', { class: 'fixk' }, '左クリック')));
         for (const a of Object.keys(DEFAULT_KEYS) as Action[]) {
           const on = listening === a;
@@ -135,8 +145,13 @@ function render(dir = 0) {
         const T = settings.touch;
         body.append(
           el('button', { class: 'pri big', onclick: () => { closeSettings(); openLayoutEditor(() => openSettings('ctl')); } }, 'ボタン配置を編集する（位置・大きさ）'),
-          row('スマホの移動のしかた', settings.ctl.touchMove === 'smart' ? 'スティックを倒した方向へ進む。攻撃ボタンを押すと近くの敵へ自動で向いて撃つ' : '左右に倒すと旋回、上で前進・下で後退',
-            seg([['smart', 'おまかせ（おすすめ）'], ['tank', '戦車式']] as const, () => settings.ctl.touchMove, v => { settings.ctl.touchMove = v; saveSettings(); render(); })),
+          row('スマホの移動のしかた', ({
+            smart: 'スティックを倒した方向へ進む。攻撃ボタンを押すと近くの敵へ自動で向いて撃ち、引っぱるとその方向へ撃つ（Brawl Stars）',
+            tank: '左右に倒すと旋回、上で前進・下で後退（Starblast.io）',
+            twin: '左のスティックで移動、画面の右半分を触って引くと、その向きへ撃つ（ZombsRoyale.io・Diep.io）',
+            tap: '画面を触った場所へ飛んでいく。指を置いたまま動かすと追いかける。攻撃はボタン（Brawl Stars のタップ移動・Galaxy Attack）',
+          } as const)[C.touchMove],
+            seg([['smart', 'おまかせ'], ['tank', '戦車式'], ['twin', 'ツインスティック'], ['tap', 'タップ移動']] as const, () => C.touchMove, v => { C.touchMove = v; saveSettings(); render(); })),
           row('ボタンの不透明度', '低くすると後ろが見やすい', slider(30, 100, 5, () => Math.round(T.opacity * 100), v => { T.opacity = v / 100; }, '%')),
           row('移動スティック', '「触った所」は左半分のどこを触っても出る', seg([['float', '触った所に出る'], ['fixed', '決まった位置']] as const, () => (T.stickFloat ? 'float' : 'fixed'), v => { T.stickFloat = v === 'float'; })),
           row('手動照準砲の自動照準', '手動照準砲のボタンを押すだけで近くの敵を狙う（引っぱると手動）', toggle(() => T.autoAim, v => { T.autoAim = v; })),
@@ -177,8 +192,8 @@ function render(dir = 0) {
         el('p', {}, '「持ち物」で装備・弾薬・燃料を整えて出撃。ダンジョンで素材や部品を集めて拠点まで持ち帰り、物資保管倉庫にしまいます。ハザード（赤い場所）では他のプレイヤーに襲われ、撃墜されると戦利品・物資保管庫の中身を全部落とします（メモリーバンクの中身は守られます）。'),
         el('p', {}, '拠点には施設が分かれて並んでいます。円の中に入ると、その施設を使えます：物資保管倉庫・アウトフィッター（機体の組み合わせ・燃料）・ファブリケーター（製作）・トレーディングポスト（売買）・コロシアム（対戦）。'),
         section('キーボード・マウス'),
-        el('p', { class: 'keys' }, k('up'), k('left'), k('down'), k('right'), ' 移動（戦車式: 左右で旋回・前後で前進と後退）　マウス 手動照準砲の照準　左クリック 武器1　右クリック/', k('weapon2'), ' 武器2　', k('weapon3'), ' 武器3　', k('boost'), ' ブースト　',
-          k('interact'), ' 入る・開ける　', k('inventory'), ' 持ち物　', k('facility'), ' 施設　', k('map'), ' マップ　', k('chat'), ' チャット'),
+        el('p', { class: 'keys' }, k('up'), k('left'), k('down'), k('right'), ' 移動（設定 → 操作 で 戦車式・方向式・マウス照準・マウス操縦 から選べる）　マウス 照準　左クリック 武器1　右クリック/', k('weapon2'), ' 武器2　', k('weapon3'), ' 武器3　', k('boost'), ' ブースト　',
+          k('interact'), ' 入る・開ける　', k('inventory'), ' 持ち物　', k('facility'), ' 施設　', k('map'), ' マップ　', k('chat'), ' チャット　', k('autoFire'), ' 自動射撃の入／切'),
         section('狙い方'),
         el('p', {}, '機体は進む方向を向き、ほとんどの武器は機首の向きに撃ちます。向いている方向（左右20°ほど）に敵がいると、少しだけ自動でそちらへ向きます。手動照準砲だけは機首と関係なく、マウス・右スティックで狙った方向へ撃てます。'),
         section('レベル・スキン'),

@@ -18,7 +18,7 @@ import { closeMenu, closeSheet, feed, hasUnread, menuOpen, openChat, openMenu, r
 import { icon } from './icons';
 import { makeEnemyTextures } from './enemyArt';
 import { Backdrop, FONT, FONT_HEAD, Fx, makeFxTextures } from './fx';
-import { keyName, settings, onSettings } from './settings';
+import { keyName, saveSettings, settings, onSettings } from './settings';
 import { engine as engineSnd, setCombat, setListener, setScene, sfx, unlockAudio, vibrate, type Sfx } from './audio';
 import { refreshGrowth, closeSettings, go as goSettings, openSettings, settingsOpen, setupSettings } from './setui';
 import { showMade } from './reveal';
@@ -313,7 +313,9 @@ const targetDelay = () => Math.min(0.35, Math.max(0.12, SNAP_EVERY / TICK_HZ + j
 const keys: Record<string, boolean> = {};
 const mouse = { x: viewSize()[0] / 2, y: viewSize()[1] / 2, l: false, r: false };
 /** スマホの操作の状態。w = 押している攻撃ボタン(ビット)、manual = 引っぱって狙っている */
-const touch = { mx: 0, my: 0, aim: 0, w: 0, manual: false, boost: false };
+const touch = { mx: 0, my: 0, aim: 0, w: 0, manual: false, boost: false,
+  /** ツインスティック: 右の照準スティック（引いている間その向きへ撃つ） */ stick2: false, aim2: 0,
+  /** タップ移動: 目的地（ワールド座標）。hold = 指を置いたまま */ goal: null as { x: number; y: number } | null, hold: false };
 const typing = (e: Event) => ['INPUT', 'SELECT', 'TEXTAREA'].includes((e.target as HTMLElement).tagName);
 addEventListener('keydown', e => {
   if (typing(e) || !game || settingsOpen()) return;
@@ -327,6 +329,7 @@ addEventListener('keydown', e => {
   if (c === K.map) { if (mapOpen()) { closeMap(); sfx('ui_close'); } else { openMap(mapMe, toApp); sfx('ui_open'); } }
   if (c === K.chat) { e.preventDefault(); openChat(); }
   if (c === K.rank) { if (rankOpen()) closeRank(); else openRank(); }
+  if (c === K.autoFire) toggleAutoFire();
   if (e.code === 'Escape') { if (!$('#sheet').classList.contains('hide')) closeSheet(); else { closeMap(); closeMenu(); closeInv(); closeChest(); if (rankOpen()) closeRank(); if (onlineOpen()) closeOnline(); } }
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
@@ -336,6 +339,13 @@ addEventListener('mousedown', e => { if ((e.target as HTMLElement).tagName !== '
 addEventListener('mouseup', e => { if (e.button === 0) mouse.l = false; if (e.button === 2) mouse.r = false; });
 addEventListener('contextmenu', e => { if ((e.target as HTMLElement).tagName === 'CANVAS') e.preventDefault(); });
 
+/** 自動射撃の入／切（Diep.io の E キーと同じ考え方。入れると前回の方式に戻る） */
+function toggleAutoFire() {
+  const C = settings.ctl;
+  if (C.autoFire === 'off') C.autoFire = C.autoLast; else { C.autoLast = C.autoFire; C.autoFire = 'off'; }
+  saveSettings(); sfx('ui_ok');
+  feed(C.autoFire === 'off' ? '自動射撃: 切' : `自動射撃: 入（${C.autoFire === 'sight' ? '正面に敵が入ったら撃つ' : '止まると近くの敵を撃つ'}）`, 'ok');
+}
 function interact() {
   const n = S.you?.near ?? ''; if (!n) return;
   const [k, id] = n.split(':');
@@ -387,6 +397,8 @@ function pumpInput() {
 setInterval(pumpInput, 1000 / TICK_HZ / 2);
 /** 戦車式の旋回の速さ（機体の旋回性能に対する割合）。標準で約180°/秒、旋回モジュールで約290°/秒 */
 const TANK_TURN = 0.4;
+/** 試験用（手元の開発サーバーの時だけ）。最後に送った操作を見られるようにする */
+const DEV_HOOKS = location.hostname === 'localhost';
 function makeInput() {
   if (!scene || !S.you) return;
   const busy = menuOpen() || mapOpen() || invOpen() || chestOpen() || fixOpen();
@@ -394,29 +406,54 @@ function makeInput() {
   // a = 機首の向き（移動の向き）。t = 手動照準砲で狙う向き（マウス・右スティック）
   let mx = 0, my = 0, a = me.a, t = me.a, w = 0, b: 0 | 1 = 0;
   // 戦車式: 左右 = 旋回（turn）、前後 = 前進・後退（fwd）。PCもスマホも同じ
-  const tank = TOUCH ? settings.ctl.touchMove === 'tank' : settings.ctl.move === 'tank';
+  const pcMode = settings.ctl.move, tm = settings.ctl.touchMove;
+  const tank = TOUCH ? tm === 'tank' : pcMode === 'tank';
+  /** 機首を自分で狙っている（マウスや右スティック）時は、撃つ時の自動の寄せをしない */
+  let aiming = false;
   let turn = 0, fwd = 0;
   const dz = (v: number) => (Math.abs(v) < 0.18 ? 0 : Math.sign(v) * (Math.abs(v) - 0.18) / 0.82);   // スティックの遊び
   if (TOUCH) {
     w = touch.w; b = touch.boost ? 1 : 0;
-    if (fixOpen()) { touch.mx = touch.my = 0; w = 0; b = 0; }
+    if (fixOpen()) { touch.mx = touch.my = 0; touch.goal = null; w = 0; b = 0; }
     if (tank) { turn = dz(touch.mx); fwd = dz(-touch.my); }
     else {
-      // おまかせ操作: スティックを倒した方向へ進む（倒した量で速さが変わる）。機首もそちらを向く
-      const mag = Math.hypot(touch.mx, touch.my), k = mag < 0.12 ? 0 : Math.min(1, (mag - 0.12) / 0.78);
-      if (k) { mx = (touch.mx / mag) * k; my = (touch.my / mag) * k; a = Math.atan2(my, mx); }
+      if (tm === 'tap') {
+        // タップ移動（Brawl Stars の Tap to Move）: 触った場所へ飛ぶ。近づくと減速し、着いたら止まる
+        const g = touch.goal;
+        if (g) {
+          const dx = g.x - me.x, dy = g.y - me.y, d = Math.hypot(dx, dy);
+          if (d < 24 && !touch.hold) touch.goal = null;
+          else if (d > 8) { const k = Math.min(1, d / 160); mx = (dx / d) * k; my = (dy / d) * k; a = Math.atan2(dy, dx); }
+        }
+      } else {
+        // おまかせ・ツインスティック: スティックを倒した方向へ進む（倒した量で速さが変わる）。機首もそちらを向く
+        const mag = Math.hypot(touch.mx, touch.my), k = mag < 0.12 ? 0 : Math.min(1, (mag - 0.12) / 0.78);
+        if (k) { mx = (touch.mx / mag) * k; my = (touch.my / mag) * k; a = Math.atan2(my, mx); }
+      }
+      // ツインスティック（ZombsRoyale・Diep.io）: 右のスティックを引いている間、その向きへ機首を向けて武器1を撃つ
+      if (tm === 'twin' && touch.stick2) { a = touch.aim2; w |= 1; aiming = true; }
       // 攻撃ボタンを押している間は、近くの敵へ自動で機首を向ける（移動はスティックの方向のまま）。引っぱればその方向
-      if (touch.w) { if (touch.manual) a = touch.aim; else { const tg = autoAim(); if (tg !== null) { a = tg; lockT = performance.now(); } } }
+      else if (touch.w) { if (touch.manual) a = touch.aim; else { const tg = autoAim(); if (tg !== null) { a = tg; lockT = performance.now(); } } }
     }
     const auto = touch.w && !touch.manual && settings.touch.autoAim ? autoAim() : null;
-    t = touch.manual ? touch.aim : auto ?? a;
+    t = touch.stick2 ? touch.aim2 : touch.manual ? touch.aim : auto ?? a;
   }
   else if (!busy) {
     const K = settings.keys;
     const R = keys[K.right] || keys.ArrowRight ? 1 : 0, L = keys[K.left] || keys.ArrowLeft ? 1 : 0, D = keys[K.down] || keys.ArrowDown ? 1 : 0, U = keys[K.up] || keys.ArrowUp ? 1 : 0;
+    const wp = scene.cameras.main.getWorldPoint(mouse.x, mouse.y), cdx = wp.x - (me.x + corr.x), cdy = wp.y - (me.y + corr.y);
+    t = Math.atan2(cdy, cdx);
     if (tank) { turn = R - L; fwd = U - D; }
-    else { mx = R - L; my = D - U; if (mx || my) a = Math.atan2(my, mx); }
-    const wp = scene.cameras.main.getWorldPoint(mouse.x, mouse.y); t = Math.atan2(wp.y - (me.y + corr.y), wp.x - (me.x + corr.x));
+    else if (pcMode === 'dir') { mx = R - L; my = D - U; if (mx || my) a = Math.atan2(my, mx); }
+    else {
+      // マウス照準（Diep.io・ZombsRoyale）: 機首はいつもマウスの方。WASD は画面の上下左右へ動く
+      // マウス操縦（Starsector・Starblast）: 機首はマウスの方。W でその向きへ前進、S で後退、A・D で横へ平行移動
+      if (cdx * cdx + cdy * cdy > 30 * 30) a = t;   // 機体の真上にカーソルがある時は向きを変えない
+      aiming = true;
+      if (pcMode === 'mouse') { mx = R - L; my = D - U; }
+      else { const f = U - D * 0.6, sd = (R - L) * 0.75; mx = Math.cos(a) * f - Math.sin(a) * sd; my = Math.sin(a) * f + Math.cos(a) * sd; }
+      const m = Math.hypot(mx, my); if (m > 1) { mx /= m; my /= m; }
+    }
     w = (mouse.l ? 1 : 0) | (mouse.r || keys[K.weapon2] ? 2 : 0) | (keys[K.weapon3] ? 4 : 0); b = keys[K.boost] || (K.boost === 'ShiftLeft' && keys.ShiftRight) ? 1 : 0;
   }
   if (tank) {
@@ -426,13 +463,23 @@ function makeInput() {
     const f = fwd >= 0 ? fwd : fwd * 0.6;
     mx = Math.cos(me.a) * f; my = Math.sin(me.a) * f;
   }
-  // 機首の向きの武器を撃っている時、向いている方向（左右20°以内）に敵がいれば、少しだけそちらへ向ける（自分で旋回している間はじゃましない）
-  if (!turn && !(TOUCH && !tank) && w && weaponGroups(S.prof.equip).some((g, gi) => (w & (1 << gi)) && !item(S.prof.equip[g.slots[0]] ?? g.def)?.stats?.aim)) {
+  // 自動射撃（設定で選ぶ。何も押していない時だけ。武器1で撃つ）
+  //  sight: 機首の正面（左右25°）に敵が入ったら撃つ（Bullet Echo）。少しだけそちらへ向ける
+  //  stop : 止まっている間、いちばん近い敵へ向いて撃つ（Archero）
+  const AF = settings.ctl.autoFire;
+  if (AF !== 'off' && !w && !busy && S.you.alive) {
+    if (AF === 'sight') { const tg = autoAim(a, 0.44); if (tg !== null) { w = 1; if (!turn && !aiming) a = tg; lockT = performance.now(); } }
+    else if (!mx && !my && !turn && !fwd) { const tg = autoAim(); if (tg !== null) { w = 1; a = tg; lockT = performance.now(); } }
+    if (w && !TOUCH) t = a;
+  }
+  // 機首の向きの武器を撃っている時、向いている方向（左右20°以内）に敵がいれば、少しだけそちらへ向ける（自分で旋回・照準している間はじゃましない）
+  if (!turn && !aiming && !(TOUCH && !tank) && w && weaponGroups(S.prof.equip).some((g, gi) => (w & (1 << gi)) && !item(S.prof.equip[g.slots[0]] ?? g.def)?.stats?.aim)) {
     const as = autoAim(a, 0.35); if (as !== null) a = as;
   }
   // 送る値を丸めておく（通信量を減らす）。先読みも丸めた値で計算するのでサーバーと同じ結果になる
   const q = (v: number, k: number) => Math.round(v * k) / k;
   const i: Input = { s: ++seq, mx: q(mx, 100), my: q(my, 100), a: q(a, 1000), w, b, t: q(t, 1000) };
+  if (DEV_HOOKS) (window as any).__lastIn = i;
   if (S.you.alive) {
     const env = moveEnv();
     stepShip(me, i, DT, env); pending.push(i);
@@ -472,8 +519,13 @@ function setupTouch() {
   const rest = () => { const p = stickRest(); R = 56 * p.s; sl.classList.remove('hide', 'active'); sl.classList.add('rest'); sl.style.left = p.x + 'px'; sl.style.top = p.y + 'px'; (sl.firstElementChild as HTMLElement).style.transform = ''; };
   rest(); addEventListener('resize', () => { if (stick === null) rest(); }); onSettings(() => { if (stick === null) rest(); });
   let stick: { id: number; x: number; y: number } | null = null;
+  // タップ移動: 触った場所（ワールド）を目的地にする。指を置いたまま動かすと目的地もついてくる
+  const goalAt = (e: PointerEvent) => { if (!scene) return; const P = toApp(e.clientX, e.clientY), wp = scene.cameras.main.getWorldPoint(P.x, P.y); touch.goal = { x: wp.x, y: wp.y }; };
+  let tapId = -1;
   t.onpointerdown = e => {
-    if (stick || layoutEditing()) return;
+    if (layoutEditing()) return;
+    if (settings.ctl.touchMove === 'tap') { if (tapId >= 0) return; tapId = e.pointerId; touch.hold = true; goalAt(e); t.setPointerCapture(e.pointerId); $('#hintL').classList.add('hide'); return; }
+    if (stick) return;
     const P = toApp(e.clientX, e.clientY), r = stickRest();
     // 「触った所に出る」なら指の位置、「決まった位置」なら休んでいる位置が中心
     stick = settings.touch.stickFloat ? { id: e.pointerId, x: P.x, y: P.y } : { id: e.pointerId, x: r.x, y: r.y };
@@ -481,6 +533,7 @@ function setupTouch() {
     $('#hintL').classList.add('hide'); t.setPointerCapture(e.pointerId);
   };
   t.onpointermove = e => {
+    if (e.pointerId === tapId) { goalAt(e); return; }
     if (!stick || stick.id !== e.pointerId) return;
     const P = toApp(e.clientX, e.clientY);
     let dx = P.x - stick.x, dy = P.y - stick.y; const d = Math.hypot(dx, dy);
@@ -491,7 +544,28 @@ function setupTouch() {
     (sl.firstElementChild as HTMLElement).style.transform = `translate(${dx / stickRest().s}px,${dy / stickRest().s}px)`;
     touch.mx = dx / R; touch.my = dy / R;
   };
-  const end = (e: PointerEvent) => { if (!stick || stick.id !== e.pointerId) return; stick = null; touch.mx = touch.my = 0; rest(); };
+  const end = (e: PointerEvent) => {
+    if (e.pointerId === tapId) { tapId = -1; touch.hold = false; return; }
+    if (!stick || stick.id !== e.pointerId) return; stick = null; touch.mx = touch.my = 0; rest();
+  };
+  // ツインスティック: 画面の右半分（ボタン以外）を触ると、そこに照準スティックが出る
+  const t2 = $('#touchR'); let s2: { id: number; x: number; y: number } | null = null;
+  t2.onpointerdown = e => {
+    if (s2 || layoutEditing() || settings.ctl.touchMove !== 'twin') return;
+    const P = toApp(e.clientX, e.clientY); s2 = { id: e.pointerId, x: P.x, y: P.y }; t2.setPointerCapture(e.pointerId);
+    ring.classList.remove('hide'); ring.style.left = P.x + 'px'; ring.style.top = P.y + 'px'; (ring.firstElementChild as HTMLElement).style.transform = '';
+    $('#hintR').classList.add('hide');
+  };
+  t2.onpointermove = e => {
+    if (!s2 || s2.id !== e.pointerId) return;
+    const P = toApp(e.clientX, e.clientY), dx = P.x - s2.x, dy = P.y - s2.y, d = Math.hypot(dx, dy);
+    if (d > 14) { touch.stick2 = true; touch.aim2 = Math.atan2(dy, dx); }
+    const k = d ? Math.min(d, 60) / d : 0; (ring.firstElementChild as HTMLElement).style.transform = `translate(${dx * k}px,${dy * k}px)`;
+  };
+  const end2 = (e: PointerEvent) => { if (!s2 || s2.id !== e.pointerId) return; s2 = null; touch.stick2 = false; ring.classList.add('hide'); };
+  t2.onpointerup = end2; t2.onpointercancel = end2;
+  const modeCls = () => { for (const m of ['smart', 'tank', 'twin', 'tap']) document.body.classList.toggle('tm-' + m, settings.ctl.touchMove === m); if (settings.ctl.touchMove !== 'tap') touch.goal = null; };
+  modeCls(); onSettings(modeCls);
   t.onpointerup = end; t.onpointercancel = end;
   // 攻撃ボタン
   ['#atk0', '#atk1', '#atk2'].forEach((id, gi) => {
@@ -779,12 +853,16 @@ class Space extends Phaser.Scene {
     if (S.layout.kind === 'space' && (this.propT -= dt) <= 0) { this.propT = 0.25; this.updateProps(mx, my); }
     this.aimG.clear();
     // 自動で狙っている敵に照準マーク
-    if (alive && TOUCH && touch.w && !touch.manual && aimTarget?.visible && performance.now() - lockT < 300) {
+    if (alive && (TOUCH && touch.w && !touch.manual || settings.ctl.autoFire !== 'off') && aimTarget?.visible && performance.now() - lockT < 300) {
       const tx = aimTarget.x, ty = aimTarget.y, rr = 30 + 3 * Math.sin(performance.now() / 90), c = 0xff5d5d;
       this.aimG.lineStyle(2.5, c, 0.9);
       for (let k = 0; k < 4; k++) { const an = k * Math.PI / 2 + Math.PI / 4; this.aimG.beginPath(); this.aimG.arc(tx, ty, rr, an - 0.38, an + 0.38, false); this.aimG.strokePath(); }
       this.aimG.lineStyle(1.5, c, 0.6).strokeCircle(tx, ty, 6);
     }
+    // タップ移動の目的地
+    if (alive && TOUCH && touch.goal) { const g = touch.goal, p = 0.5 + 0.5 * Math.sin(performance.now() / 160); this.aimG.lineStyle(2, 0x7fd4ff, 0.8).strokeCircle(g.x, g.y, 14 + p * 6).lineStyle(1.5, 0x7fd4ff, 0.25).lineBetween(mx, my, g.x, g.y); }
+    // ツインスティックで狙っている向き
+    if (alive && TOUCH && touch.stick2) { this.aimG.lineStyle(3, 0x7fd4ff, 0.4); this.aimG.lineBetween(mx + Math.cos(touch.aim2) * 40, my + Math.sin(touch.aim2) * 40, mx + Math.cos(touch.aim2) * 420, my + Math.sin(touch.aim2) * 420); }
     if (alive && TOUCH && touch.w) { this.aimG.lineStyle(3, 0xffb547, 0.35); this.aimG.lineBetween(mx + Math.cos(me.a) * 40, my + Math.sin(me.a) * 40, mx + Math.cos(me.a) * 420, my + Math.sin(me.a) * 420); }
     if (alive && !TOUCH) { this.aimG.lineStyle(2, 0xffffff, 0.18); this.aimG.lineBetween(mx + Math.cos(me.a) * 40, my + Math.sin(me.a) * 40, mx + Math.cos(me.a) * 300, my + Math.sin(me.a) * 300); }
     { const v = this.cameras.main.worldView; for (const c of this.culls) { const on = c.x1 > v.x && c.x0 < v.right && c.y1 > v.y && c.y0 < v.bottom; for (const o of c.objs) if (o.visible !== on) o.setVisible(on); } }
