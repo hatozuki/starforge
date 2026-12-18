@@ -109,7 +109,9 @@ export type ChatRow = [number, string, number, string, string?, number?];
 /** 個人チャット: [時刻, 送った人のアカウント, 送った人の名前, 受け取る人のアカウント, 受け取る人の名前, 本文, 端末] */
 export type DmRow = [number, number, string, number, string, string, string];
 export interface SDm { t: 'dm'; r: DmRow }
+/** 保管箱の危ない知らせ（偽装が解けた・中身を抜かれた） */
+export interface SAlert { t: 'alert'; list: { at: number; m: string }[] }
 export interface SDmLog { t: 'dmlog'; list: DmRow[] }
 export interface SPong { t: 'pong'; c: number; s: number; }
 export interface SErr { t: 'err'; m: string; }
-export type ServerMsg = SWelcome | SRoom | SProf | SBox | SDrop | SFix | SFixErr | SRenamed | SSnap | SMarket | SToast | SMade | SRank | SPings | STop | SOnline | SAcct | SCode | SMap | SPong | SChatLog | SDm | SDmLog | SErr;
+export type ServerMsg = SWelcome | SRoom | SProf | SBox | SDrop | SFix | SFixErr | SRenamed | SSnap | SMarket | SToast | SMade | SRank | SPings | STop | SOnline | SAcct | SCode | SMap | SPong | SChatLog | SDm | SDmLog | SAlert | SErr;

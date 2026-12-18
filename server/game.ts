@@ -164,6 +164,7 @@ export class World {
     conn.send({ t: 'welcome', id: p.id, token: acc.token, name, color, acc: p.acc });
     conn.send({ t: 'chatlog', list: this.store.chatLog() });   // 24時間分のチャット
     conn.send({ t: 'dmlog', list: this.store.dmsOf(p.acc) });   // 7日分の個人チャット
+    { const al = this.store.takeAlerts(p.acc); if (al.length) conn.send({ t: 'alert', list: al }); }   // いない間に起きた保管箱のこと
     // 名前・ログインIDに使えない言葉があれば、直すまで遊べない
     p.fix = {}; if (badName) p.fix.name = name0; const lid = this.store.acctInfo(p.acc).loginId; if (lid && isNg(lid)) p.fix.id = lid;
     this.sendFix(p);
@@ -445,7 +446,7 @@ export class World {
     if (theBox) {
       if (boxOwner !== p.acc) {
         const owner = this.byAccount.get(boxOwner);
-        if (owner) this.toast(owner, `保管箱（座標 ${Math.round(theBox.x / 100)}, ${Math.round(theBox.y / 100)}）から ${p.name} が ${itemName(def)}×${n} を持っていった`, false);
+        this.alertOwner(boxOwner, `保管箱（座標 ${Math.round(theBox.x / 100)}, ${Math.round(theBox.y / 100)}）から ${p.name} が ${itemName(def)}×${n} を持っていった`);
         if (!slotsUsed(this.store.get(boxOwner, boxLoc))) {            // 空になったチェストは消える
           this.store.removeBox(boxOwner, theBox.id, 'box-emptied'); this.boxes.delete(theBox.id);
           for (const q of this.players.values()) if (q.openBox === theBox.id) { q.openBox = 0; q.conn?.send({ t: 'box', id: 0, items: {} }); }
@@ -803,10 +804,16 @@ export class World {
     const items = this.store.get(b.acc, 'box:' + b.id); b.n = slotsUsed(items);
     p.conn?.send({ t: 'box', id: b.id, items, mine: b.acc === p.acc ? 1 : 0 });
   }
+  /** 保管箱の持ち主に、危ないことを知らせる（いればすぐ。いなければ次に入った時に） */
+  alertOwner(acc: number, m: string) {
+    const o = this.byAccount.get(acc), at = Date.now();
+    if (o?.conn) o.conn.send({ t: 'alert', list: [{ at, m }] }); else this.store.addAlert(acc, m, at);
+  }
   /** 他のプレイヤーの攻撃が当たった → 偽装が解ける */
   private exposeBox(b: Box, by: Player) {
     if (b.exposedAt || by.acc === b.acc) return;
     b.exposedAt = Date.now(); this.store.setBoxExposed(b.id, b.exposedAt);
+    this.alertOwner(b.acc, `保管箱（座標 ${Math.round(b.x / 100)}, ${Math.round(b.y / 100)}）の偽装が ${by.name} の攻撃で解けた！ ${BOX_REVEAL_MIN}分後にはほかの人も開けられるようになる`);
     this.near(this.space, b, { k: 'msg', m: `残骸の偽装が解けてチェストが現れた！ ${BOX_REVEAL_MIN}分後に開けられる` });
     const owner = this.byAccount.get(b.acc);
     if (owner) { this.toast(owner, `保管箱（座標 ${Math.round(b.x / 100)}, ${Math.round(b.y / 100)}）が攻撃された！ ${BOX_REVEAL_MIN}分後にだれでも開けられるチェストになります`, false); this.sendProf(owner); }

@@ -209,7 +209,7 @@ wipe(A);
   const ent = last('b', 'snap').e.find((x: any[]) => x[0] === 1e9 + box.id); assert.deepEqual(ent.slice(1, 2).concat(ent.slice(6, 8)), [8, 0, 0]); ok('ほかの人には自分のものでない残骸（偽装中）として届く');
   w.act(B, { t: 'act', k: 'openBox', id: box.id }); assert.equal(last('b', 'toast').ok, false); ok('ほかの人は開けない');
   for (let i = 0; i < 40 && !box.exposedAt; i++) { hold(B, { a: 0, w: 1 }); w.step(); }
-  assert.ok(box.exposedAt); assert.equal(last('a', 'toast').ok, false); ok('ほかのプレイヤーが撃つと偽装が解け、持ち主に知らせが届く');
+  assert.ok(box.exposedAt); assert.ok(/偽装が.*解けた/.test(last('a', 'alert')?.list[0].m)); ok('ほかのプレイヤーが撃つと偽装が解け、持ち主に危険の知らせが届く');
   hold(B); w.step(); hold(B); w.step();   // 次の画面更新が届くまで
   assert.equal(last('b', 'snap').e.find((x: any[]) => x[0] === 1e9 + box.id)?.[6] ?? 1, 1);
   w.act(B, { t: 'act', k: 'openBox', id: box.id }); assert.equal(last('b', 'toast').ok, false); ok('偽装が解けてチェストになる。5分たつまでは開けられない');
@@ -219,9 +219,15 @@ wipe(A);
   w.act(B, { t: 'act', k: 'openBox', id: box.id }); assert.equal(last('b', 'box').id, box.id); assert.equal(last('b', 'box').mine, 0);
   B.cargo = {}; (w as any).recalc(B);
   w.act(B, { t: 'act', k: 'move', def: 'circuit', from: 'box', to: 'cargo', n: 30 }); assert.equal(B.cargo.circuit, 30); assert.equal(store.get(B.acc, 'cargo').circuit, 30);
-  assert.ok(/持っていった/.test(last('a', 'toast').m)); ok('5分たつとだれでも開けて持っていける（持ち主に知らせ）');
+  assert.ok(/持っていった/.test(last('a', 'alert').list[0].m)); ok('5分たつとだれでも開けて持っていける（持ち主に危険の知らせ）');
+  // 持ち主がいない間の知らせは残しておき、次に入った時に届ける
+  { const c0 = A.conn; A.conn = null as any; w.act(B, { t: 'act', k: 'move', def: 'flare', from: 'box', to: 'cargo', n: 1 }); A.conn = c0;
+    assert.ok(store.takeAlerts(A.acc).some(x => /持っていった/.test(x.m))); store.addAlert(A.acc, 'テストの知らせ');
+    const before = inbox.a.length; w.join(conn('a'), (A as any).token, undefined, A.name, 'red', 'arrow');
+    assert.ok(inbox.a.slice(before).some((m: any) => m.t === 'alert' && m.list.some((x: any) => x.m === 'テストの知らせ'))); assert.equal(store.takeAlerts(A.acc).length, 0);
+    ok('持ち主がいない間の保管箱の知らせは、次に入った時に届く'); }
   w.act(B, { t: 'act', k: 'move', def: 'ore_iron', from: 'cargo', to: 'box', n: 1 }); assert.equal(last('b', 'toast').ok, false); ok('ほかの人のチェストには入れられない');
-  w.act(B, { t: 'act', k: 'move', def: 'flare', from: 'box', to: 'cargo', n: 13 });
+  w.act(B, { t: 'act', k: 'move', def: 'flare', from: 'box', to: 'cargo', n: 12 });
   assert.ok(!w.boxes.has(box.id)); assert.deepEqual(store.get(A.acc, 'box:' + box.id), {}); ok('空になったチェストは消える');
   B.cargo = {}; store.setLoc(B.acc, 'cargo', {}); (w as any).recalc(B);
   // 片付け

@@ -16,6 +16,10 @@ export const menuOpen = () => !$('#menu').classList.contains('hide');
  * 運営からのお知らせ（新しい順）。更新のたびに一番上へ足す。d = 日付
  */
 const NEWS: { d: string; t: string; m: string[] }[] = [
+  { d: '2026-12-19', t: '保管箱の危険を目立つように知らせる', m: [
+    '保管箱の偽装がほかのプレイヤーの攻撃で解けた時と、保管箱からアイテムを持っていかれた時に、⚠マークつきで知らせるようにしました。「あなたへのお知らせ」には赤い線を引いて残ります',
+    'ログインしていない間に起きた場合も、次に入った時にまとめて届きます（これまでは、その場にいないと分かりませんでした）',
+  ] },
   { d: '2026-12-19', t: '機体プレビュー・拡張チップ・アクセサリー編集の見た目を修正', m: [
     '機体プレビューが入れ物より大きくなって上下が切れていたのを、いつも全体が収まる大きさにしました。図が小さい時は「1.0kg」の表示を出さず、文字が重ならないようにしました',
     '拡張チップの下に長い説明が何行も出ていたのを、短い名前（例: 保管庫 重さ＋）だけにしました（説明は長押しや選んだ時のカードで見られます）',
@@ -246,11 +250,15 @@ const NEWS: { d: string; t: string; m: string[] }[] = [
 ];
 const NEWS_ID = NEWS[0].d + NEWS[0].t;   // 新しいお知らせが来たらベルに印を出す
 const logKey = 'sf_log';
-const readLog = (): { at: number; m: string }[] => { try { return JSON.parse(localStorage.getItem(logKey) || '[]'); } catch { return []; } };
+const readLog = (): { at: number; m: string; a?: 1 }[] => { try { return JSON.parse(localStorage.getItem(logKey) || '[]'); } catch { return []; } };
 /** あなたへのお知らせは新しい20件だけ残す（古い物から消す） */
 const LOG_MAX = 20;
-function pushLog(m: string) {
-  try { const l = readLog(); l.unshift({ at: Date.now(), m }); localStorage.setItem(logKey, JSON.stringify(l.slice(0, LOG_MAX))); localStorage.setItem('sf_unread', '1'); } catch { /* 保存できなくても続ける */ }
+/** 危ない知らせ（保管箱）: 画面に大きく出して、お知らせに ⚠ と赤い線つきで残す */
+export function alertLog(list: { at: number; m: string }[]) {
+  for (const x of list) { feed(`⚠ ${x.m}`, 'bad'); pushLog(x.m, x.at, true); }
+}
+function pushLog(m: string, at = Date.now(), alert = false) {
+  try { const l = readLog(); l.unshift(alert ? { at, m, a: 1 } : { at, m }); l.sort((a, b) => b.at - a.at); localStorage.setItem(logKey, JSON.stringify(l.slice(0, LOG_MAX))); localStorage.setItem('sf_unread', '1'); } catch { /* 保存できなくても続ける */ }
   markUnread();
 }
 /** 確認していないお知らせがあれば、お知らせ・メニューのボタンに印を出す */
@@ -277,7 +285,7 @@ export function renderNews(tab?: 'ops' | 'mine') {
     const l = readLog().slice(0, LOG_MAX), seenAt = Number(localStorage.getItem('sf_log_seen') || 0);
     box.append(el('p', { class: 'note' }, `新しい${LOG_MAX}件まで残します。`));
     if (!l.length) box.append(el('p', { class: 'note' }, 'まだありません。取引所での売買・コロシアムの結果・撃墜・レベルアップ・実績・手に入れたスキンや部品などが、日時つきでここに残ります。'));
-    for (const x of l) box.append(el('div', { class: 'nrow' + (x.at > seenAt ? ' new' : '') }, el('time', {}, fmtDate(x.at)), el('span', {}, x.m)));
+    for (const x of l) box.append(el('div', { class: 'nrow' + (x.at > seenAt ? ' new' : '') + (x.a ? ' alert' : '') }, el('time', {}, fmtDate(x.at)), x.a ? el('b', { class: 'nwarn', 'aria-label': '危険' }, '⚠') : null, el('span', {}, x.m)));
     try { localStorage.removeItem('sf_unread'); localStorage.setItem('sf_log_seen', String(Date.now())); if (readLog().length > LOG_MAX) localStorage.setItem(logKey, JSON.stringify(readLog().slice(0, LOG_MAX))); } catch { /* 無視 */ }
   }
   box.scrollTop = 0;
@@ -290,7 +298,7 @@ export function feed(text: string, kind: '' | 'ok' | 'bad' | 'chat' = '') {
   while (f.children.length > 6) f.lastElementChild!.remove();
   setTimeout(() => { d.style.opacity = '0'; setTimeout(() => d.remove(), 700); }, kind === 'chat' ? 9000 : 5000);
   // あとで見返せるように、大事な知らせは日時つきで残す
-  if (kind !== 'chat' && /売れた|買われた|勝利|敗北|引き分け|撃墜|レベル|実績|スキン|部品を落とした|部品を手に入れた|報酬|ロストボックス|保管箱|持っていった/.test(text)) pushLog(text);
+  if (kind !== 'chat' && !text.startsWith('⚠') && /売れた|買われた|勝利|敗北|引き分け|撃墜|レベル|実績|スキン|部品を落とした|部品を手に入れた|報酬|ロストボックス|保管箱|持っていった/.test(text)) pushLog(text);
 }
 
 /* ---------- 共通の部品 ---------- */

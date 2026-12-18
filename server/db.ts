@@ -111,6 +111,7 @@ export class Store {
     try { this.db.exec('ALTER TABLE pets ADD COLUMN nick TEXT'); } catch { /* 追加済み */ }
     try { this.db.exec('ALTER TABLE pets ADD COLUMN deco TEXT'); } catch { /* 追加済み */ }
     try { this.db.exec('ALTER TABLE pets ADD COLUMN aff REAL NOT NULL DEFAULT 0'); } catch { /* 追加済み */ }
+    this.db.exec('CREATE TABLE IF NOT EXISTS alerts(id INTEGER PRIMARY KEY, account_id INTEGER NOT NULL, at INTEGER NOT NULL, m TEXT NOT NULL)');
     this.db.exec('CREATE TABLE IF NOT EXISTS pemotes(account_id INTEGER NOT NULL, emote INTEGER NOT NULL, got_at INTEGER NOT NULL, PRIMARY KEY(account_id, emote))');
     this.db.exec('CREATE TABLE IF NOT EXISTS accs(account_id INTEGER NOT NULL, acc INTEGER NOT NULL, got_at INTEGER NOT NULL, PRIMARY KEY(account_id, acc))');
     try { this.db.exec('ALTER TABLE accounts ADD COLUMN pet INTEGER NOT NULL DEFAULT -1'); } catch { /* 追加済み */ }
@@ -337,6 +338,10 @@ export class Store {
   petsOf(acc: number): number[] { return (this.db.prepare('SELECT pet FROM pets WHERE account_id=? ORDER BY got_at').all(acc) as any[]).map(r => r.pet); }
   /** 持っていなかったペットなら true */
   addPet(acc: number, pet: number) { return this.db.prepare('INSERT OR IGNORE INTO pets(account_id, pet, got_at) VALUES(?,?,?)').run(acc, pet, Date.now()).changes > 0; }
+  // ---- 持ち主がいない間に起きた大事なこと（保管箱の偽装が解けた・中身を抜かれた） ----
+  addAlert(acc: number, m: string, at = Date.now()) { this.db.prepare('INSERT INTO alerts(account_id, at, m) VALUES(?,?,?)').run(acc, at, m); this.db.prepare('DELETE FROM alerts WHERE account_id=? AND id<=(SELECT id FROM alerts WHERE account_id=? ORDER BY id DESC LIMIT 1 OFFSET 30)').run(acc, acc); }
+  /** 受け取ってない知らせを取り出す（取り出したら消す） */
+  takeAlerts(acc: number): { at: number; m: string }[] { const r = this.db.prepare('SELECT at, m FROM alerts WHERE account_id=? ORDER BY id').all(acc) as { at: number; m: string }[]; this.db.prepare('DELETE FROM alerts WHERE account_id=?').run(acc); return r; }
   // ---- ペットの好感度・エモート ----
   petAffs(acc: number): Record<number, number> { const o: Record<number, number> = {}; for (const r of this.db.prepare('SELECT pet, aff FROM pets WHERE account_id=? AND aff>0').all(acc) as any[]) o[r.pet] = Math.round(r.aff * 10) / 10; return o; }
   petAff(acc: number, pet: number): number { return (this.db.prepare('SELECT aff FROM pets WHERE account_id=? AND pet=?').get(acc, pet) as any)?.aff ?? 0; }

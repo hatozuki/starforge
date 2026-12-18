@@ -17,7 +17,7 @@ import { makePet, type PetInst } from './pets';
 import { killFx, makeSkinFx, skinGlow, skinKey, skinKeyShiny, warpFx, type SkinFxInst } from './skins';
 import { hasTracer, cleanDeco, decoFromStr, type Deco } from '../shared/progress';
 import { COLOR_HEX, KIND_COLOR, shape as dgShape, closeMap, coord, drawMap, mapOpen, openMap, setWaypoint, setupMap } from './map';
-import { addChatLine, addDm, chatOnline, setChatLog, setDmLog, closeMenu, closeSheet, feed, markUnread, menuOpen, openChat, openMenu, renderMenu, renderNews, setupChat } from './ui';
+import { alertLog, addChatLine, addDm, chatOnline, setChatLog, setDmLog, closeMenu, closeSheet, feed, markUnread, menuOpen, openChat, openMenu, renderMenu, renderNews, setupChat } from './ui';
 import { icon } from './icons';
 import { makeEnemyTextures } from './enemyArt';
 import { flareBurst } from './flare';
@@ -134,7 +134,7 @@ setOpenAcct(() => openSettings('reg'));
 $('#tLogin').onclick = () => { openSettings('login'); setTimeout(() => $<HTMLInputElement>('#loginId').focus(), 250); };
 $('#tReg').onclick = () => { openSettings('reg'); setTimeout(() => ($<HTMLInputElement>('#name').value ? $<HTMLInputElement>('#regId') : $<HTMLInputElement>('#name')).focus(), 250); };
 setupAccount({ inGame: () => !!game, start: () => { lockLandscape(); closeSettings(); $('#lstatus').textContent = '接続中…'; wantOnline = true; connect(); }, go: p => goSettings(p) });
-if (location.hostname === 'localhost') (window as any).__S = S;   // 開発中の確認用
+if (location.hostname === 'localhost') { (window as any).__S = S; (window as any).__alertLog = alertLog; }   // 開発中の確認用
 if (TOUCH) setupTouchScroll(toApp);   // スマホのスクロールは自前で（画面を回していても指どおりに動く）
 { const lv = document.querySelector('#hudL .p') as HTMLElement; let down = 0;   // 左上の機体情報（HP・レベル・シールドなどの枠）のどこを押しても、レベル・実績の画面（スマホで click が出ないことがあるので、押して離したら開く）
   lv.addEventListener('pointerdown', e => { e.stopPropagation(); down = performance.now(); });
@@ -223,6 +223,7 @@ function onMsg(m: ServerMsg) {
   switch (m.t) {
     case 'chatlog': setChatLog(m.list); break;
     case 'dmlog': setDmLog(m.list); break;
+    case 'alert': alertLog(m.list); sfx('warn'); vibrate([80, 60, 80]); break;   // 保管箱の危ない知らせ
     case 'dm': if (addDm(m.r)) { const r = m.r; feed(`[個人] ${r[2]}: ${r[5]}`, 'chat'); sfx('chat'); } break;
     case 'welcome':
       S.myId = m.id; S.name = m.name; S.color = m.color; S.myAcc = m.acc ?? 0; store.set('sf_token', m.token); store.set('sf_name', m.name); store.set('sf_color', m.color); myName = m.name; myColor = m.color; renderAccount(); $<HTMLInputElement>('#name').value = m.name;
