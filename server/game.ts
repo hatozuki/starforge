@@ -52,6 +52,8 @@ const BOX_R = 46;
 /** 保管箱の番号はDBの番号なので、ほかの実体の番号と重ならないようにずらして送る */
 const BOX_ENT = 1_000_000_000;
 /** 敵が落とす部品の候補 */
+/** 1回の製作で作れる最大の回数 */
+const CRAFT_MAX = 50;
 const DROP_PARTS = Object.keys(ITEMS).filter(d => ITEMS[d].part && ITEMS[d].price > 0);
 interface Match { mode: '1v1' | '2v2'; teams: Player[][]; score: [number, number]; endAt: number; goal: number; over: boolean; }
 
@@ -448,7 +450,7 @@ export class World {
    *  できた物は手元（戦利品・物資保管庫）へ。手元に入らなければ物資保管倉庫へ。部品は1つずつレアリティと個体値が決まる */
   private craft(p: Player, id: string, n: number) {
     const r = RECIPES.find(x => x.id === id); if (!r) throw new Refuse('レシピがありません');
-    const times = Math.max(1, Math.min(20, n | 0));
+    const times = Math.max(1, Math.min(CRAFT_MAX, n | 0));
     const storage = { ...this.store.get(p.acc, 'storage') }, cargo = { ...p.cargo }, safe = { ...p.safe };
     // 自分が置いた保管箱も、製作の時はつながっている（どこにあっても材料として使える）
     const myBoxes = [...this.boxes.values()].filter(b => b.acc === p.acc), boxC = new Map(myBoxes.map(b => [b, { ...this.store.get(p.acc, 'box:' + b.id) }]));

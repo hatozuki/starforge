@@ -15,7 +15,8 @@ export const menuOpen = () => !$('#menu').classList.contains('hide');
  * 運営からのお知らせ（新しい順）。更新のたびに一番上へ足す。d = 日付
  */
 const NEWS: { d: string; t: string; m: string[] }[] = [
-  { d: '2026-12-18', t: 'チャットの見直し', m: [
+  { d: '2026-12-18', t: 'チャットの見直し・製作の個数', m: [
+    'ファブリケーターで作る回数を自由に選べるようにしました（−・＋・最大。今の材料で作れる回数まで、1回に50回まで）。必要な材料の数もその回数に合わせて出ます',
     'PCにもチャットボタンを付けました。チャットは24時間分を残し、チャットの画面でさかのぼって読めます',
     'チャットの不適切な言葉は「＊」で伏せて表示します',
     'チャット・撃墜ログ・お知らせの流れる表示を、画面中央の上から、左上の機体情報（HPなど）の下へ移しました',
@@ -156,6 +157,9 @@ const FAB_CATS: [string, string, (d: string) => boolean][] = [
   ['chip', '拡張チップ', d => ITEMS[d].part === 'chip'], ['use', '使うアイテム', d => !!ITEMS[d].use], ['mat', '素材・弾薬', d => !ITEMS[d].part && !ITEMS[d].use],
 ];
 let fabCat = 'all';
+/** レシピごとに選んだ回数（描き直しても残す） */
+const fabN = new Map<string, number>();
+const CRAFT_MAX = 50;
 const KIND_COLOR: Record<string, string> = { atk: '#ff7a6e', def: '#7fd4ff', cus: '#c9a8ff', engine: '#ffbe5a', booster: '#ffbe5a', chip: '#5be37d' };
 /** 材料の持っている数（倉庫＋戦利品・物資保管庫＋メモリーバンク） */
 function haveOf(d: string) {
@@ -172,21 +176,34 @@ function renderFab(body: HTMLElement) {
   const grid = el('div', { class: 'fabgrid' });
   const cat = FAB_CATS.find(c => c[0] === fabCat)!;
   for (const r of RECIPES.filter(r => cat[2](r.out))) {
-    const it = ITEMS[r.out], times = (k: number) => Object.entries(r.need).every(([d, n]) => haveOf(d).all >= n * k);
+    const it = ITEMS[r.out];
+    // 今の材料で何回作れるか（1回の上限 CRAFT_MAX）
+    const maxT = Math.min(CRAFT_MAX, ...Object.entries(r.need).map(([d, n]) => Math.floor(haveOf(d).all / n)));
+    let k = Math.max(1, Math.min(Math.max(1, maxT), fabN.get(r.id) ?? 1));
+    const matEls: [HTMLElement, string, number][] = [];
     const mats = el('div', { class: 'mats' }, ...Object.entries(r.need).map(([d, n]) => {
-      const h = haveOf(d), ok = h.all >= n;
-      return el('span', { class: 'mat' + (ok ? '' : ' short'), title: `${itemName(d)}: 倉庫${h.st}・保管箱${h.box}・手持ち${h.hand}` }, el('img', { src: icon(d, itemName(d)), alt: '' }),
-        el('span', {}, itemName(d)), el('b', {}, `${h.all}/${n}`));
+      const h = haveOf(d), b = el('b', {}), m = el('span', { class: 'mat', title: `${itemName(d)}: 倉庫${h.st}・保管箱${h.box}・手持ち${h.hand}` }, el('img', { src: icon(d, itemName(d)), alt: '' }), el('span', {}, itemName(d)), b);
+      matEls.push([m, d, n]); return m;
     }));
-    const open = () => sheet(`${it.name}${r.n > 1 ? ` ×${r.n}` : ''}`, it.part ? `作るとレアリティと個体値が決まります（${RARITY.map((x, i) => `${x}${odds[i]}%`).join('・')}）。下は標準の性能です。` : '',
-      [{ label: '作る', run: () => st('craft', { def: r.id, n: 1 }), cls: 'pri' }, ...(it.part ? [] : [{ label: '×5 作る', run: () => st('craft', { def: r.id, n: 5 }) }])], 1, r.out);
-    grid.append(el('div', { class: 'fabcard' + (times(1) ? ' can' : '') },
+    const out = el('b', { class: 'fnum' }), go = el('button', { class: 'pri' }) as HTMLButtonElement;
+    const set = (v: number) => {
+      k = Math.max(1, Math.min(Math.max(1, maxT), Math.round(v) || 1)); fabN.set(r.id, k);
+      out.textContent = String(k);
+      for (const [m, d, n] of matEls) { const h = haveOf(d).all, ok = h >= n * k; m.classList.toggle('short', !ok); (m.lastChild as HTMLElement).textContent = `${h}/${n * k}`; }
+      go.textContent = `${k}回作る${r.n > 1 ? `（${r.n * k}個）` : ''}`; go.disabled = maxT < 1;
+    };
+    go.onclick = () => st('craft', { def: r.id, n: k });
+    const stepper = el('div', { class: 'fqty' }, btn('−', () => set(k - 1)), out, btn('＋', () => set(k + 1)), btn('最大', () => set(maxT)));
+    const open = () => sheet(`${it.name}${r.n > 1 ? ` ×${r.n}` : ''}`, (it.part ? `作るとレアリティと個体値が決まります（${RARITY.map((x, i) => `${x}${odds[i]}%`).join('・')}）。` : '') + (maxT > 0 ? `今の材料で${maxT}回まで作れます。` : '材料が足りません。'),
+      maxT > 0 ? [{ label: '作る', run: (n: number) => st('craft', { def: r.id, n }), cls: 'pri' }] : [], Math.max(1, maxT), r.out);
+    grid.append(el('div', { class: 'fabcard' + (maxT > 0 ? ' can' : '') },
       el('button', { class: 'fabhead', onclick: open, 'aria-label': `${it.name}の詳細` }, el('img', { src: icon(r.out, it.name), alt: '' }),
         el('div', {}, el('b', {}, `${it.name}${r.n > 1 ? ` ×${r.n}` : ''}`),
           el('div', { class: 'tags' }, it.part ? el('span', { class: 'kt', style: `color:${KIND_COLOR[it.part]};border-color:${KIND_COLOR[it.part]}` }, KIND_JA[it.part]) : el('span', { class: 'kt' }, isAmmo(r.out) ? '弾薬' : '素材'), el('small', {}, '詳細 ›')),
           el('small', { class: 'place' }, placeOf(r.out)))),
       el('p', { class: 'fdesc' }, it.desc ?? ''), mats,
-      el('div', { class: 'fbtn' }, btn('作る', () => st('craft', { def: r.id, n: 1 }), 'pri', !times(1)), it.part ? null : btn('×5', () => st('craft', { def: r.id, n: 5 }), '', !times(5)))));
+      el('div', { class: 'fbtn' }, maxT > 0 ? stepper : el('small', { class: 'note' }, '材料が足りません'), go)));
+    set(k);
   }
   body.append(grid);
 }
