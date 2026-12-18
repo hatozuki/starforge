@@ -320,15 +320,16 @@ export function openDecoEditor(petId: number) {
         return el('div', { class: 'decorow' }, el('small', {}, label), el('button', { class: 'decostep', onclick: () => put(Number(r.value) - step), 'aria-label': `${label}を下げる` }, '−'), r, el('button', { class: 'decostep', onclick: () => put(Number(r.value) + step), 'aria-label': `${label}を上げる` }, '＋'), out);
       };
       const ad = accDef(d[0]);
-      ctl.append(el('div', { class: 'decosel' }, el('div', { class: 'decoselh' }, el('img', { src: accUrl(d[0]), alt: '' }), el('b', { style: `color:${TIER_COLOR[ad?.tier ?? 0]}` }, ad?.name ?? ''), el('small', {}, `${TIER_JA[ad?.tier ?? 0]}・${ad?.cat ?? ''}`)),
+      const rm = el('button', { class: 'decorm', onclick: () => { deco.splice(cur, 1); cur = Math.min(cur, deco.length - 1); dirty = true; renderCtl(); draw(); } }, '外す');
+      ctl.append(el('div', { class: 'decosel' }, el('div', { class: 'decoselh' }, el('img', { src: accUrl(d[0]), alt: '' }), el('b', { style: `color:${TIER_COLOR[ad?.tier ?? 0]}` }, ad?.name ?? ''), el('small', {}, `${TIER_JA[ad?.tier ?? 0]}・${ad?.cat ?? ''}`), rm),
         slider('大きさ', 3, 30, 220, 5, 100, v => `${v}%`), slider('回転', 4, -180, 180, 5, 0, v => `${v}°`),
         el('div', { class: 'decobtns' },
           el('button', { class: d[5] & 1 ? 'on' : '', onclick: () => { set(cur, 5, d[5] ^ 1); renderCtl(); } }, '↔ 左右反転'),
           el('div', { class: 'decoseg' }, el('button', { class: d[5] & 2 ? '' : 'on', onclick: () => { if (d[5] & 2) { set(cur, 5, d[5] ^ 2); renderCtl(); } } }, 'ペットの前'), el('button', { class: d[5] & 2 ? 'on' : '', onclick: () => { if (!(d[5] & 2)) { set(cur, 5, d[5] ^ 2); renderCtl(); } } }, 'ペットの後ろ')),
           el('button', { title: '重なりの順番を手前に', onclick: () => { if (cur < deco.length - 1) { [deco[cur + 1], deco[cur]] = [deco[cur], deco[cur + 1]]; cur++; dirty = true; renderCtl(); draw(); } } }, '▲ 手前'),
           el('button', { title: '重なりの順番を奥に', onclick: () => { if (cur > 0) { [deco[cur - 1], deco[cur]] = [deco[cur], deco[cur - 1]]; cur--; dirty = true; renderCtl(); draw(); } } }, '▼ 奥'),
-          el('button', { class: 'danger', onclick: () => { deco.splice(cur, 1); cur = Math.min(cur, deco.length - 1); dirty = true; renderCtl(); draw(); } }, '外す')),
-        el('small', { class: 'note' }, '左の絵の上で引っぱって動かせます（PCはホイールで大きさ、矢印キーで少しずつ移動）。')));
+        ),
+        el('small', { class: 'note' }, '絵の上で引っぱって動かせます（PCはホイールで大きさ、矢印キーで少しずつ移動）')));
     } else ctl.append(el('p', { class: 'note' }, '下の一覧からアクセサリーを選んで付けてください。'));
     const ownAll = ACCS.filter(a => own.has(a.id)), cats = ACC_CATS.filter(c => ownAll.some(a => a.cat === c));
     if (!cats.includes(edCat) && cats.length) edCat = cats[0];

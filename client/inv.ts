@@ -91,14 +91,26 @@ function shipDiagram() {
     el('i', {}, el('b', { style: `width:${Math.min(100, (100 * s.equipKg) / s.equipCap)}%` })), el('small', {}, `残り${fmt(left)}kg`)));
   return box;
 }
+/** 機体の図を、入れ物の幅と高さの両方に収まる大きさにする（はみ出して上下が切れないように） */
+const fitObs = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(es => { for (const e of es) fitNow(e.target as HTMLElement); }) : null;
+function fitNow(box: HTMLElement) {
+  const d = box.querySelector<HTMLElement>('.diag'), st = box.querySelector<HTMLElement>('.stats'); if (!d) return;
+  const cs = getComputedStyle(box), padV = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom), padH = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+  const h = box.clientHeight - padV - (st?.offsetHeight ?? 0) - 6, w = box.clientWidth - padH;
+  if (h <= 40 || w <= 40) return;
+  d.style.maxWidth = 'none'; d.style.width = `${Math.floor(Math.min(w, h * 1.6))}px`;
+}
+function fitDiagram(box: HTMLElement) { fitObs?.observe(box); requestAnimationFrame(() => fitNow(box)); return box; }
 /** 機体プレビューと拡張チップ（持ち物欄とアウトフィッターで同じものを出す） */
 export function shipPanel() {
   return [el('section', { class: 'hp grow' }, el('div', { class: 'phd' }, el('span', {}, '機体プレビュー'), el('span', { class: 'note' }, '部品を選んで枠を押すと付け替え')),
-      el('div', { class: 'pbx shipbox' }, shipDiagram(), buildSummary())),
+      fitDiagram(el('div', { class: 'pbx shipbox' }, shipDiagram(), buildSummary()))),
     el('section', { class: 'hp' }, el('div', { class: 'phd' }, el('span', {}, '拡張チップ'), el('span', { class: 'note' }, '持ち物欄を広げる（重量限界に数えない）')),
       el('div', { class: 'pbx chips3' }, ...CHIP_SLOTS.map(s => {
         const cur = S.prof.equip[s], w = slotCell(s);
-        w.append(el('em', {}, cur ? item(cur)?.desc ?? '' : '空き'));
+        // 長い説明は出さず、短い名前だけ（説明は長押し・選んだ時のカードで見られる）
+        const short = cur ? itemName(cur).replace('戦利品保管庫', '保管庫').replace('メモリーバンク', 'バンク').replace('貯蔵タンク', 'タンク').replace(' スロット拡張', ' マス＋').replace(' 重量UP', ' 重さ＋') : '空き';
+        const em = el('em', {}, short); if (cur) em.title = item(cur)?.desc ?? ''; w.append(em);
         return w;
       })))];
 }
