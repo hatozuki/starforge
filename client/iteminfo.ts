@@ -226,7 +226,7 @@ export function itemInfo(key: string): HTMLElement {
 }
 
 /** 部品を付ける・付け替える前の確認: 変わる数値を見せて、ボタンで決める */
-export function confirmEquip(key: string, slot: Slot, run: () => void) {
+export function confirmEquip(key: string, slot: Slot, run: () => void, opt?: { main?: string; note?: string; alt?: { label: string; run: () => void } }) {
   const eq = S.prof?.equip ?? {}, cur = eq[slot], it = item(key); if (!it) return;
   const box = document.getElementById('sheetBody')!; box.textContent = '';
   const r = it.rarity, over = (() => { const lv = S.prof.lv ?? 1, b = shipStats({ ...eq, [slot]: key }, lv); return b.equipKg > b.equipCap + 1e-9; })();
@@ -237,8 +237,10 @@ export function confirmEquip(key: string, slot: Slot, run: () => void) {
       el('span', { class: 'eqar' }, '→'),
       el('div', { class: 'eqp new', style: r !== undefined ? `border-color:${RARITY_COLOR[r]}` : '' }, el('small', {}, `付けた後（${SLOT_JA[slot]}）`), el('b', {}, `${itemName(key)}${r !== undefined ? `［${RARITY[r]}］` : ''}`))),
     compare(key, slot) ?? el('p', { class: 'note' }, '機体の数値は変わりません'),
+    opt?.note ? el('p', { class: 'note' }, opt.note) : null,
     el('div', { class: 'acts' },
-      el('button', { class: 'pri', disabled: over, onclick: () => { document.getElementById('sheet')!.classList.add('hide'); run(); } }, cur ? '入れ替える' : '付ける'),
+      el('button', { class: 'pri', disabled: over, onclick: () => { document.getElementById('sheet')!.classList.add('hide'); run(); } }, opt?.main ?? (cur ? '入れ替える' : '付ける')),
+      opt?.alt ? el('button', { disabled: over, onclick: () => { document.getElementById('sheet')!.classList.add('hide'); opt.alt!.run(); } }, opt.alt.label) : null,
       el('button', { class: 'ghost', onclick: () => document.getElementById('sheet')!.classList.add('hide') }, 'やめる'))));
   document.getElementById('sheet')!.classList.remove('hide');
 }

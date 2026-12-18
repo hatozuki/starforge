@@ -4,8 +4,9 @@
  *   2. 移動先（別の欄・装備の枠）を押す → 数を選んで移動
  *      移動先をすばやく2回押すと、全部移動
  *   長押し・右クリック = 詳しい説明。選んだ物をもう一度押す・Esc = 選ぶのをやめる
+ *   ドラッグ&ドロップでも動かせる（マウスはそのまま引っぱる。スマホは少し押さえてから引っぱる）。落とした先の扱いは押した時と同じ
  */
-import { item, itemName, isAmmo, fitsSlot, slotOpen, RARITY, RARITY_COLOR, type Slot } from '../shared/defs';
+import { item, itemName, isAmmo, fitsSlot, slotOpen, RARITY, RARITY_COLOR, SLOT_JA, type Slot } from '../shared/defs';
 import { icon } from './icons';
 import { S, act, el, moveItem as move } from './state';
 import { viewSize } from './viewport';
@@ -42,26 +43,98 @@ function accepts(loc: Loc, slot?: Slot) {
   return canPut(loc);
 }
 
+// ---- ドラッグ&ドロップ ----
+let drag: { def: string; loc: Loc; slot?: Slot; ghost: HTMLElement; over: HTMLElement | null } | null = null;
+let dragArmed = false, justDragged = 0;
+// スマホ: 押さえて「つかんだ」後は、指を動かしても画面がスクロールしないようにする
+document.addEventListener('touchmove', e => { if (dragArmed || drag) e.preventDefault(); }, { passive: false });
+/** 指・マウスの下にある移動先（中身のあるマス or 欄・枠） */
+function dropAt(x: number, y: number): { cell: HTMLElement | null; zone: HTMLElement | null } {
+  const t = document.elementFromPoint(x, y) as HTMLElement | null;
+  if (!t || !root?.contains(t)) return { cell: null, zone: null };
+  return { cell: t.closest<HTMLElement>('.cell.full'), zone: t.closest<HTMLElement>('[data-zone]') };
+}
+function startDrag(def: string, loc: Loc, slot: Slot | undefined, x: number, y: number) {
+  sel = { def, loc, slot }; infoHidden = def; paint();   // 動かしている間は説明のカードを出さない
+  const ghost = el('div', { class: 'dragghost' }, el('img', { src: icon(def, itemName(def)), alt: '' }));
+  document.body.append(ghost); drag = { def, loc, slot, ghost, over: null }; moveDrag(x, y);
+  sfx('ui_click'); if (navigator.vibrate) try { navigator.vibrate(15); } catch { /* 振動できない */ }
+}
+function moveDrag(x: number, y: number) {
+  if (!drag) return;
+  const P = toApp(x, y); drag.ghost.style.left = P.x + 'px'; drag.ghost.style.top = P.y + 'px';
+  const { cell, zone } = dropAt(x, y), over = cell?.dataset.loc === 'equip' ? cell : zone;
+  if (over !== drag.over) { drag.over?.classList.remove('dragover'); over?.classList.add('dragover'); drag.over = over; }
+}
+function endDrag(x: number, y: number) {
+  if (!drag) return;
+  const d = drag; drag = null; d.ghost.remove(); d.over?.classList.remove('dragover'); justDragged = performance.now();
+  // 離した直後の「クリック」は無視する（離した場所の外側の欄が「選ぶのをやめる」と受け取らないように）
+  const eat = (e: Event) => { e.stopPropagation(); e.preventDefault(); }; addEventListener('click', eat, true); setTimeout(() => removeEventListener('click', eat, true), 0);
+  const { cell, zone } = dropAt(x, y);
+  infoHidden = '';
+  if (cell && cell.dataset.loc === 'equip' && cell.dataset.slot) { onEquipped(cell.dataset.def!, cell.dataset.slot as Slot); return; }   // 付けている部品の上に落とした
+  if (cell && cell.dataset.def === d.def && cell.dataset.loc === d.loc) { paint(); return; }   // 元の場所に戻した
+  const loc = (cell?.dataset.loc as Loc | undefined) ?? (zone?.dataset.zone as Loc | undefined), slot = zone?.dataset.slot as Slot | undefined;
+  if (!loc || (loc === d.loc && !slot)) { paint(); return; }   // 何もない所・同じ欄 → 選んだままにする
+  if (accepts(loc, slot)) target(loc, slot);
+  else { sfx('ui_error'); paint(); hint(loc === 'ammo' ? '貯蔵タンクには弾薬だけ入ります' : slot ? 'この枠には付けられません' : 'ここには移せません'); }
+}
+/** 付けている部品（枠 slot の def）を移動先に選んだ時: 付けられるなら、どう変わるかを見せて「入れ替え／置き換え」を選ぶ */
+function onEquipped(def: string, slot: Slot) {
+  if (!sel) return select(def, 'equip', slot);
+  if (sel.loc === 'equip' && sel.slot === slot) return clearPick();
+  if (accepts('equip', slot)) return target('equip', slot);
+  // 付けられない枠 → 理由を見せ、押した部品を選び直すか聞く
+  const s = sel, body = document.getElementById('sheetBody')!; body.textContent = ''; sfx('ui_error');
+  body.append(el('div', { class: 'eqc' }, el('h3', {}, 'この枠には付けられません'),
+    el('p', { class: 'note' }, `${itemName(s.def)} は、${itemName(def)} が付いている枠（${SLOT_JA[slot]}）には付けられません。`),
+    el('div', { class: 'acts' }, el('button', { class: 'pri', onclick: () => { closeSheet(); select(def, 'equip', slot); } }, `${itemName(def)} を選ぶ`), el('button', { class: 'ghost', onclick: () => closeSheet() }, 'やめる'))));
+  document.getElementById('sheet')!.classList.remove('hide');
+}
+
 /** 中身のあるマス */
 export function pickCell(b: HTMLElement, def: string, loc: Loc, slot?: Slot) {
   b.dataset.def = def; b.dataset.loc = loc; if (slot) b.dataset.slot = slot;
-  let timer = 0, held = false;
-  b.onpointerdown = () => { held = false; timer = window.setTimeout(() => { held = true; details(def); }, 480); };
-  const clr = () => clearTimeout(timer);
-  b.onpointerup = clr; b.onpointerleave = clr; b.onpointercancel = clr;
+  let timer = 0, held = false, sx = 0, sy = 0, down = false, touch = false, armT = 0, pid = -1;
+  // 動かす・離すは画面全体で受ける（持ち物の画面は途中で描き直されることがあるので、マス自体には頼らない）
+  const clr = () => { clearTimeout(timer); clearTimeout(armT); };
+  const move = (e: PointerEvent) => {
+    if (!down || e.pointerId !== pid) return;
+    if (!drag && Math.hypot(e.clientX - sx, e.clientY - sy) > 7) {
+      if (touch && !dragArmed) { clr(); end(); return; }   // つかむ前に動かした = スクロール
+      clr(); startDrag(def, loc, slot, e.clientX, e.clientY);
+    }
+    if (drag) { e.preventDefault(); moveDrag(e.clientX, e.clientY); }
+  };
+  const up = (e: PointerEvent) => { if (e.pointerId !== pid) return; clr(); const was = !!drag; end(); if (was) endDrag(e.clientX, e.clientY); };
+  const cancel = (e: PointerEvent) => { if (e.pointerId !== pid) return; clr(); end(); if (drag) { drag.ghost.remove(); drag.over?.classList.remove('dragover'); drag = null; infoHidden = ''; paint(); } };
+  const end = () => { down = false; dragArmed = false; b.classList.remove('armed'); removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', cancel); };
+  b.onpointerdown = e => {
+    if (e.button > 0) return;
+    held = false; down = true; sx = e.clientX; sy = e.clientY; pid = e.pointerId; touch = e.pointerType !== 'mouse';
+    timer = window.setTimeout(() => { if (!drag) { held = true; dragArmed = false; b.classList.remove('armed'); details(def); } }, 480);
+    if (touch) armT = window.setTimeout(() => { dragArmed = true; b.classList.add('armed'); }, 200);   // スマホは少し押さえるとつかめる
+    addEventListener('pointermove', move, { passive: false }); addEventListener('pointerup', up); addEventListener('pointercancel', cancel);
+  };
+  b.onpointerleave = () => { if (!drag) clearTimeout(timer); };
   b.oncontextmenu = e => { e.preventDefault(); clr(); held = true; details(def); };
+  b.ondragstart = e => e.preventDefault();
   b.onclick = e => {
-    e.stopPropagation(); if (held) return;
+    e.stopPropagation(); if (held || performance.now() - justDragged < 250) return;
     if (!sel) return select(def, loc, slot);
     if (sel.def === def && sel.loc === loc && sel.slot === slot) return clearPick();
-    if (loc === 'equip' ? accepts('equip', slot) : loc !== sel.loc && accepts(loc)) return target(loc, slot);
+    if (loc === 'equip' && slot) return onEquipped(def, slot);   // 付けている部品を押した: 付け替え（入れ替え・置き換え）を選ぶ
+    if (loc !== sel.loc && accepts(loc)) return target(loc, slot);
     select(def, loc, slot);   // 同じ欄の別の物 → そちらを選び直す
   };
 }
+
 /** 欄（マス目の入れ物）や空いている装備の枠 = 移動先 */
 export function dropZone(z: HTMLElement, loc: Loc, slot?: Slot, empty?: () => void) {
   z.dataset.zone = loc; if (slot) z.dataset.slot = slot;
   z.addEventListener('click', e => {
+    if (performance.now() - justDragged < 250) return;
     if ((e.target as HTMLElement).closest('.cell.full') && !slot) return;   // 中身のあるマスはそちらで処理
     if (!sel) { empty?.(); return; }
     e.stopPropagation();
@@ -79,10 +152,22 @@ function target(loc: Loc, slot?: Slot) {
   clearTimeout(pendingTap);
   pendingTap = window.setTimeout(() => qty(s, loc, have), 300);
 }
-function doMove(s: Sel, to: Loc, n: number, slot?: Slot, ok = false) {
-  if (to === 'equip' && slot && !ok) { const s0 = s; return confirmEquip(s.def, slot, () => doMove(s0, to, n, slot, true)); }   // 付ける前に、何がどう変わるかを見せて確認
+function doMove(s: Sel, to: Loc, n: number, slot?: Slot, ok = false, swap = false): void {
+  if (to === 'equip' && slot && !ok) {   // 付ける前に、何がどう変わるかを見せて確認
+    const s0 = s, cur = S.prof.equip[slot];
+    // 付けている部品どうし: 外れる部品を元の枠へ戻す「入れ替え」か、保管庫へ送る「置き換え」かを選べる
+    const canSwap = s.loc === 'equip' && !!s.slot && !!cur && fitsSlot(cur, s.slot);
+    return confirmEquip(s.def, slot, () => doMove(s0, to, n, slot, true, canSwap), canSwap ? {
+      main: '入れ替える', note: `入れ替え: ${itemName(cur!)} は元の枠（${SLOT_JA[s.slot!]}）へ移ります`,
+      alt: { label: '置き換える（外した方は保管庫へ）', run: () => doMove(s0, to, n, slot, true, false) },
+    } : s.loc === 'equip' && cur ? { note: `${itemName(cur)} は戦利品・物資保管庫へ移ります` } : undefined);
+  }
   if (to === 'equip' && slot) {
-    if (s.loc === 'equip' && s.slot) { act('unequip', { slot: s.slot }); act('equip', { def: s.def, slot }); }      // 枠から枠へ
+    if (s.loc === 'equip' && s.slot) {   // 枠から枠へ
+      const old = S.prof.equip[slot];
+      act('unequip', { slot: s.slot }); act('equip', { def: s.def, slot });
+      if (swap && old) act('equip', { def: old, slot: s.slot });   // 入れ替え: 外れた部品を元の枠へ
+    }
     else { if (s.loc !== 'cargo') move(s.def, s.loc, 'cargo', 1); act('equip', { def: s.def, slot }); }            // 付けるのは保管庫を通す
   } else if (s.loc === 'equip' && s.slot) { act('unequip', { slot: s.slot }); if (to !== 'cargo') move(s.def, 'cargo', to, 1); }
   else move(s.def, s.loc, to, n);
