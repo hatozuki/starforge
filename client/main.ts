@@ -507,7 +507,8 @@ function makeInput() {
       else { const f = U - D * 0.6, sd = (R - L) * 0.75; mx = Math.cos(a) * f - Math.sin(a) * sd; my = Math.sin(a) * f + Math.cos(a) * sd; }
       const m = Math.hypot(mx, my); if (m > 1) { mx /= m; my /= m; }
     }
-    w = (mouse.l ? 1 : 0) | (mouse.r || keys[K.weapon2] ? 2 : 0) | (keys[K.weapon3] ? 4 : 0); b = keys[K.boost] || (K.boost === 'ShiftLeft' && keys.ShiftRight) ? 1 : 0;
+    const F = settings.ctl.fire;   // クリック・キーごとに撃つ武器（設定で変えられる。複数をまとめて撃てる）
+    w = (mouse.l ? F.l : 0) | (mouse.r ? F.r : 0) | (keys[K.weapon2] ? F.k2 : 0) | (keys[K.weapon3] ? F.k3 : 0) | (keys[K.combo1] ? F.c1 : 0) | (keys[K.combo2] ? F.c2 : 0); b = keys[K.boost] || (K.boost === 'ShiftLeft' && keys.ShiftRight) ? 1 : 0;
   }
   if (tank) {
     // 旋回: 機体の旋回速度ぶんだけ向きを回す（スティックは倒した量に比例）
@@ -1146,7 +1147,8 @@ setInterval(() => {
   $('#cw').textContent = `${kg(y.cargo).toFixed(1)}/${st.cargoCap}kg`;
   $('#spd').textContent = `速度 ${Math.round(st.speed)}${me.fuel <= 0 ? '（燃料切れ）' : ''}`;
   // 武器ボタン（武器の種類ごと）
-  const groups = weaponGroups(S.prof.equip), KEYS = ['左クリック', `右クリック/${keyName(settings.keys.weapon2)}`, keyName(settings.keys.weapon3)];
+  const groups = weaponGroups(S.prof.equip), FF = settings.ctl.fire, KN: Record<string, string> = { l: '左クリック', r: '右クリック', k2: keyName(settings.keys.weapon2), k3: keyName(settings.keys.weapon3), c1: keyName(settings.keys.combo1), c2: keyName(settings.keys.combo2) };
+  const KEYS = [0, 1, 2].map(gi => (Object.keys(FF) as (keyof typeof FF)[]).filter(k => FF[k] & (1 << gi)).map(k => KN[k]).join('/') || '割り当てなし');
   const wl = $('#wpn'); wl.textContent = '';
   if (!groups.length) wl.textContent = '武器なし（「持ち物」で攻撃枠に付ける）';
   groups.forEach((g, gi) => {

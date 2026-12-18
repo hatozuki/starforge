@@ -6,7 +6,7 @@ import { comboOn } from './settings';
 import { growthPage, skinsPage } from './growth';
 import { $, el } from './state';
 import { diagText } from './viewport';
-import { ACTION_JA, DEFAULT_KEYS, PRESETS, keyName, resetSettings, saveSettings, settings, type Action } from './settings';
+import { ACTION_JA, DEFAULT_FIRE, FIRE_JA, DEFAULT_KEYS, PRESETS, keyName, resetSettings, saveSettings, settings, type Action } from './settings';
 import { sfx, unlockAudio } from './audio';
 import { openLayoutEditor } from './layout';
 
@@ -54,16 +54,17 @@ export function go(p: Page) { page = p; listening = null; render(1); sfx('ui_cli
 function back() { if (listening) { listening = null; render(); return; } if (page === 'root' || ((page === 'login' || page === 'reg' || page === 'grow' || page === 'skins') && direct)) closeSettings(); else { page = page === 'login' || page === 'reg' ? 'acc' : 'root'; render(-1); sfx('ui_click'); } }
 
 /* ---------- 部品 ---------- */
+const mouseLab = (m: number) => [0, 1, 2].filter(i => m & (1 << i)).map(i => `武${i + 1}`).join('+') || 'なし';
 /** キーボードの図: 割り当てたキーに、何をするキーかを小さく書く */
 function kbMap(move: string) {
   const R = ['1234567890', 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'], used = new Map<string, string>();
   const SHORT: Partial<Record<Action, string>> = move === 'tank' ? { up: '前', down: '後', left: '左旋', right: '右旋' } : { up: '上', down: '下', left: '左', right: '右' };
-  const S2: Partial<Record<Action, string>> = { weapon2: '武2', weapon3: '武3', boost: 'ブ', autoFire: '自動', useHeal: '修理', useFuel: '燃料', useShield: '盾', useEnergy: 'EN', lootAll: '回収', interact: '入る', facility: '施設', inventory: '持物', map: '地図', chat: '話す', rank: '順位', codex: '図鑑' };
+  const S2: Partial<Record<Action, string>> = { weapon2: '武2', weapon3: '武3', combo1: '統合1', combo2: '統合2', boost: 'ブ', autoFire: '自動', useHeal: '修理', useFuel: '燃料', useShield: '盾', useEnergy: 'EN', lootAll: '回収', interact: '入る', facility: '施設', inventory: '持物', map: '地図', chat: '話す', rank: '順位', codex: '図鑑' };
   for (const a of Object.keys(DEFAULT_KEYS) as Action[]) used.set(settings.keys[a], SHORT[a] ?? S2[a] ?? '');
   const cap = (code: string, label: string, cls = '') => { const u = used.get(code); return el('span', { class: 'kk' + (u ? ' on' : '') + cls }, el('b', {}, label), u ? el('small', {}, u) : null); };
   return el('div', { class: 'kbmap', 'aria-hidden': 'true' },
     ...R.map((r, i) => el('div', { class: 'kr', style: `padding-left:${i * 14}px` }, ...(i === 3 ? [cap('ShiftLeft', 'Shift', ' wide')] : []), ...[...r].map(c => cap(/[0-9]/.test(c) ? 'Digit' + c : 'Key' + c, c)), ...(i === 2 ? [cap('Enter', 'Enter', ' wide')] : []))),
-    el('div', { class: 'kr', style: 'padding-left:70px' }, cap('ControlLeft', 'Ctrl', ' wide'), cap('Space', 'Space', ' space'), el('span', { class: 'kk mouse on' }, el('b', {}, '🖱'), el('small', {}, '左:武1 右:武2'))));
+    el('div', { class: 'kr', style: 'padding-left:70px' }, cap('ControlLeft', 'Ctrl', ' wide'), cap('Space', 'Space', ' space'), el('span', { class: 'kk mouse on' }, el('b', {}, '🖱'), el('small', {}, `左:${mouseLab(settings.ctl.fire.l)} 右:${mouseLab(settings.ctl.fire.r)}`))));
 }
 function row(label: string, note: string | null, ctl: Node) {
   return el('div', { class: 'srow' }, el('div', { class: 'sl' }, el('b', {}, label), note ? el('small', {}, note) : null), el('div', { class: 'sc' }, ctl));
@@ -152,12 +153,12 @@ function render(dir = 0) {
           mouse: { up: '画面の上へ', down: '画面の下へ', left: '画面の左へ', right: '画面の右へ' }, steer: { up: 'マウスの方へ前進', down: '後退', left: '左へ平行移動', right: '右へ平行移動' },
         };
         const NOTE: Partial<Record<Action, string>> = {
-          weapon3: '3種類目の武器', boost: '押している間ブースト（ワープ・ブリンクは押した瞬間）', autoFire: '機首の正面の敵などを自動で撃つ', lootAll: '開かずに全部取る', interact: 'ダンジョンに入る・宝箱を開ける',
+          weapon2: '撃つ武器は下の「武器の割り当て」で選ぶ', weapon3: '撃つ武器は下の「武器の割り当て」で選ぶ', combo1: '好きな武器をまとめて撃つキー（下で選ぶ）', combo2: '好きな武器をまとめて撃つキー（下で選ぶ）', boost: '押している間ブースト（ワープ・ブリンクは押した瞬間）', autoFire: '機首の正面の敵などを自動で撃つ', lootAll: '開かずに全部取る', interact: 'ダンジョンに入る・宝箱を開ける',
           useHeal: '戦闘中は使えない', useFuel: '戦闘中は使えない', useShield: '戦闘中は使えない', useEnergy: 'ブーストのエネルギーを満タンに',
         };
         const GROUPS: [string, (Action | string)[]][] = [
           ['移動', ['up', 'down', 'left', 'right', 'boost']],
-          ['戦闘', ['#照準:マウス', '#武器1:左クリック', 'weapon2', 'weapon3', 'autoFire']],
+          ['戦闘', ['#照準:マウス', 'weapon2', 'weapon3', 'combo1', 'combo2', 'autoFire']],
           ['アイテム', ['useHeal', 'useFuel', 'useShield', 'useEnergy', 'lootAll', 'interact']],
           ['画面', ['inventory', 'facility', 'map', 'chat', 'rank', 'codex']],
         ];
@@ -172,6 +173,13 @@ function render(dir = 0) {
           }
           body.append(el('h3', { class: 'ssec' }, title), grid);
         }
+        // 武器の割り当て: クリックやキーごとに、撃つ武器を選ぶ（2つ以上選ぶと、まとめて撃つ）
+        const FR = C.fire, mk = (k: keyof typeof FR) => el('div', { class: 'seg' }, ...[0, 1, 2].map(i => el('button', { class: FR[k] & (1 << i) ? 'on' : '', 'aria-pressed': String(!!(FR[k] & (1 << i))), onclick: () => { FR[k] ^= 1 << i; saveSettings(); sfx('ui_click'); render(); } }, `武器${i + 1}`)));
+        const lab = (k: keyof typeof FR) => k === 'l' || k === 'r' ? FIRE_JA[k] : `${FIRE_JA[k]}（${keyName(settings.keys[k === 'k2' ? 'weapon2' : k === 'k3' ? 'weapon3' : k === 'c1' ? 'combo1' : 'combo2'])}）`;
+        const what = (m: number) => { const ws = [0, 1, 2].filter(i => m & (1 << i)).map(i => `武器${i + 1}`); return ws.length ? (ws.length > 1 ? `${ws.join('＋')} をまとめて撃つ` : `${ws[0]} を撃つ`) : '何もしない'; };
+        body.append(el('h3', { class: 'ssec' }, '武器の割り当て'), el('p', { class: 'note' }, 'スマホの統合ボタンと同じように、クリックやキーごとに撃つ武器を選べます。2つ以上選ぶと、1つのクリック・キーでまとめて撃ちます。武器1〜3は、付けている武器の種類の順（画面左上の武器の表示）です。'),
+          ...(Object.keys(FR) as (keyof typeof FR)[]).map(k => row(lab(k), what(FR[k]), mk(k))),
+          el('div', { class: 'btns' }, el('button', { onclick: () => { C.fire = { ...DEFAULT_FIRE }; saveSettings(); sfx('ui_ok'); render(); } }, '武器の割り当てを初期設定に戻す')));
         body.append(el('p', { class: 'note' }, '移動は矢印キーでもできます。'),
           el('div', { class: 'btns' }, el('button', { onclick: () => { settings.keys = { ...DEFAULT_KEYS }; saveSettings(); sfx('ui_ok'); render(); } }, 'キー配置を初期設定に戻す')));
       } else {
