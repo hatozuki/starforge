@@ -234,36 +234,56 @@ export const isMythic = (id: number | undefined) => id !== undefined && id >= 0 
 
 // ---------------- ペット ----------------
 /**
- * 機体についてくるペット（100種 = 形20 × 色違い5）。攻略・戦闘には何の効果もない見た目だけのもの。
+ * 機体についてくるペット（150種 = 形30 × 色違い5）。攻略・戦闘には何の効果もない見た目だけのもの。
  * 色違いの番号がそのままレア度（0コモン〜4ミシック）。レア度が高いほど動きやエフェクトが増える。
- * 手に入れ方: レベル報酬30・実績30・ショップ40
+ * 手に入れ方: レベル報酬50・実績30・ショップ70
  */
 export type PetShape = 'quad' | 'eye' | 'ufo' | 'probe' | 'wing' | 'slime' | 'grey' | 'squid' | 'cyclops' | 'jelly'
-  | 'cube' | 'tv' | 'heli' | 'mech' | 'orbbot' | 'star' | 'comet' | 'koi' | 'owl' | 'dragon';
+  | 'cube' | 'tv' | 'heli' | 'mech' | 'orbbot' | 'star' | 'comet' | 'koi' | 'owl' | 'dragon'
+  | 'airship' | 'gearbot' | 'turtle' | 'manta' | 'beetle' | 'sprite' | 'crab' | 'whale' | 'tank' | 'moth';
+/** 性格: ほかのペットと会った時のふるまいが変わる */
+export type PetTrait = 'friendly' | 'playful' | 'brave' | 'grumpy' | 'shy' | 'curious' | 'lazy';
+export const TRAIT_JA: Record<PetTrait, string> = { friendly: 'なかよし', playful: 'やんちゃ', brave: '勇敢', grumpy: 'おこりんぼ', shy: 'はずかしがり', curious: '好奇心旺盛', lazy: 'のんびり' };
+export const TRAIT_DESC: Record<PetTrait, string> = {
+  friendly: 'ほかのペットとすぐ仲良くなって、くっついてくるくる回る', playful: 'ほかのペットを見つけると追いかけっこを始める',
+  brave: 'ほかのペットに勝負を挑む。たいてい勝つ', grumpy: 'すぐ怒ってけんかになる。負けると泣いて逃げる',
+  shy: 'ほかのペットが来ると、機体の後ろに隠れてのぞく', curious: 'ほかのペットの周りをぐるぐる回って調べる', lazy: 'ほかのペットがいてもあまり気にせず、よく昼寝する',
+};
 /** 動き方: follow=後ろをついてくる orbit=周りを回る hover=斜め後ろに浮かぶ bob=はねる zip=すばやく飛び回る drift=ゆったり漂う */
 export type PetMotion = 'follow' | 'orbit' | 'hover' | 'bob' | 'zip' | 'drift';
-export interface PetKind { id: PetShape; name: string; cat: 'ドローン' | '宇宙人' | 'ロボット' | '宇宙生物'; motion: PetMotion; hue: number; desc: string }
+export interface PetKind { id: PetShape; name: string; cat: 'ドローン' | '宇宙人' | 'ロボット' | '宇宙生物' | '飛行船'; motion: PetMotion; hue: number; desc: string; trait: PetTrait }
 export const PET_KINDS: PetKind[] = [
-  { id: 'quad', name: 'クアッドドローン', cat: 'ドローン', motion: 'hover', hue: 200, desc: '4つのプロペラで機体の斜め後ろにぴたりと浮かぶ' },
-  { id: 'eye', name: 'アイボール', cat: 'ドローン', motion: 'orbit', hue: 0, desc: '大きな目玉のついた監視ドローン。きょろきょろと周りを回る' },
-  { id: 'ufo', name: 'ミニUFO', cat: '宇宙人', motion: 'zip', hue: 120, desc: '小さな空飛ぶ円盤。ジグザグにすばやく飛び回る' },
-  { id: 'probe', name: '探査プローブ', cat: 'ドローン', motion: 'orbit', hue: 45, desc: '太陽電池の翼を広げた探査機。ゆっくり周りを回って観測する' },
-  { id: 'wing', name: 'ウィングビット', cat: 'ドローン', motion: 'follow', hue: 30, desc: '自機の軌跡をなぞってついてくる、小さな随伴機' },
-  { id: 'slime', name: 'スペーススライム', cat: '宇宙人', motion: 'bob', hue: 150, desc: 'ぷるぷる弾む宇宙のスライム。何でも食べるらしい' },
-  { id: 'grey', name: 'リトルグレイ', cat: '宇宙人', motion: 'hover', hue: 100, desc: '大きな頭と黒い目の小さな宇宙人。宇宙服がちょっと大きい' },
-  { id: 'squid', name: 'コズミックイカ', cat: '宇宙人', motion: 'follow', hue: 300, desc: '星の海を泳ぐイカ。足をなびかせてついてくる' },
-  { id: 'cyclops', name: 'ひとつ目くん', cat: '宇宙人', motion: 'bob', hue: 270, desc: 'ひとつ目の毛玉の宇宙人。まばたきが多い' },
-  { id: 'jelly', name: 'ソラクラゲ', cat: '宇宙生物', motion: 'drift', hue: 190, desc: '宇宙をただようクラゲ。ほのかに光りながらゆったりついてくる' },
-  { id: 'cube', name: 'キューブボット', cat: 'ロボット', motion: 'orbit', hue: 220, desc: '箱型の小さなロボット。回りながら顔の画面で表情を変える' },
-  { id: 'tv', name: 'モニターボット', cat: 'ロボット', motion: 'hover', hue: 160, desc: '古いテレビの顔をしたロボット。画面に映る顔がかわいい' },
-  { id: 'heli', name: 'プロペラボット', cat: 'ロボット', motion: 'hover', hue: 15, desc: '頭のプロペラで飛ぶ丸いロボット' },
-  { id: 'mech', name: 'ミニメカ', cat: 'ロボット', motion: 'follow', hue: 210, desc: '手のひらサイズの人型メカ。背中のブースターでついてくる' },
-  { id: 'orbbot', name: 'まるボット', cat: 'ロボット', motion: 'bob', hue: 50, desc: 'まんまるの体にアンテナが1本。うれしいと跳ねる' },
-  { id: 'star', name: 'ほしのこ', cat: '宇宙生物', motion: 'orbit', hue: 55, desc: '星のかけらから生まれた子。くるくる回ってきらきら光る' },
-  { id: 'comet', name: 'コメットテイル', cat: '宇宙生物', motion: 'zip', hue: 195, desc: '小さな彗星。長い尾を引いて飛び回る' },
-  { id: 'koi', name: '宇宙鯉', cat: '宇宙生物', motion: 'follow', hue: 10, desc: '天の川を泳いできた鯉。ひれをなびかせて泳ぐ' },
-  { id: 'owl', name: 'スターフクロウ', cat: '宇宙生物', motion: 'hover', hue: 35, desc: '星を見張るフクロウ。羽ばたいて斜め後ろを飛ぶ' },
-  { id: 'dragon', name: 'ちびドラゴン', cat: '宇宙生物', motion: 'follow', hue: 0, desc: '小さな竜の子ども。ときどき小さな火をふく' },
+  { id: 'quad', name: 'クアッドドローン', cat: 'ドローン', motion: 'hover', hue: 200, desc: '4つのプロペラで機体の斜め後ろにぴたりと浮かぶ', trait: 'curious' },
+  { id: 'eye', name: 'アイボール', cat: 'ドローン', motion: 'orbit', hue: 0, desc: '大きな目玉のついた監視ドローン。きょろきょろと周りを回る', trait: 'curious' },
+  { id: 'ufo', name: 'ミニUFO', cat: '宇宙人', motion: 'zip', hue: 120, desc: '小さな空飛ぶ円盤。ジグザグにすばやく飛び回る', trait: 'playful' },
+  { id: 'probe', name: '探査プローブ', cat: 'ドローン', motion: 'orbit', hue: 45, desc: '太陽電池の翼を広げた探査機。ゆっくり周りを回って観測する', trait: 'shy' },
+  { id: 'wing', name: 'ウィングビット', cat: 'ドローン', motion: 'follow', hue: 30, desc: '自機の軌跡をなぞってついてくる、小さな随伴機', trait: 'brave' },
+  { id: 'slime', name: 'スペーススライム', cat: '宇宙人', motion: 'bob', hue: 150, desc: 'ぷるぷる弾む宇宙のスライム。何でも食べるらしい', trait: 'friendly' },
+  { id: 'grey', name: 'リトルグレイ', cat: '宇宙人', motion: 'hover', hue: 100, desc: '大きな頭と黒い目の小さな宇宙人。宇宙服がちょっと大きい', trait: 'shy' },
+  { id: 'squid', name: 'コズミックイカ', cat: '宇宙人', motion: 'follow', hue: 300, desc: '星の海を泳ぐイカ。足をなびかせてついてくる', trait: 'playful' },
+  { id: 'cyclops', name: 'ひとつ目くん', cat: '宇宙人', motion: 'bob', hue: 270, desc: 'ひとつ目の毛玉の宇宙人。まばたきが多い', trait: 'grumpy' },
+  { id: 'jelly', name: 'ソラクラゲ', cat: '宇宙生物', motion: 'drift', hue: 190, desc: '宇宙をただようクラゲ。ほのかに光りながらゆったりついてくる', trait: 'lazy' },
+  { id: 'cube', name: 'キューブボット', cat: 'ロボット', motion: 'orbit', hue: 220, desc: '箱型の小さなロボット。回りながら顔の画面で表情を変える', trait: 'curious' },
+  { id: 'tv', name: 'モニターボット', cat: 'ロボット', motion: 'hover', hue: 160, desc: '古いテレビの顔をしたロボット。画面に映る顔がかわいい', trait: 'friendly' },
+  { id: 'heli', name: 'プロペラボット', cat: 'ロボット', motion: 'hover', hue: 15, desc: '頭のプロペラで飛ぶ丸いロボット', trait: 'playful' },
+  { id: 'mech', name: 'ミニメカ', cat: 'ロボット', motion: 'follow', hue: 210, desc: '手のひらサイズの人型メカ。背中のブースターでついてくる', trait: 'brave' },
+  { id: 'orbbot', name: 'まるボット', cat: 'ロボット', motion: 'bob', hue: 50, desc: 'まんまるの体にアンテナが1本。うれしいと跳ねる', trait: 'friendly' },
+  { id: 'star', name: 'ほしのこ', cat: '宇宙生物', motion: 'orbit', hue: 55, desc: '星のかけらから生まれた子。くるくる回ってきらきら光る', trait: 'friendly' },
+  { id: 'comet', name: 'コメットテイル', cat: '宇宙生物', motion: 'zip', hue: 195, desc: '小さな彗星。長い尾を引いて飛び回る', trait: 'playful' },
+  { id: 'koi', name: '宇宙鯉', cat: '宇宙生物', motion: 'follow', hue: 10, desc: '天の川を泳いできた鯉。ひれをなびかせて泳ぐ', trait: 'lazy' },
+  { id: 'owl', name: 'スターフクロウ', cat: '宇宙生物', motion: 'hover', hue: 35, desc: '星を見張るフクロウ。羽ばたいて斜め後ろを飛ぶ', trait: 'grumpy' },
+  { id: 'dragon', name: 'ちびドラゴン', cat: '宇宙生物', motion: 'follow', hue: 0, desc: '小さな竜の子ども。ときどき小さな火をふく', trait: 'brave' },
+  // ---- 追加の10種（id 100〜149） ----
+  { id: 'airship', name: 'ミニ飛行船', cat: '飛行船', motion: 'drift', hue: 30, desc: '気球とゴンドラの小さな飛行船。プロペラを回してのんびり航行する', trait: 'lazy' },
+  { id: 'gearbot', name: 'ぜんまいロボ', cat: 'ロボット', motion: 'follow', hue: 40, desc: '背中のぜんまいで動く機械仕掛けのロボット。歯車がカチカチ回る', trait: 'brave' },
+  { id: 'turtle', name: '星甲ガメ', cat: '宇宙生物', motion: 'drift', hue: 150, desc: '背中の甲羅に結晶が生えた宇宙のカメ。ゆっくり泳ぐ', trait: 'lazy' },
+  { id: 'manta', name: '星海マンタ', cat: '宇宙生物', motion: 'follow', hue: 220, desc: '光る模様のマンタ。大きなひれで星の海を舞う', trait: 'friendly' },
+  { id: 'beetle', name: '鉱石コガネ', cat: '宇宙生物', motion: 'bob', hue: 45, desc: '背中に鉱石を背負った甲虫。小惑星をかじって生きている', trait: 'grumpy' },
+  { id: 'sprite', name: '星雲の精', cat: '宇宙生物', motion: 'zip', hue: 280, desc: '星雲のガスから生まれた小さな精。光の尾を引いて飛び回る', trait: 'shy' },
+  { id: 'crab', name: 'アステロイドガニ', cat: '宇宙生物', motion: 'bob', hue: 10, desc: '岩の甲羅のカニ。大きなはさみを振り回す', trait: 'grumpy' },
+  { id: 'whale', name: 'ちびソラクジラ', cat: '宇宙生物', motion: 'drift', hue: 205, desc: '宇宙を泳ぐ小さなクジラ。ときどき光の潮をふく', trait: 'friendly' },
+  { id: 'tank', name: 'ホバー戦車', cat: 'ロボット', motion: 'follow', hue: 100, desc: '浮いて走る小さな戦車ロボ。砲塔をくるくる回す', trait: 'brave' },
+  { id: 'moth', name: '光虫ガ', cat: '宇宙生物', motion: 'zip', hue: 50, desc: '光る鱗粉をまく蛾。明るいものに寄っていく', trait: 'curious' },
 ];
 /** 色違い5つ（番号＝レア度）。h = 色相（-1 は形ごとの基本の色） */
 export const PET_VARIANTS = [
@@ -273,20 +293,24 @@ export const PET_VARIANTS = [
   { name: 'サンフレア', h: 38, s: 95, l: 56 },
   { name: 'ギャラクシー', h: 252, s: 80, l: 52 },
 ] as const;
-export interface PetDef { id: number; kind: PetShape; name: string; kindName: string; v: number; tier: number; src: 'level' | 'ach' | 'shop'; motion: PetMotion; hue: number; s: number; l: number }
+export interface PetDef { id: number; kind: PetShape; name: string; kindName: string; v: number; tier: number; src: 'level' | 'ach' | 'shop'; motion: PetMotion; hue: number; s: number; l: number; trait: PetTrait }
 /** id = 形の番号×5 + 色違いの番号 */
 export const PETS: PetDef[] = PET_KINDS.flatMap((k, ki) => PET_VARIANTS.map((v, vi) => ({
   id: ki * 5 + vi, kind: k.id, name: `${k.name}「${v.name}」`, kindName: k.name, v: vi, tier: vi,
-  // コモン=レベル、レア=ショップ、エピック=レベル(偶数の形)と実績(奇数の形)、レジェンダリー=実績、ミシック=ショップ
-  src: (vi === 0 ? 'level' : vi === 1 ? 'shop' : vi === 2 ? (ki % 2 ? 'ach' : 'level') : vi === 3 ? 'ach' : 'shop') as PetDef['src'],
-  motion: k.motion, hue: v.h < 0 ? k.hue : v.h, s: v.s, l: v.l,
+  // 元の20種: コモン=レベル、レア=ショップ、エピック=レベル(偶数の形)と実績(奇数の形)、レジェンダリー=実績、ミシック=ショップ
+  // 追加の10種: コモンとエピック=レベル、それ以外=ショップ
+  src: (ki >= 20 ? (vi === 0 || vi === 2 ? 'level' : 'shop') : vi === 0 ? 'level' : vi === 1 ? 'shop' : vi === 2 ? (ki % 2 ? 'ach' : 'level') : vi === 3 ? 'ach' : 'shop') as PetDef['src'],
+  motion: k.motion, hue: v.h < 0 ? k.hue : v.h, s: v.s, l: v.l, trait: k.trait,
 })));
 export const petDef = (id: number) => (id >= 0 && id < PETS.length ? PETS[id] : undefined);
 export const PET_TIER_PERKS: string[] = ['ついてくる', '＋光る目・ランプの点滅', '＋小さな光の粒', '＋光のオーラと光の航跡', '＋七色にきらめく星の航跡'];
 /** レベル報酬のペット（30匹）。Lv2 から Lv99 の間に順番に */
-export const LEVEL_PETS = PETS.filter(p => p.src === 'level').sort((a, b) => a.tier - b.tier || a.id - b.id).map(p => p.id);
+export const LEVEL_PETS = PETS.filter(p => p.src === 'level' && p.id < 100).sort((a, b) => a.tier - b.tier || a.id - b.id).map(p => p.id);
 export const levelOfPet = (i: number) => 2 + Math.floor((i * 97) / 29);
-export const levelPetsAt = (lv: number) => LEVEL_PETS.filter((_, i) => levelOfPet(i) === lv);
+/** 追加のレベル報酬のペット（20匹）。Lv4 から Lv98 の間に */
+export const LEVEL_PETS2 = PETS.filter(p => p.src === 'level' && p.id >= 100).sort((a, b) => a.tier - b.tier || a.id - b.id).map(p => p.id);
+export const levelOfPet2 = (i: number) => 4 + Math.floor((i * 94) / 19) + (i % 2);
+export const levelPetsAt = (lv: number) => [...LEVEL_PETS.filter((_, i) => levelOfPet(i) === lv), ...LEVEL_PETS2.filter((_, i) => levelOfPet2(i) === lv)];
 /** 実績でもらえるペット（30匹）: 80個の実績を難しさ順に並べ、30個に割り当てる（簡単な方にエピック、難しい方にレジェンダリー） */
 {
   const pets = PETS.filter(p => p.src === 'ach').sort((a, b) => a.tier - b.tier || a.id - b.id).map(p => p.id);
@@ -298,7 +322,7 @@ export const levelPetsAt = (lv: number) => LEVEL_PETS.filter((_, i) => levelOfPe
 export const PET_PRICE = [0, 1500, 4000, 12000, 30000] as const;
 export const SHOP_PETS = PETS.filter(p => p.src === 'shop').map(p => p.id);
 export const petPrice = (id: number) => { const p = petDef(id); return p && p.src === 'shop' ? PET_PRICE[p.tier] : 0; };
-export function petLevel(id: number) { const i = LEVEL_PETS.indexOf(id); return i >= 0 ? levelOfPet(i) : undefined; }
+export function petLevel(id: number) { const i = LEVEL_PETS.indexOf(id); if (i >= 0) return levelOfPet(i); const j = LEVEL_PETS2.indexOf(id); return j >= 0 ? levelOfPet2(j) : undefined; }
 /** ペットの手に入れ方（画面の説明用） */
 export function petHow(id: number): string {
   const p = petDef(id); if (!p) return '';

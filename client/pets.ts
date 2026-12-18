@@ -1,6 +1,6 @@
 /**
  * ペット（機体についてくる見た目だけの仲間）。100種 = 形20 × 色違い5（shared/progress.ts の PETS）。
- *  - 絵はキャンバスで 128px で描く（金属の陰影・発光部・パネル線・つやで、宇宙SFの世界に合う質感に）
+ *  - 150種 = 形30 × 色違い5。絵はキャンバスで 128px で描く（金属の陰影・発光部・パネル線・つやで、宇宙SFの世界に合う質感に）
  *  - 動き: 機体を基準にした位置をなめらかに追う（速く飛んでもガクガクしない）。止まると周りで遊び、
  *    ときどきレアな動き（宙返り・昼寝・ダンス・スキャン・火を吹く…）。近くにほかのペットがいると一緒に遊ぶ
  *  - 攻略や戦闘には何の効果もない
@@ -212,6 +212,89 @@ function drawPet(g: C, p: PetDef, blink: boolean) {
       for (const x of [40, 62]) line(g, [[x, 90], [x, 100]], 6, css(h, s, L - 18));
       break;
     }
+    // ---------------- 追加の10種 ----------------
+    case 'airship': {   // ミニ飛行船: 気嚢・リブ・ゴンドラ・プロペラ
+      const bag = P(); bag.ellipse(64, 46, 46, 24, 0, 0, 7); solid(g, bag, h, s, L + 4);
+      g.save(); g.clip(bag); for (let i = -3; i <= 3; i++) { g.beginPath(); g.ellipse(64, 46, Math.abs(i) * 14 + 2, 24, 0, 0, 7); g.lineWidth = 1.2; g.strokeStyle = 'rgba(0,0,0,.25)'; g.stroke(); } line(g, [[18, 46], [110, 46]], 1.5, 'rgba(255,255,255,.25)'); g.restore();
+      solid(g, polyP([[18, 40], [4, 30], [4, 62], [18, 52]]), h, s, L - 12, { lw: 2.4 }); solid(g, polyP([[22, 46], [8, 46], [6, 56]]), h, s, L - 18, { gloss: false, lw: 2 });
+      line(g, [[50, 68], [56, 80]], 1.6, '#3a3a44'); line(g, [[78, 68], [72, 80]], 1.6, '#3a3a44');
+      solid(g, polyP([[48, 80], [82, 80], [78, 94], [52, 94]]), 30, 40, 40, { metal: true, lw: 2.4 }); for (let i = 0; i < 3; i++) glowAt(g, 56 + i * 9, 87, 4, blink ? 'rgba(80,80,80,.4)' : gc, blink ? 0.3 : 0.9);
+      line(g, [[82, 87], [92, 87]], 2.4, '#3a3a44'); g.fillStyle = 'rgba(220,240,255,.35)'; g.beginPath(); g.ellipse(94, 87, 3, 10, 0, 0, 7); g.fill(); g.strokeStyle = 'rgba(220,240,255,.7)'; g.lineWidth = 1.2; g.stroke();
+      glowAt(g, 108, 46, 4, '#ff5d5d'); break;
+    }
+    case 'gearbot': {   // ぜんまいロボ: 丸い胴・歯車・背中のぜんまい・ドームの頭
+      const gear = (cx: number, cy: number, r: number, n: number) => { const p = P(); for (let i = 0; i < n * 2; i++) { const a = (i / (n * 2)) * Math.PI * 2, rr = i % 2 ? r : r * 1.22; i ? p.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr) : p.moveTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } p.closePath(); solid(g, p, 42, 70, 50, { metal: true, lw: 2 }); g.fillStyle = '#2a2016'; g.beginPath(); g.arc(cx, cy, r * 0.35, 0, 7); g.fill(); };
+      solid(g, polyP([[14, 60], [4, 48], [4, 72]]), 42, 70, 45, { metal: true, lw: 2 }); line(g, [[14, 60], [26, 60]], 4, '#5a4a30'); solid(g, ellP(6, 48, 5, 7), 42, 70, 55, { metal: true, lw: 1.6 }); solid(g, ellP(6, 72, 5, 7), 42, 70, 55, { metal: true, lw: 1.6 });
+      solid(g, ellP(62, 72, 32, 28), h, s, L, { metal: true }); gear(50, 74, 9, 8); gear(74, 82, 7, 7);
+      solid(g, ellP(66, 36, 20, 16), h, s, L + 8, { metal: true }); visor(g, ellP(72, 36, 11, 7), gc, blink); if (!blink) { glowAt(g, 68, 36, 5, gc); glowAt(g, 78, 36, 5, gc); }
+      for (const x of [50, 74]) { line(g, [[x, 98], [x, 110]], 5, css(h, s * 0.4, L - 20)); solid(g, ellP(x, 112, 7, 3.5), h, s, L - 10, { metal: true, lw: 1.6 }); }
+      rivets(g, [[36, 66], [88, 66], [62, 46]]); break;
+    }
+    case 'turtle': {   // 星甲ガメ: 結晶の生えた甲羅・ひれ
+      for (const [x, y, r] of [[34, 92, 0.6], [92, 92, -0.6], [34, 50, -0.5], [92, 50, 0.5]] as const) solid(g, ellP(x, y, 14, 7, r), h, s, L - 6, { lw: 2.2 });
+      solid(g, ellP(110, 70, 13, 11), h, s, L); eye(g, 114, 66, 4.5, blink, gc);
+      solid(g, ellP(62, 72, 40, 30), h + 20, s, L - 12); g.save(); g.clip(ellP(62, 72, 40, 30));
+      for (const [x, y] of [[48, 60], [72, 58], [60, 80], [40, 82], [84, 80]]) { g.beginPath(); for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; g.lineTo(x + Math.cos(a) * 10, y + Math.sin(a) * 9); } g.closePath(); g.lineWidth = 1.6; g.strokeStyle = 'rgba(0,0,0,.35)'; g.stroke(); }
+      g.restore();
+      for (const [x, y, hh] of [[54, 48, 18], [68, 44, 24], [80, 50, 14]]) { solid(g, polyP([[x - 5, y + 6], [x, y - hh], [x + 5, y + 6]]), glowH, 90, 70, { gloss: false, lw: 1.8, rim: css(glowH, 100, 85, 0.9) }); glowAt(g, x, y - hh * 0.4, 6, gc, 0.7); }
+      break;
+    }
+    case 'manta': {   // 星海マンタ: 大きなひれ・光る模様・しっぽ
+      line(g, [[20, 64], [2, 64]], 3, css(h, s, L - 20)); glowAt(g, 3, 64, 4, gc, 0.8);
+      const b = P(); b.moveTo(112, 64); b.bezierCurveTo(98, 50, 74, 10, 50, 14); b.bezierCurveTo(56, 36, 40, 54, 20, 64); b.bezierCurveTo(40, 74, 56, 92, 50, 114); b.bezierCurveTo(74, 118, 98, 78, 112, 64); b.closePath();
+      solid(g, b, h, s, L, { rim: css(glowH, 100, 75, 0.8) });
+      for (let i = 0; i < 5; i++) { glowAt(g, 70 - i * 6, 34 + i * 5, 3.5, gc, 0.8); glowAt(g, 70 - i * 6, 94 - i * 5, 3.5, gc, 0.8); }
+      line(g, [[104, 58], [116, 52]], 3, css(h, s, L - 10)); line(g, [[104, 70], [116, 76]], 3, css(h, s, L - 10)); eye(g, 96, 58, 4.5, blink, gc); eye(g, 96, 70, 4.5, blink, gc); break;
+    }
+    case 'beetle': {   // 鉱石コガネ: 甲羅の上に光る鉱石・脚・角
+      for (let i = 0; i < 3; i++) for (const sg of [-1, 1]) line(g, [[52 + i * 14, 64 + sg * 20], [48 + i * 16, 64 + sg * 34], [42 + i * 16, 64 + sg * 40]], 4, '#2a2418');
+      solid(g, ellP(100, 64, 14, 13), h, s, L - 20, { metal: true }); solid(g, polyP([[108, 56], [124, 44], [118, 60]]), 40, 30, 70, { metal: true, lw: 2 });
+      solid(g, ellP(62, 64, 38, 28), h, s, L, { metal: true }); line(g, [[26, 64], [98, 64]], 2, 'rgba(0,0,0,.45)');
+      for (const [x, y, r] of [[50, 50, 9], [66, 46, 11], [56, 78, 8], [76, 76, 7]]) { solid(g, polyP([[x - r, y], [x - r * 0.4, y - r], [x + r * 0.6, y - r * 0.8], [x + r, y + r * 0.2], [x, y + r * 0.7]]), glowH, 85, 60, { gloss: false, lw: 1.8, rim: css(glowH, 100, 80, 0.9) }); glowAt(g, x, y - r * 0.2, r * 0.8, gc, 0.6); }
+      eye(g, 106, 60, 3.5, blink, gc); break;
+    }
+    case 'sprite': {   // 星雲の精: ガスの体・光の芯・尾
+      g.save(); g.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 4; i++) { const q = g.createRadialGradient(56 - i * 10, 64 + Math.sin(i) * 6, 0, 56 - i * 10, 64, 30 - i * 4); q.addColorStop(0, css(h + i * 20, 100, 65, 0.45)); q.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = q; g.fillRect(0, 0, 128, 128); }
+      g.restore();
+      for (let i = 0; i < 4; i++) line(g, [[50, 64], [30 - i * 4, 40 + i * 16], [8, 30 + i * 22]], 2, css(glowH, 100, 75, 0.45));
+      solid(g, ellP(70, 62, 22, 24), h, s, L + 15, { rim: css(glowH, 100, 85, 0.9) }); glowAt(g, 70, 66, 16, gc, 0.6);
+      eye(g, 62, 58, 6, blink, gc); eye(g, 80, 58, 6, blink, gc); if (!blink) line(g, [[66, 72], [71, 75], [76, 72]], 2.2, '#0a0c14');
+      for (const [x, y] of [[96, 34], [100, 90], [44, 30]]) glowAt(g, x, y, 4, gc, 0.9); break;
+    }
+    case 'crab': {   // アステロイドガニ: 岩の甲羅・大きなはさみ
+      for (let i = 0; i < 3; i++) for (const sg of [-1, 1]) line(g, [[50 + i * 12, 64 + sg * 20], [40 + i * 12, 64 + sg * 34], [34 + i * 12, 64 + sg * 42]], 4, css(h, s, L - 22));
+      for (const sg of [-1, 1]) { line(g, [[76, 64 + sg * 22], [98, 64 + sg * 34]], 6, css(h, s, L - 14)); const c = P(); c.moveTo(96, 64 + sg * 30); c.quadraticCurveTo(122, 64 + sg * 24, 118, 64 + sg * 44); c.quadraticCurveTo(106, 64 + sg * 34, 100, 64 + sg * 44); c.quadraticCurveTo(92, 64 + sg * 40, 96, 64 + sg * 30); c.closePath(); solid(g, c, h, s, L + 4, { lw: 2.4 }); }
+      const shell = polyP([[94, 64], [86, 42], [64, 34], [40, 40], [28, 58], [30, 76], [46, 90], [70, 92], [88, 84]]); solid(g, shell, h, s * 0.6, L - 6, { metal: true });
+      for (const [x, y, r] of [[50, 54, 6], [66, 70, 8], [48, 76, 4], [76, 50, 4]]) { g.fillStyle = 'rgba(0,0,0,.3)'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.strokeStyle = 'rgba(255,255,255,.2)'; g.lineWidth = 1; g.stroke(); }
+      line(g, [[90, 56], [100, 46]], 2.4, '#2a2020'); line(g, [[90, 72], [100, 82]], 2.4, '#2a2020'); eye(g, 101, 45, 4.5, blink, gc); eye(g, 101, 83, 4.5, blink, gc); break;
+    }
+    case 'whale': {   // ちびソラクジラ: 丸い体・おなかの縞・光の潮
+      if (!blink) for (let i = 0; i < 3; i++) glowAt(g, 74 + (i - 1) * 8, 14 + Math.abs(i - 1) * 4, 5, gc, 0.8);
+      line(g, [[74, 30], [74, 20]], 2, css(glowH, 100, 80, 0.7));
+      solid(g, polyP([[24, 60], [4, 44], [8, 64], [4, 84]]), h, s, L - 6, { lw: 2.4 });
+      const b = P(); b.moveTo(118, 66); b.bezierCurveTo(118, 32, 70, 28, 44, 46); b.bezierCurveTo(30, 56, 22, 62, 22, 64); b.bezierCurveTo(36, 80, 70, 100, 100, 92); b.bezierCurveTo(114, 86, 118, 78, 118, 66); b.closePath();
+      solid(g, b, h, s, L);
+      g.save(); g.clip(b); solid(g, ellP(84, 92, 34, 16), h, s * 0.3, L + 28, { gloss: false, lw: 0 }); for (let i = 0; i < 5; i++) line(g, [[62 + i * 9, 80], [60 + i * 9, 100]], 1.4, 'rgba(0,0,0,.2)'); g.restore(); g.lineWidth = 3; g.strokeStyle = OUT; g.stroke(b);
+      solid(g, ellP(72, 82, 12, 6, 0.5), h, s, L - 10, { lw: 2 }); eye(g, 100, 60, 5.5, blink, gc); g.fillStyle = 'rgba(255,120,160,.45)'; g.beginPath(); g.ellipse(104, 72, 5, 3, 0, 0, 7); g.fill(); break;
+    }
+    case 'tank': {   // ホバー戦車: 浮く車体・砲塔・砲身・下の噴射
+      glowAt(g, 50, 98, 14, gc, 0.7); glowAt(g, 82, 98, 14, gc, 0.7);
+      solid(g, polyP([[16, 72], [26, 92], [104, 92], [116, 72]]), h, s, L - 8, { metal: true }); for (let i = 0; i < 6; i++) solid(g, ellP(32 + i * 14, 88, 5, 4), 0, 0, 28, { metal: true, lw: 1.4 });
+      solid(g, polyP([[22, 56], [108, 56], [116, 72], [16, 72]]), h, s, L, { metal: true });
+      solid(g, polyP([[84, 42], [124, 40], [124, 50], [84, 52]]), h, s * 0.4, L - 12, { metal: true, lw: 2.2 }); glowAt(g, 123, 45, 4, gc2, 0.8);
+      solid(g, ellP(62, 46, 26, 16), h, s, L + 6, { metal: true }); visor(g, polyP([[62, 40], [80, 40], [80, 48], [62, 48]]), gc, blink); if (!blink) glowAt(g, 72, 44, 6, gc);
+      rivets(g, [[26, 64], [104, 64], [44, 62], [86, 62]]); line(g, [[40, 34], [36, 20]], 2, '#3a4250'); glowAt(g, 36, 19, 4, '#ff5d5d'); break;
+    }
+    case 'moth': {   // 光虫ガ: 模様のある大きな羽・触角・光る鱗粉
+      for (const sg of [-1, 1]) {
+        const w1 = P(); w1.moveTo(64, 64); w1.bezierCurveTo(64 + sg * 10, 64 - 50, 64 + sg * 60, 64 - 56, 64 + sg * 56, 64 - 18); w1.bezierCurveTo(64 + sg * 52, 64 - 4, 64 + sg * 20, 64, 64, 64); solid(g, w1, h, s, L + 6, { lw: 2.4 });
+        const w2 = P(); w2.moveTo(64, 66); w2.bezierCurveTo(64 + sg * 40, 74, 64 + sg * 48, 104, 64 + sg * 22, 110); w2.bezierCurveTo(64 + sg * 8, 104, 64 + sg * 4, 80, 64, 66); solid(g, w2, h, s, L - 6, { lw: 2.4 });
+        solid(g, ellP(64 + sg * 34, 34, 10, 10), glowH, 90, 60, { gloss: false, lw: 1.6 }); glowAt(g, 64 + sg * 34, 34, 8, gc, 0.8); g.fillStyle = '#05070c'; g.beginPath(); g.arc(64 + sg * 34, 34, 3.5, 0, 7); g.fill();
+        line(g, [[64 + sg * 3, 46], [64 + sg * 14, 24], [64 + sg * 22, 20]], 2, '#3a3020'); glowAt(g, 64 + sg * 22, 20, 4, gc, 0.9);
+      }
+      solid(g, ellP(64, 70, 9, 24), 40, 40, 70); eye(g, 59, 52, 4, blink, '#101820'); eye(g, 69, 52, 4, blink, '#101820'); break;
+    }
   }
 }
 
@@ -235,14 +318,14 @@ export function petKey(scene: Phaser.Scene, id: number, blink = false) {
   if (!scene.textures.exists(key)) scene.textures.addCanvas(key, paintPet(id, 128, blink));
   return key;
 }
-/** 気持ちのマーク（♪・♥・z・！・✦）の絵 */
-type Emo = 'note' | 'heart' | 'zz' | 'bang' | 'spark';
+/** 気持ちのマーク（♪・♥・z・！・✦・涙・怒り・？・…・汗）の絵 */
+type Emo = 'note' | 'heart' | 'zz' | 'bang' | 'spark' | 'tear' | 'anger' | 'q' | 'dots' | 'sweat';
+const EMO_T: Record<Emo, [string, string]> = { note: ['♪', '#9fe6ff'], heart: ['♥', '#ff7ab0'], zz: ['z', '#d8e4ff'], bang: ['!', '#ffd36a'], spark: ['✦', '#fff2a0'], tear: ['💧', '#7fc8ff'], anger: ['💢', '#ff5d5d'], q: ['?', '#c8a8ff'], dots: ['…', '#d8e4ff'], sweat: ['💦', '#9fd8ff'] };
 const emoCache = new Map<Emo, HTMLCanvasElement>();
 function emoCanvas(e: Emo) {
   const hit = emoCache.get(e); if (hit) return hit;
-  const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d')!;
-  g.font = 'bold 24px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 4; g.strokeStyle = 'rgba(5,8,16,.9)';
-  const t = { note: '♪', heart: '♥', zz: 'z', bang: '!', spark: '✦' }[e], col = { note: '#9fe6ff', heart: '#ff7ab0', zz: '#d8e4ff', bang: '#ffd36a', spark: '#fff2a0' }[e];
+  const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d')!, [t, col] = EMO_T[e];
+  g.font = 'bold 22px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 4; g.strokeStyle = 'rgba(5,8,16,.9)';
   g.strokeText(t, 16, 17); g.fillStyle = col; g.fillText(t, 16, 17); emoCache.set(e, c); return c;
 }
 function emoKey(scene: Phaser.Scene, e: Emo) { const k = `pemo_${e}`; if (!scene.textures.exists(k)) scene.textures.addCanvas(k, emoCanvas(e)); return k; }
@@ -251,55 +334,157 @@ function emoKey(scene: Phaser.Scene, e: Emo) { const k = `pemo_${e}`; if (!scene
 // 動き（ゲーム画面とプレビューで同じ計算）
 // =====================================================================
 interface PPt { x: number; y: number; vx: number; vy: number; life: number; max: number; r: number; c: number }
-interface PEmo { e: Emo; x: number; y: number; life: number; max: number }
+interface PEmo { e: Emo; x: number; y: number; vy: number; life: number; max: number }
 /** 動いている全ペット（近くのペット同士で遊ぶため） */
 const live = new Set<PetSim>();
-type Act = 'none' | 'loop' | 'flip' | 'nap' | 'dance' | 'scan' | 'roll' | 'zoom' | 'fire' | 'play';
+/** ひとりの時の動き */
+type Act = 'none' | 'loop' | 'flip' | 'dance' | 'nap' | 'scan' | 'fire' | 'hop' | 'spin' | 'stare' | 'circle' | 'shake' | 'roll' | 'zoom' | 'peek' | 'tumble' | 'twinkle' | 'yawn' | 'tail' | 'wave' | 'beam' | 'ink' | 'gear' | 'spout' | 'snap' | 'dust';
+/** 形ごとの得意な動き（ひとりで遊ぶ時に選ばれやすい） */
+const KIND_ACTS: Partial<Record<PetShape, Act[]>> = {
+  quad: ['roll', 'scan', 'circle'], eye: ['stare', 'scan', 'peek'], ufo: ['beam', 'circle', 'spin'], probe: ['scan', 'spin'], wing: ['loop', 'roll', 'circle'],
+  slime: ['hop', 'tumble', 'shake'], grey: ['wave', 'peek', 'beam'], squid: ['ink', 'loop', 'dance'], cyclops: ['stare', 'shake', 'hop'], jelly: ['twinkle', 'nap', 'spin'],
+  cube: ['tumble', 'spin', 'dance'], tv: ['dance', 'shake', 'stare'], heli: ['spin', 'loop', 'roll'], mech: ['shake', 'dance', 'scan'], orbbot: ['hop', 'tumble', 'wave'],
+  star: ['twinkle', 'spin', 'dance'], comet: ['loop', 'circle', 'zoom'], koi: ['loop', 'tail', 'nap'], owl: ['stare', 'peek', 'nap'], dragon: ['fire', 'tail', 'roll'],
+  airship: ['nap', 'circle', 'yawn'], gearbot: ['gear', 'dance', 'shake'], turtle: ['nap', 'yawn', 'tumble'], manta: ['loop', 'roll', 'twinkle'], beetle: ['dust', 'hop', 'shake'],
+  sprite: ['twinkle', 'peek', 'circle'], crab: ['snap', 'shake', 'tail'], whale: ['spout', 'loop', 'nap'], tank: ['scan', 'spin', 'fire'], moth: ['dust', 'circle', 'twinkle'],
+};
+const ACT_LEN: Partial<Record<Act, number>> = { nap: 6, dance: 3, loop: 2.2, circle: 2.6, stare: 2, peek: 3, tail: 2.4, yawn: 1.6, beam: 2, ink: 1.2, gear: 2, spout: 1.6, snap: 1.4, dust: 2, twinkle: 2, tumble: 1.4, hop: 1.6, wave: 1.6 };
+/** 2匹で遊ぶ場面 */
+type DuoKind = 'hug' | 'tag' | 'fight' | 'shy' | 'inspect' | 'nap';
+interface Duo { a: PetSim; b: PetSim; kind: DuoKind; t0: number; len: number; mx: number; my: number; win: PetSim; makeup: boolean; shy: PetSim; done?: boolean; sparkT: number }
+const duos = new Map<PetSim, Duo>();
+const now = () => performance.now() / 1000;
+/** 性格の組み合わせで、2匹が何をするか決める */
+function pickDuo(a: PetSim, b: PetSim): Omit<Duo, 't0' | 'mx' | 'my' | 'sparkT'> {
+  const T = [a.def.trait, b.def.trait], has = (t: string) => T.includes(t as never), r = Math.random();
+  const base = { a, b, win: a, makeup: false, shy: a };
+  if (has('lazy') && (T[0] === T[1] || r < 0.45)) return { ...base, kind: 'nap', len: 6 };
+  if (has('shy')) return { ...base, kind: 'shy', len: 4.5, shy: b.def.trait === 'shy' && a.def.trait !== 'shy' ? b : a };
+  if ((has('brave') || has('grumpy')) && r < 0.7) {
+    const sa = a.def.trait === 'brave' ? 0.65 : a.def.trait === 'grumpy' ? 0.4 : 0.5, sb = b.def.trait === 'brave' ? 0.65 : b.def.trait === 'grumpy' ? 0.4 : 0.5;
+    const win = Math.random() < sa / (sa + sb) ? a : b, makeup = Math.random() < (has('friendly') ? 0.75 : 0.35);
+    return { ...base, kind: 'fight', len: makeup ? 8 : 6.4, win, makeup };
+  }
+  if (has('playful')) return { ...base, kind: 'tag', len: 6 };
+  if (has('curious')) return { ...base, kind: 'inspect', len: 4.5, shy: a.def.trait === 'curious' ? b : a };
+  return { ...base, kind: 'hug', len: 5 };
+}
 /**
  * 1匹ぶんの動き。位置は「機体からのずれ」をなめらかに追うので、機体がどんなに速く動いてもぴったりついてくる。
- * 機体が止まっていると周りで遊び、ときどきレアな動きをする
+ * 機体が止まっていると周りで遊び、形ごとの得意な動きをする。ほかのペットと会うと性格どおりにふるまう
  */
 export class PetSim {
-  x = 0; y = 0; t = Math.random() * 10; face = 1; tilt = 0; sx = 1; sy = 1; spin = 0; blink = false; act: Act = 'none';
+  x = 0; y = 0; t = Math.random() * 10; face = 1; tilt = 0; sx = 1; sy = 1; spin = 0; jx = 0; jy = 0; blink = false; act: Act = 'none'; isMoving = false;
   pts: PPt[] = []; emos: PEmo[] = []; private nextBlink = 2 + Math.random() * 3; private emit = 0;
   private ox = -50; private oy = 20; private vxs = 0; private vys = 0; private px = NaN; private py = NaN; private hx = 0; private hy = 0;
-  private still = 0; private wanderT = 0; private actT = 0; private actLen = 0; private nextRare = 6 + Math.random() * 10; private wx = -50; private wy = 20; private emoT = 0; private zipT = 0;
+  private still = 0; private wanderT = 0; private actT = 0; private actLen = 0; private nextRare = 4 + Math.random() * 6; private wx = -50; private wy = 20; private emoT = 0; private zipT = 0;
+  private duoCd = 3 + Math.random() * 4; private lastPhase = -1;
   readonly def: PetDef; readonly glow: number; readonly glow2: number;
   /** 持ち主の位置（ほかのペットとの遊び用） */ ownerX = 0; ownerY = 0;
   constructor(id: number, public quality = 1) { this.def = petDef(id)!; const c = petColors(this.def); this.glow = c.glow; this.glow2 = c.glow2; live.add(this); }
-  dispose() { live.delete(this); }
+  dispose() { live.delete(this); const d = duos.get(this); if (d) { d.done = true; duos.delete(d.a); duos.delete(d.b); } }
   private start(a: Act, len: number) { this.act = a; this.actT = 0; this.actLen = len; this.hx = this.ox; this.hy = this.oy; }
-  private emo(e: Emo, n = 1) { for (let i = 0; i < n; i++) this.emos.push({ e, x: this.x + (Math.random() - 0.5) * 14, y: this.y - 18 - i * 8, life: 1.4, max: 1.4 }); }
+  private emo(e: Emo, n = 1, vy = -22) { for (let i = 0; i < n; i++) this.emos.push({ e, x: this.x + (Math.random() - 0.5) * 16 + (e === 'tear' ? this.face * 6 : 0), y: this.y - (e === 'tear' ? 4 : 18) - i * 8, vy: e === 'tear' ? 30 : vy, life: 1.4, max: 1.4 }); }
+  private burst(x: number, y: number, n: number, cols: number[], sp = 120) { for (let i = 0; i < n && this.pts.length < 90; i++) { const a = Math.random() * Math.PI * 2, v = sp * (0.4 + Math.random() * 0.6); this.pts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.45, max: 0.45, r: 2.4, c: cols[i % cols.length] }); } }
+  /** 2匹の場面での、目標の位置（世界の座標）。なければ null */
+  private duoTarget(D: Duo, ox: number, oy: number): [number, number, number] | null {
+    const me = this, other = D.a === me ? D.b : D.a, u = now() - D.t0, sideSign = D.a === me ? -1 : 1, mx = D.mx, my = D.my;
+    const dx = other.x - me.x; if (Math.abs(dx) > 4) this.face = dx < 0 ? -1 : 1;
+    const ph = (p: number) => { if (this.lastPhase !== p) { this.lastPhase = p; return true; } return false; };
+    switch (D.kind) {
+      case 'hug': {   // なかよし: くっついてくるくる回る
+        const a = u * 2.2 + (sideSign < 0 ? 0 : Math.PI); this.emoT -= 1 / 60; if (this.emoT <= 0) { this.emoT = 0.8 + Math.random() * 0.6; this.emo('heart'); }
+        this.tilt = 0.2 * this.face; return [mx + Math.cos(a) * 18, my + Math.sin(a) * 12, 6];
+      }
+      case 'tag': {   // 追いかけっこ: b が逃げて a が追う
+        const a = u * 2.6 + (D.a === me ? -0.8 : 0), r = 70;
+        if (ph(Math.floor(u / 1.5))) this.emo(D.a === me ? 'bang' : 'note');
+        return [mx + Math.cos(a) * r, my + Math.sin(a) * r * 0.65, 9];
+      }
+      case 'nap': {   // のんびり同士: 並んで昼寝
+        this.blink = true; this.tilt = 0.28 * this.face; this.emoT -= 1 / 60; if (this.emoT <= 0) { this.emoT = 0.9 + Math.random() * 0.5; this.emo('zz'); }
+        return [mx + sideSign * 22, my + Math.sin(this.t * 1.2) * 2, 2];
+      }
+      case 'inspect': {   // 好奇心: 相手の周りをぐるぐる調べる。相手は「…」
+        if (D.shy === me) { if (ph(Math.floor(u / 1.6))) this.emo('dots'); return null; }
+        if (ph(Math.floor(u / 1.2))) this.emo('q');
+        const a = u * 2.4; return [other.x + Math.cos(a) * 44, other.y + Math.sin(a) * 34, 7];
+      }
+      case 'shy': {   // はずかしがり: 機体の後ろに隠れて、ときどきのぞく
+        if (D.shy === me) {
+          const ax = ox - other.x, ay = oy - other.y, l = Math.hypot(ax, ay) || 1, peek = Math.sin(u * 2.2) > 0.6;
+          if (ph(Math.floor(u / 1.4))) this.emo(peek ? 'bang' : 'sweat');
+          this.jx = (Math.random() - 0.5) * 1.5; this.face = -Math.sign(ax) || this.face;
+          return [ox + (ax / l) * (peek ? 26 : 44), oy + (ay / l) * (peek ? 26 : 44) - (peek ? 10 : 0), 8];
+        }
+        if (ph(Math.floor(u / 1.5))) this.emo(other.def.trait === 'shy' ? 'q' : 'note');
+        return [D.shy.ownerX + (me.x - D.shy.ownerX) * 0.7, D.shy.ownerY + (me.y - D.shy.ownerY) * 0.7 - 10, 2];
+      }
+      case 'fight': {   // けんか: にらみ合い → ぶつかり合い → 負けた方は泣いて逃げる（ときどき仲直り）
+        const lose = D.win !== me, ang = Math.atan2(other.y - me.y, other.x - me.x);
+        if (u < 1) { if (ph(0)) this.emo('anger'); this.jx = (Math.random() - 0.5) * 2; return [mx - Math.cos(ang) * 62, my - Math.sin(ang) * 62, 7]; }
+        if (u < 3.4) {
+          const k = Math.abs(Math.sin(u * 5)), d = 14 + 42 * k;
+          if (D.a === me && k < 0.15 && u - D.sparkT > 0.25) { D.sparkT = u; this.burst(mx, my, 10, [0xffd36a, 0xffffff, 0xff7a1f], 160); this.emo(Math.random() < 0.5 ? 'bang' : 'anger'); }
+          this.spin = Math.sin(u * 20) * 0.25; return [mx - Math.cos(ang) * d, my - Math.sin(ang) * d, 16];
+        }
+        if (D.makeup && u > 6.2) { if (ph(9)) this.emo('heart', 2); this.tilt = 0.2 * this.face; return [mx + sideSign * 16, my, 5]; }   // 仲直り
+        if (lose) {   // 負け: その場で泣いてから、持ち主の後ろへ逃げる（ふるえながら）
+          this.sy = 0.88; this.jx = (Math.random() - 0.5) * 2.4; this.blink = true;
+          this.emoT -= 1 / 60; if (this.emoT <= 0) { this.emoT = 0.35; this.emo('tear'); }
+          if (u < 4.3) return [mx - Math.cos(ang) * 40, my - Math.sin(ang) * 40, 6];
+          if (ph(5)) this.emo('sweat');
+          const ax = ox - other.x, ay = oy - other.y, l = Math.hypot(ax, ay) || 1; return [ox + (ax / l) * 48, oy + (ay / l) * 48, 10];
+        }
+        // 勝ち: 跳ねて喜ぶ
+        if (ph(4)) this.emo('spark', 2);
+        this.emoT -= 1 / 60; if (this.emoT <= 0) { this.emoT = 0.7; this.emo(Math.random() < 0.5 ? 'note' : 'spark'); }
+        return [mx, my - Math.abs(Math.sin(u * 7)) * 18, 12];
+      }
+    }
+    return null;
+  }
   update(dt: number, ox: number, oy: number, rot: number) {
     const d = this.def; dt = Math.min(dt, 0.1); this.t += dt; const t = this.t;
-    this.ownerX = ox; this.ownerY = oy;
+    this.ownerX = ox; this.ownerY = oy; this.jx = 0; this.jy = 0;
     // 持ち主の速さ（ゆれを取るために平らにならす）。ワープなど大きく飛んだら測り直し
     if (Number.isNaN(this.px) || Math.hypot(ox - this.px, oy - this.py) > 600) { this.px = ox; this.py = oy; this.vxs = this.vys = 0; }
     const ivx = (ox - this.px) / Math.max(dt, 1e-3), ivy = (oy - this.py) / Math.max(dt, 1e-3); this.px = ox; this.py = oy;
     const kv = 1 - Math.exp(-dt * 5); this.vxs += (ivx - this.vxs) * kv; this.vys += (ivy - this.vys) * kv;
-    const spd = Math.hypot(this.vxs, this.vys), moving = spd > 60;
+    const spd = Math.hypot(this.vxs, this.vys), moving = spd > 60; this.isMoving = moving;
     this.still = moving ? 0 : this.still + dt;
     const bx = spd > 20 ? -this.vxs / spd : -Math.cos(rot), by = spd > 20 ? -this.vys / spd : -Math.sin(rot), sxv = -by, syv = bx;
-    // ---- 近くのほかのペット（ほかの機体の子）と遊ぶ ----
-    let pal: PetSim | null = null;
-    if (!moving) for (const o of live) if (o !== this && Math.hypot(o.ownerX - ox, o.ownerY - oy) > 20 && Math.hypot(o.x - this.x, o.y - this.y) < 220) { pal = o; break; }
-    // ---- レアな動きを決める ----
+    this.sx = 1; this.sy = 1; this.spin = 0;
+    // ---- 2匹の場面 ----
+    let D = duos.get(this);
+    if (D && (D.done || moving || D.a.isMoving || D.b.isMoving || now() - D.t0 > D.len || !live.has(D.a) || !live.has(D.b))) {
+      D.done = true; duos.delete(D.a); duos.delete(D.b); D.a.duoCd = D.b.duoCd = 9 + Math.random() * 10; D = undefined; this.lastPhase = -1;
+    }
+    this.duoCd -= dt;
+    if (!D && !moving && this.still > 1.2 && this.duoCd <= 0 && this.act === 'none') {
+      for (const o of live) if (o !== this && !duos.has(o) && !o.isMoving && o.duoCd <= 0 && Math.hypot(o.ownerX - ox, o.ownerY - oy) > 20 && Math.hypot(o.x - this.x, o.y - this.y) < 240) {
+        const P0 = pickDuo(this, o); D = { ...P0, t0: now(), mx: (this.x + o.x) / 2, my: (this.y + o.y) / 2 - 10, sparkT: -1 };
+        duos.set(this, D); duos.set(o, D); this.lastPhase = o.lastPhase = -1; o.act = 'none'; break;
+      }
+    }
+    // ---- ひとりの時のレアな動き ----
     this.nextRare -= dt;
-    if (this.act !== 'none') { this.actT += dt; if (this.actT >= this.actLen || (this.act === 'play' && !pal) || (moving && ['nap', 'dance', 'loop', 'scan', 'fire', 'flip', 'play'].includes(this.act))) this.act = 'none'; }
-    else if (pal && this.still > 1) { this.start('play', 4 + Math.random() * 3); this.emo(Math.random() < 0.5 ? 'heart' : 'note'); }
+    if (D) this.act = 'none';
+    else if (this.act !== 'none') { this.actT += dt; if (this.actT >= this.actLen || (moving && !['roll', 'zoom'].includes(this.act))) this.act = 'none'; }
     else if (this.nextRare <= 0) {
-      this.nextRare = 8 + Math.random() * 14;
-      const r = Math.random();
-      if (moving) this.start(r < 0.5 ? 'roll' : 'zoom', r < 0.5 ? 0.8 : 1.2);
-      else if (this.still > 2) {
-        const pool: Act[] = ['loop', 'flip', 'dance', 'nap', d.kind === 'dragon' ? 'fire' : 'scan'];
-        const a = pool[Math.floor(Math.random() * pool.length)]; this.start(a, a === 'nap' ? 6 : a === 'dance' ? 3 : a === 'loop' ? 2.2 : 1.4);
-        if (a === 'dance') this.emo('note', 2); if (a === 'flip') this.emo('spark'); if (a === 'scan') this.emo('bang');
+      this.nextRare = 5 + Math.random() * 9;
+      if (moving) this.start(Math.random() < 0.5 ? 'roll' : 'zoom', 1);
+      else if (this.still > 1.5) {
+        const pool: Act[] = [...(KIND_ACTS[d.kind] ?? []), ...(KIND_ACTS[d.kind] ?? []), 'loop', 'flip', 'dance', 'hop', 'spin', 'wave', d.trait === 'lazy' ? 'nap' : 'circle', d.trait === 'lazy' ? 'yawn' : 'stare'];
+        const a = pool[Math.floor(Math.random() * pool.length)]; this.start(a, ACT_LEN[a] ?? 1.4);
+        const e: Partial<Record<Act, Emo>> = { dance: 'note', flip: 'spark', scan: 'bang', stare: 'q', peek: 'dots', wave: 'note', yawn: 'zz', snap: 'anger', spout: 'spark', twinkle: 'spark', gear: 'note' }; if (e[a]) this.emo(e[a]!);
       }
     }
     // ---- 目標の「機体からのずれ」 ----
     let tx: number, ty: number, stiff: number;
-    if (moving) {   // ついてくる位置（形ごと）: 後ろ・斜め後ろ・周りを回る
+    const dt0 = D ? this.duoTarget(D, ox, oy) : null;
+    if (dt0) { tx = dt0[0] - ox; ty = dt0[1] - oy; stiff = dt0[2]; }
+    else if (moving) {   // ついてくる位置（形ごと）: 後ろ・斜め後ろ・周りを回る
       if (d.motion === 'orbit') { const a = t * 1.8; tx = Math.cos(a) * 56; ty = Math.sin(a) * 56; stiff = 8; }
       else if (d.motion === 'zip') { this.zipT -= dt; if (this.zipT <= 0) { this.zipT = 0.6 + Math.random() * 0.6; this.wx = (Math.random() - 0.5) * 90; this.wy = (Math.random() - 0.5) * 90; } tx = bx * 50 + this.wx * 0.6; ty = by * 50 + this.wy * 0.6; stiff = 6; }
       else { const side = d.motion === 'hover' ? 30 : d.motion === 'bob' ? -30 : d.motion === 'drift' ? 16 * Math.sin(t * 0.8) : 0, back = d.motion === 'follow' ? 64 : 54; tx = bx * back + sxv * side; ty = by * back + syv * side; stiff = d.motion === 'drift' ? 3 : 5; }
@@ -309,41 +494,62 @@ export class PetSim {
       this.wanderT -= dt;
       if (this.wanderT <= 0) { this.wanderT = 1.2 + Math.random() * 1.8; const a = Math.random() * Math.PI * 2, r = 52 + Math.random() * 46; this.wx = Math.cos(a) * r; this.wy = Math.sin(a) * r; }
       tx = this.wx; ty = this.wy + Math.sin(t * 3) * 4; stiff = 2.5;
-      if (this.act === 'loop') { const a = (this.actT / this.actLen) * Math.PI * 2; tx = Math.cos(a) * 84; ty = Math.sin(a) * 84; stiff = 10; }
-      if (this.act === 'nap') { tx = this.hx; ty = this.hy + Math.sin(t * 1.2) * 2; stiff = 2; }
-      if (this.act === 'dance') { tx = this.hx + Math.sin(this.actT * 10) * 10; ty = this.hy - Math.abs(Math.sin(this.actT * 8)) * 16; stiff = 14; }
-      if (this.act === 'play' && pal) {   // 相手のペットとの真ん中あたりをくるくる回る
-        const mx = (pal.x + this.x) / 2 - ox, my = (pal.y + this.y) / 2 - oy, a = t * 3 + (this.def.id <= pal.def.id ? 0 : Math.PI);
-        tx = mx + Math.cos(a) * 26; ty = my + Math.sin(a) * 18; stiff = 5;
-        this.emoT -= dt; if (this.emoT <= 0) { this.emoT = 0.9 + Math.random(); this.emo(Math.random() < 0.6 ? 'heart' : 'note'); }
+      const u = this.actT, k = this.actLen ? u / this.actLen : 0;
+      switch (this.act) {
+        case 'loop': { const a = k * Math.PI * 2; tx = Math.cos(a) * 84; ty = Math.sin(a) * 84; stiff = 10; break; }
+        case 'circle': { const a = k * Math.PI * 4; tx = Math.cos(a) * 60; ty = Math.sin(a) * 60; stiff = 12; break; }
+        case 'nap': case 'yawn': tx = this.hx; ty = this.hy + Math.sin(t * 1.2) * 2; stiff = 2; break;
+        case 'dance': tx = this.hx + Math.sin(u * 10) * 10; ty = this.hy - Math.abs(Math.sin(u * 8)) * 16; stiff = 14; break;
+        case 'hop': tx = this.hx; ty = this.hy - Math.abs(Math.sin(u * 9)) * 22; stiff = 16; break;
+        case 'stare': { const l = Math.hypot(this.hx, this.hy) || 1; tx = (this.hx / l) * 48; ty = (this.hy / l) * 48; stiff = 6; this.face = this.hx > 0 ? -1 : 1; break; }   // 機体をじっと見つめる
+        case 'peek': { const p = Math.sin(u * 3) > 0; tx = this.hx * (p ? 0.6 : 1.4); ty = this.hy * (p ? 0.6 : 1.4); stiff = 8; break; }
+        case 'tail': { const a = u * 9; tx = this.hx + Math.cos(a) * 12; ty = this.hy + Math.sin(a) * 12; stiff = 16; this.face = Math.sin(a) > 0 ? 1 : -1; break; }   // 自分のしっぽを追いかけてくるくる
+        case 'beam': case 'spout': case 'ink': case 'snap': case 'gear': case 'dust': case 'twinkle': case 'scan': case 'fire': case 'shake': case 'wave': tx = this.hx; ty = this.hy + Math.sin(t * 2) * 3; stiff = 6; break;
       }
     }
-    { const dd = Math.hypot(tx, ty) || 1; if (dd < 46) { tx = (tx / dd) * 46; ty = (ty / dd) * 46; } }   // 機体に重ならない
+    { const dd = Math.hypot(tx, ty) || 1; if (dd < 40) { tx = (tx / dd) * 40; ty = (ty / dd) * 40; } }   // 機体に重ならない
     const k = 1 - Math.exp(-stiff * dt), pox = this.ox;
     this.ox += (tx - this.ox) * k; this.oy += (ty - this.oy) * k;
     this.x = ox + this.ox; this.y = oy + this.oy;
-    // 向き: 機体が動いている時は進む向き、止まっている時は自分の動く向き
-    const fv = moving ? this.vxs : (this.ox - pox) / Math.max(dt, 1e-3); if (Math.abs(fv) > 15) this.face = fv < 0 ? -1 : 1;
-    this.tilt = moving ? Math.max(-0.3, Math.min(0.3, this.vys / 1600)) * this.face : Math.sin(t * 1.3) * 0.06;
-    this.sx = 1; this.sy = 1; this.spin = 0;
-    if (d.kind === 'slime' || d.motion === 'bob') { const q = Math.sin(t * 8) * 0.07; this.sx = 1 + q; this.sy = 1 - q; }
-    if (d.kind === 'jelly') { const q = Math.sin(t * 3) * 0.09; this.sx = 1 - q; this.sy = 1 + q; }
-    if (!moving && (d.kind === 'cube' || d.kind === 'star')) this.tilt = Math.sin(t * 2) * 0.25;
-    if (this.act === 'flip' || this.act === 'roll') this.spin = (this.actT / this.actLen) * Math.PI * 2 * this.face;
-    if (this.act === 'nap') { this.tilt = 0.25 * this.face; this.emoT -= dt; if (this.emoT <= 0) { this.emoT = 0.8; this.emo('zz'); } }
-    if (this.act === 'scan' && this.pts.length < 60 && Math.random() < dt * 20) { const a = Math.random() * Math.PI * 2; this.pts.push({ x: this.x, y: this.y, vx: Math.cos(a) * 120, vy: Math.sin(a) * 120, life: 0.4, max: 0.4, r: 2, c: this.glow }); }
-    // まばたき（昼寝中はずっと閉じる）
-    this.nextBlink -= dt; this.blink = this.act === 'nap' || this.nextBlink < 0.12; if (this.nextBlink < 0) this.nextBlink = 2 + Math.random() * 3.5;
+    // 向き: 機体が動いている時は進む向き、止まっている時は自分の動く向き（2匹の場面では相手の方）
+    if (!D) { const fv = moving ? this.vxs : (this.ox - pox) / Math.max(dt, 1e-3); if (Math.abs(fv) > 15) this.face = fv < 0 ? -1 : 1; }
+    if (!D) this.tilt = moving ? Math.max(-0.3, Math.min(0.3, this.vys / 1600)) * this.face : Math.sin(t * 1.3) * 0.06;
+    if (d.kind === 'slime' || d.motion === 'bob') { const q = Math.sin(t * 8) * 0.07; this.sx *= 1 + q; this.sy *= 1 - q; }
+    if (d.kind === 'jelly') { const q = Math.sin(t * 3) * 0.09; this.sx *= 1 - q; this.sy *= 1 + q; }
+    if (!moving && !D && (d.kind === 'cube' || d.kind === 'star')) this.tilt = Math.sin(t * 2) * 0.25;
+    // ---- ひとりの動きの見た目 ----
+    const u = this.actT, R = Math.random;
+    switch (this.act) {
+      case 'flip': case 'roll': this.spin = (u / this.actLen) * Math.PI * 2 * this.face; break;
+      case 'spin': this.spin = (u / this.actLen) * Math.PI * 4 * this.face; break;
+      case 'tumble': this.spin = (u / this.actLen) * Math.PI * 2 * this.face; this.sy *= 0.9 + 0.1 * Math.abs(Math.cos(u * 8)); break;
+      case 'nap': this.tilt = 0.25 * this.face; this.emoT -= dt; if (this.emoT <= 0) { this.emoT = 0.8; this.emo('zz'); } break;
+      case 'yawn': this.sy *= 1 + 0.12 * Math.sin((u / this.actLen) * Math.PI); this.blink = u > 0.4; break;
+      case 'shake': this.jx = (R() - 0.5) * 4; this.jy = (R() - 0.5) * 2; break;
+      case 'wave': this.tilt = Math.sin(u * 12) * 0.35; break;
+      case 'scan': if (this.pts.length < 60 && R() < dt * 20) { const a = R() * Math.PI * 2; this.pts.push({ x: this.x, y: this.y, vx: Math.cos(a) * 120, vy: Math.sin(a) * 120, life: 0.4, max: 0.4, r: 2, c: this.glow }); } break;
+      case 'beam': if (this.pts.length < 80 && R() < dt * 40) this.pts.push({ x: this.x + (R() - 0.5) * 16, y: this.y + 40, vx: 0, vy: -70, life: 0.6, max: 0.6, r: 2.4, c: this.glow }); break;   // UFO の吸いこみビーム
+      case 'ink': if (u < 0.3 && this.pts.length < 80) for (let i = 0; i < 3; i++) this.pts.push({ x: this.x - this.face * 14, y: this.y, vx: -this.face * (40 + R() * 60), vy: (R() - 0.5) * 60, life: 0.9, max: 0.9, r: 4, c: 0x3a2a5a }); break;
+      case 'spout': if (this.pts.length < 80 && R() < dt * 50) this.pts.push({ x: this.x + this.face * 6, y: this.y - 16, vx: (R() - 0.5) * 50, vy: -80 - R() * 50, life: 0.7, max: 0.7, r: 2.4, c: R() < 0.5 ? this.glow : 0xffffff }); break;   // クジラの潮ふき
+      case 'snap': this.tilt = Math.sin(u * 18) * 0.25; if (R() < dt * 6) this.burst(this.x + this.face * 20, this.y, 4, [0xffffff, this.glow], 60); break;
+      case 'gear': this.spin = Math.sin(u * 6) * 0.2; if (R() < dt * 8) this.burst(this.x - this.face * 16, this.y - 4, 2, [0xffd36a], 50); break;
+      case 'dust': case 'twinkle': if (this.pts.length < 80 && R() < dt * 30) { const a = R() * Math.PI * 2; this.pts.push({ x: this.x + Math.cos(a) * 20, y: this.y + Math.sin(a) * 20, vx: 0, vy: this.act === 'dust' ? 20 : -12, life: 0.9, max: 0.9, r: 2, c: this.act === 'twinkle' ? 0xffffff : this.glow }); } break;
+      case 'stare': this.blink = Math.sin(u * 3) > 0.97; break;
+    }
+    // まばたき（寝ている間はずっと閉じる）
+    const asleep = this.act === 'nap' || (D?.kind === 'nap');
+    this.nextBlink -= dt; this.blink = this.blink || asleep || this.nextBlink < 0.12; if (this.nextBlink < 0) this.nextBlink = 2 + Math.random() * 3.5;
     // 粒: エピック以上は光の粒、レジェンダリーは光の航跡、ミシックは七色の星
     for (let i = this.pts.length - 1; i >= 0; i--) { const q = this.pts[i]; q.life -= dt; if (q.life <= 0) { this.pts.splice(i, 1); continue; } q.x += q.vx * dt; q.y += q.vy * dt; }
-    for (let i = this.emos.length - 1; i >= 0; i--) { const q = this.emos[i]; q.life -= dt; q.y -= 22 * dt; if (q.life <= 0) this.emos.splice(i, 1); }
+    for (let i = this.emos.length - 1; i >= 0; i--) { const q = this.emos[i]; q.life -= dt; q.y += q.vy * dt; if (q.life <= 0) this.emos.splice(i, 1); }
     this.emit += dt; const every = d.tier >= 4 ? 0.035 : d.tier >= 3 ? 0.05 : 0.16;
     if (d.tier >= 2 && this.emit > every / Math.max(0.3, this.quality) && this.pts.length < 70) {
-      this.emit = 0; const R = Math.random, c = d.tier >= 4 ? hslNum(d.hue + R() * 360, 100, 70) : R() < 0.5 ? this.glow : this.glow2;
+      this.emit = 0; const c = d.tier >= 4 ? hslNum(d.hue + R() * 360, 100, 70) : R() < 0.5 ? this.glow : this.glow2;
       if (d.tier >= 3 && moving) this.pts.push({ x: this.x + (R() - 0.5) * 8, y: this.y + (R() - 0.5) * 8, vx: -this.vxs * 0.1 + (R() - 0.5) * 20, vy: -this.vys * 0.1 + (R() - 0.5) * 20, life: 0.6, max: 0.6, r: d.tier >= 4 ? 2.8 : 2.2, c });
       else this.pts.push({ x: this.x + (R() - 0.5) * 30, y: this.y + (R() - 0.5) * 30, vx: 0, vy: -12, life: 0.9, max: 0.9, r: 1.8, c });
     }
-    if (d.kind === 'dragon' && (this.act === 'fire' || (d.tier >= 1 && Math.random() < dt * 0.15))) for (let i = 0; i < (this.act === 'fire' ? 3 : 6); i++) this.pts.push({ x: this.x + this.face * 18, y: this.y - 2, vx: this.face * (90 + Math.random() * 60), vy: (Math.random() - 0.5) * 40, life: 0.4, max: 0.4, r: 3, c: Math.random() < 0.5 ? 0xff7a1f : 0xffd36a });
+    if ((d.kind === 'dragon' || d.kind === 'tank') && (this.act === 'fire' || (d.kind === 'dragon' && d.tier >= 1 && R() < dt * 0.15))) for (let i = 0; i < (this.act === 'fire' ? 3 : 6); i++) this.pts.push({ x: this.x + this.face * 18, y: this.y - 2, vx: this.face * (90 + R() * 60), vy: (R() - 0.5) * 40, life: 0.4, max: 0.4, r: 3, c: R() < 0.5 ? 0xff7a1f : 0xffd36a });
+    void sxv; void syv;
   }
 }
 
@@ -368,7 +574,7 @@ export function makePet(scene: Phaser.Scene, id: number): PetInst | null {
       for (const e of emos) e.setVisible(false);
       if (!on) return;
       const sx = PET_SCALE * sim.sx * sim.face, sy = PET_SCALE * sim.sy, r = sim.tilt + sim.spin;
-      img.setTexture(sim.blink ? kBlink : kOpen).setPosition(sim.x, sim.y).setScale(sx, sy).setRotation(r).setAlpha(alpha);
+      img.setTexture(sim.blink ? kBlink : kOpen).setPosition(sim.x + sim.jx, sim.y + sim.jy).setScale(sx, sy).setRotation(r).setAlpha(alpha);
       shadow.setTexture(img.texture.key).setPosition(sim.x + 3, sim.y + 7).setScale(sx, sy).setRotation(r).setAlpha(0.3 * alpha);
       glow?.setPosition(sim.x, sim.y).setScale(1.3 + 0.12 * Math.sin(sim.t * 3)).setAlpha(0.32 * alpha);
       for (const q of sim.pts) { const k = q.life / q.max; g.fillStyle(q.c, k * alpha); g.fillCircle(q.x, q.y, q.r * (0.4 + 0.6 * k)); }
@@ -379,24 +585,27 @@ export function makePet(scene: Phaser.Scene, id: number): PetInst | null {
 }
 
 /** キャンバスのプレビュー（ペット画面）。機体が飛んだり止まったりする周りでペットが動く。止める関数を返す */
-export function startPetPreview(cv: HTMLCanvasElement, id: number, ship: HTMLCanvasElement | HTMLImageElement | null): () => void {
+export function startPetPreview(cv: HTMLCanvasElement, id: number, ship: HTMLCanvasElement | HTMLImageElement | null, buddyId = -1): () => void {
   const g = cv.getContext('2d')!, sim = new PetSim(id, 1), W = cv.width, H = cv.height;
+  const buddy = buddyId >= 0 ? new PetSim(buddyId, 1) : null, bx0 = W * 0.82, by0 = H * 0.42;   // 止まると、近くにいるほかのペットと性格どおりに遊ぶ
   let last = performance.now(), raf = 0, alive = true, tt = 0, x = W / 2, y = H / 2, rot = 0;
   const frame = (now: number) => {
     if (!alive) return; const dt = Math.min(0.05, (now - last) / 1000); last = now; tt += dt;
     if (tt % 10 < 6) { const a = tt * 0.9, nx = W / 2 + Math.cos(a) * W * 0.22, ny = H / 2 + Math.sin(a * 2) * H * 0.16; rot = Math.atan2(ny - y, nx - x) || rot; x = nx; y = ny; }   // 6秒飛んで4秒止まる（止まると遊ぶ）
-    sim.update(dt, x, y, rot);
+    sim.update(dt, x, y, rot); buddy?.update(dt, bx0, by0, Math.PI);
     g.clearRect(0, 0, W, H);
     if (ship) { g.save(); g.translate(x, y); g.rotate(rot); g.drawImage(ship, -40, -40, 80, 80); g.restore(); }
     g.save(); g.globalCompositeOperation = 'lighter';
     for (const q of sim.pts) { const k = q.life / q.max; g.fillStyle = `rgba(${(q.c >> 16) & 255},${(q.c >> 8) & 255},${q.c & 255},${k})`; g.beginPath(); g.arc(q.x, q.y, q.r * (0.4 + 0.6 * k), 0, 7); g.fill(); }
     if (sim.def.tier >= 3) { const r = 34, q = g.createRadialGradient(sim.x, sim.y, 0, sim.x, sim.y, r), c = sim.glow; q.addColorStop(0, `rgba(${(c >> 16) & 255},${(c >> 8) & 255},${c & 255},.35)`); q.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = q; g.beginPath(); g.arc(sim.x, sim.y, r, 0, 7); g.fill(); }
     g.restore();
-    const im = paintPet(id, 128, sim.blink);
-    g.save(); g.translate(sim.x, sim.y); g.rotate(sim.tilt + sim.spin); g.scale(sim.face * sim.sx * 0.46, sim.sy * 0.46); g.drawImage(im, -64, -64); g.restore();
-    for (const q of sim.emos) { const k = q.life / q.max; g.globalAlpha = Math.min(1, k * 2); g.drawImage(emoCanvas(q.e), q.x - 12, q.y - 12, 24, 24); g.globalAlpha = 1; }
+    for (const P0 of buddy ? [buddy, sim] : [sim]) {
+      const im = paintPet(P0.def.id, 128, P0.blink);
+      g.save(); g.globalAlpha = P0 === buddy ? 0.85 : 1; g.translate(P0.x + P0.jx, P0.y + P0.jy); g.rotate(P0.tilt + P0.spin); g.scale(P0.face * P0.sx * 0.46, P0.sy * 0.46); g.drawImage(im, -64, -64); g.restore();
+    }
+    for (const q of [...sim.emos, ...(buddy?.emos ?? [])]) { const k = q.life / q.max; g.globalAlpha = Math.min(1, k * 2); g.drawImage(emoCanvas(q.e), q.x - 12, q.y - 12, 24, 24); g.globalAlpha = 1; }
     raf = requestAnimationFrame(frame);
   };
   raf = requestAnimationFrame(frame);
-  return () => { alive = false; cancelAnimationFrame(raf); sim.dispose(); };
+  return () => { alive = false; cancelAnimationFrame(raf); sim.dispose(); buddy?.dispose(); };
 }

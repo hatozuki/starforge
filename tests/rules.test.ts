@@ -531,7 +531,7 @@ assert.equal((await import('../server/rules.json', { with: { type: 'json' } })).
   assert.equal(SKINS.length, 300); assert.equal(ACHIEVEMENTS.length, 80); assert.equal(new Set(ACHIEVEMENTS.map(x => x.skin)).size, 80); ok('スキンは300種類、実績は80個（それぞれ専用スキン）');
   // 追加のスキン・ペット: 届いているレベル・実績の分は入った時に自動でもらえる
   { const { PETS, levelSkinsAt, levelPetsAt } = await import('../shared/progress');
-    assert.equal(PETS.length, 100); assert.equal(ACHIEVEMENTS.filter(a => a.pet !== undefined).length, 30); ok('ペットは100種類（うち30匹は実績でもらえる）');
+    assert.equal(PETS.length, 150); assert.equal(ACHIEVEMENTS.filter(a => a.pet !== undefined).length, 30); ok('ペットは150種類（うち30匹は実績でもらえる）');
     const lv = levelOf(store.xpOf(A.acc)).lv; g.syncRewards(A);
     for (let l = 2; l <= lv; l++) { for (const k of levelSkinsAt(l)) assert.ok(store.skinsOf(A.acc).includes(k), `Lv${l}のスキン`); for (const k of levelPetsAt(l)) assert.ok(store.petsOf(A.acc).includes(k), `Lv${l}のペット`); }
     for (const a of ACHIEVEMENTS) if ((store.stat(A.acc, a.stat) ?? 0) >= a.need) { assert.ok(store.achievedOf(A.acc).includes(a.id), a.id); if (a.pet !== undefined) assert.ok(store.petsOf(A.acc).includes(a.pet)); }

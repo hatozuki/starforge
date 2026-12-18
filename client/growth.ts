@@ -2,7 +2,7 @@
  * 設定画面の「スキン」「レベル・実績」ページ。
  * スキンは柄ごとにまとめて並べ、持っている物は選べる。持っていない物は手に入れ方を出す。
  */
-import { dailyCos, PETS, PET_KINDS, PET_TIER_PERKS, petDef, petHow, petPrice, skinPrice, levelSkinsAt, levelPetsAt, EVOLVE_AT, SHINY_RATE, TIER_COLOR, TIER_JA, TIER_PERKS, FX_JA, seriesOf, ACHIEVEMENTS, COLORWAYS, RARITY_LV, SERIES, SKINS, SKIN_DROP, XP, lvCredits, lvFuel, lvHp, skinDef, skinHow, xpToNext } from '../shared/progress';
+import { TRAIT_DESC, TRAIT_JA, dailyCos, PETS, PET_KINDS, PET_TIER_PERKS, petDef, petHow, petPrice, skinPrice, levelSkinsAt, levelPetsAt, EVOLVE_AT, SHINY_RATE, TIER_COLOR, TIER_JA, TIER_PERKS, FX_JA, seriesOf, ACHIEVEMENTS, COLORWAYS, RARITY_LV, SERIES, SKINS, SKIN_DROP, XP, lvCredits, lvFuel, lvHp, skinDef, skinHow, xpToNext } from '../shared/progress';
 import { RARITY, RARITY_COLOR } from '../shared/defs';
 import { S, el } from './state';
 import { skinUrl, startPreview } from './skins';
@@ -125,7 +125,7 @@ export function petsPage(body: HTMLElement, send: (id: number) => void) {
     el('div', { class: 'segs' }, ...(['all', 'own', 'lock'] as const).map(f => el('button', { class: pFilter === f ? 'on' : '', onclick: () => { pFilter = f; rerender(); } }, { all: 'すべて', own: '持っている', lock: 'まだ' }[f])))),
     el('div', { class: 'sktiers' }, ...[-1, 4, 3, 2, 1, 0].map(t => el('button', { class: 'tch' + (pTier === t ? ' on' : ''), style: t >= 0 ? `--tc:${TIER_COLOR[t]}` : '', onclick: () => { pTier = t; rerender(); } },
       t >= 0 ? el('i', {}) : null, t < 0 ? '全レア度' : TIER_JA[t])))));
-  list.append(el('p', { class: 'note' }, 'ペットは機体についてくる仲間です。見た目だけで、攻略や戦闘には何の効果もありません。'));
+  list.append(el('p', { class: 'note' }, 'ペットは機体についてくる仲間です。見た目だけで、攻略や戦闘には何の効果もありません。止まっていると遊び、ほかの人のペットと会うと性格どおりに仲良くしたり、けんかしたりします。'));
   const none = el('button', { class: 'skcard' + (pShown === -1 ? ' cur' : '') + (sel === -1 ? ' sel' : ''), style: '--tc:#7fd4ff', onclick: () => { pShown = -1; rerender(); } }, el('div', { class: 'skthumb petnone' }, '—'), el('b', {}, '連れない'), el('small', {}, ''));
   if (sel === -1) none.append(el('span', { class: 'eq' }, '使用中'));
   if (pFilter !== 'lock' && pTier < 0) list.append(el('div', { class: 'skgrid' }, none));
@@ -149,11 +149,13 @@ export function petsPage(body: HTMLElement, send: (id: number) => void) {
     const p = petDef(id)!, k = PET_KINDS.find(x => x.id === p.kind)!, has = own.has(id), tc = TIER_COLOR[p.tier];
     const cv = el('canvas', { class: 'skcanvas', width: '440', height: '260' }) as HTMLCanvasElement;
     const shipImg = new Image(); shipImg.src = `assets/ships/frame_${S.color}_128.png`;
-    stopPet = startPetPreview(cv, id, shipImg);
+    const buddy = (id * 7 + 41) % PETS.length === id ? (id + 1) % PETS.length : (id * 7 + 41) % PETS.length;
+    stopPet = startPetPreview(cv, id, shipImg, buddy);
     side.append(el('div', { class: 'skstage', style: `--tc:${tc}` }, cv),
       el('div', { class: 'skmeta' }, el('span', { class: 'tierbadge', style: `background:${tc}` }, TIER_JA[p.tier]), el('small', {}, `${SRC[p.src]}・${k.cat}`)),
       el('h2', { class: 'skname', style: `color:${tc}` }, p.kindName, el('span', {}, `「${p.name.replace(/^.*「|」$/g, '')}」`)),
       el('p', { class: 'skdesc' }, k.desc),
+      el('p', { class: 'skdesc' }, el('b', {}, `性格: ${TRAIT_JA[k.trait]}`), `　${TRAIT_DESC[k.trait]}`),
       has ? (sel === id ? el('div', { class: 'skuse on' }, '✓ 連れている') : el('button', { class: 'skuse', onclick: () => send(id) }, 'このペットを連れて歩く'))
         : el('div', { class: 'skhow' }, el('b', {}, '🔒 手に入れ方'), el('span', {}, petHow(id)), petPrice(id) ? buyBtn('pet', id, petPrice(id)) : null),
       el('div', { class: 'skperk' }, el('b', {}, 'このレア度の見た目'), el('ul', {}, ...PET_TIER_PERKS.slice(0, p.tier + 1).map(t => el('li', {}, t.replace(/^＋/, ''))))),
