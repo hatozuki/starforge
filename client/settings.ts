@@ -79,10 +79,13 @@ export function resetSettings(part?: keyof Settings) {
   saveSettings();
 }
 /** キーの表示名 */
+/** マウスのボタンもキーとして割り当てられる（Mouse0 = 左クリック …） */
+export const MOUSE_JA = ['左クリック', 'ホイール押し', '右クリック', 'マウス戻る', 'マウス進む'];
 export function keyName(code: string) {
   const m: Record<string, string> = { Space: 'Space', ShiftLeft: '左Shift', ShiftRight: '右Shift', ControlLeft: '左Ctrl', ControlRight: '右Ctrl', AltLeft: '左Alt', AltRight: '右Alt',
     Enter: 'Enter', Tab: 'Tab', Backspace: 'BS', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', CapsLock: 'Caps', Escape: 'Esc' };
   if (m[code]) return m[code];
+  if (code.startsWith('Mouse')) return MOUSE_JA[Number(code.slice(5))] ?? 'マウス' + code.slice(5);
   if (code.startsWith('Key')) return code.slice(3);
   if (code.startsWith('Digit')) return code.slice(5);
   if (code.startsWith('Numpad')) return 'テンキー' + code.slice(6);

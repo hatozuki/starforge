@@ -42,6 +42,17 @@ export function setupSettings(h: { inGame: () => boolean; news: () => void; skin
     }
     if (e.code === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); back(); }
   }, true);
+  // マウスのボタンも割り当てられる（左・右・ホイール押し・戻る・進む）
+  const assign = (code: string) => {
+    const L = listening!, other = (Object.keys(settings.keys) as Action[]).find(a => a !== L && settings.keys[a] === code);
+    if (other) settings.keys[other] = settings.keys[L];
+    settings.keys[L] = code; saveSettings(); sfx('ui_ok'); listening = null; render();
+  };
+  addEventListener('mousedown', e => {
+    if (!listening || $('#settings').classList.contains('hide')) return;
+    e.preventDefault(); e.stopImmediatePropagation(); assign('Mouse' + e.button);
+  }, true);
+  for (const ev of ['mouseup', 'auxclick', 'contextmenu'] as const) addEventListener(ev, e => { if (!$('#settings').classList.contains('hide') && (listening || (e as MouseEvent).button >= 3)) e.preventDefault(); }, true);
 }
 export function openSettings(p: Page = 'root') {
   unlockAudio(); direct = p === 'login' || p === 'reg' || p === 'grow' || p === 'skins';   // レベル（左上のLv）・スキン（アウトフィッター）は、戻ると閉じる
@@ -55,6 +66,8 @@ function back() { if (listening) { listening = null; render(); return; } if (pag
 
 /* ---------- 部品 ---------- */
 const mouseLab = (m: number) => [0, 1, 2].filter(i => m & (1 << i)).map(i => `武${i + 1}`).join('+') || 'なし';
+/** クリックに割り当てた物（ほかの操作に割り当てていればその名前、なければ撃つ武器） */
+const clickLab = (b: number, m: number) => { const a = (Object.keys(settings.keys) as Action[]).find(k => settings.keys[k] === 'Mouse' + b); return a ? ACTION_JA[a].slice(0, 6) : mouseLab(m); };
 /** キーボードの図: 割り当てたキーに、何をするキーかを小さく書く */
 function kbMap(move: string) {
   const R = ['1234567890', 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'], used = new Map<string, string>();
@@ -64,7 +77,7 @@ function kbMap(move: string) {
   const cap = (code: string, label: string, cls = '') => { const u = used.get(code); return el('span', { class: 'kk' + (u ? ' on' : '') + cls }, el('b', {}, label), u ? el('small', {}, u) : null); };
   return el('div', { class: 'kbmap', 'aria-hidden': 'true' },
     ...R.map((r, i) => el('div', { class: 'kr', style: `padding-left:${i * 14}px` }, ...(i === 3 ? [cap('ShiftLeft', 'Shift', ' wide')] : []), ...[...r].map(c => cap(/[0-9]/.test(c) ? 'Digit' + c : 'Key' + c, c)), ...(i === 2 ? [cap('Enter', 'Enter', ' wide')] : []))),
-    el('div', { class: 'kr', style: 'padding-left:70px' }, cap('ControlLeft', 'Ctrl', ' wide'), cap('Space', 'Space', ' space'), el('span', { class: 'kk mouse on' }, el('b', {}, '🖱'), el('small', {}, `左:${mouseLab(settings.ctl.fire.l)} 右:${mouseLab(settings.ctl.fire.r)}`))));
+    el('div', { class: 'kr', style: 'padding-left:70px' }, cap('ControlLeft', 'Ctrl', ' wide'), cap('Space', 'Space', ' space'), el('span', { class: 'kk mouse on' }, el('b', {}, '🖱'), el('small', {}, `左:${clickLab(0, settings.ctl.fire.l)} 右:${clickLab(2, settings.ctl.fire.r)}`))));
 }
 function row(label: string, note: string | null, ctl: Node) {
   return el('div', { class: 'srow' }, el('div', { class: 'sl' }, el('b', {}, label), note ? el('small', {}, note) : null), el('div', { class: 'sc' }, ctl));
@@ -145,7 +158,7 @@ function render(dir = 0) {
         body.append(row('PCの移動のしかた', PC_NOTE[C.move],
           seg([['tank', '戦車式'], ['dir', '方向式'], ['steer', 'マウス操作']] as const, () => C.move, v => { C.move = v; saveSettings(); render(); })));
         // キー配置: 何をするキーかを種類ごとにまとめ、キーボードの図でどこに何があるかも見せる
-        body.append(el('div', { class: 'kbhelp' }, el('b', {}, 'キーの変え方'), el('span', {}, '① 変えたい操作の右のキーを押す → ② 黄色く光ったら、使いたいキーを押す（Escでやめる）。ほかの操作と同じキーを選ぶと、2つのキーが入れ替わります。')));
+        body.append(el('div', { class: 'kbhelp' }, el('b', {}, 'キーの変え方'), el('span', {}, '① 変えたい操作の右のキーを押す → ② 黄色く光ったら、使いたいキーを押す（Escでやめる）。ほかの操作と同じキーを選ぶと、2つのキーが入れ替わります。マウスのボタン（左・右クリック、ホイール押し、戻る・進むボタン）も割り当てられます。左・右クリックをほかの操作に割り当てると、そのクリックでは武器を撃たなくなります。')));
         body.append(kbMap(C.move));
         const MOVE: Record<string, Partial<Record<Action, string>>> = {
           tank: { up: '前進', down: '後退', left: '左に旋回', right: '右に旋回' }, dir: { up: '上へ', down: '下へ', left: '左へ', right: '右へ' },

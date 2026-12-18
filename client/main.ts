@@ -338,8 +338,13 @@ addEventListener('keydown', e => {
   const K = settings.keys, c = e.code;
   if (c === 'Space' || c === 'Tab' || c === K.weapon3 || c === K.boost) e.preventDefault();
   if (e.repeat) return;
+  pressKey(c, e);
+});
+/** キー（とキーに割り当てたマウスのボタン）を押した時の操作 */
+function pressKey(c: string, e: Event) {
+  const K = settings.keys;
   if (c === K.interact) interact();
-  if (c === K.facility || c === 'KeyB') toggleFacility();
+  if (c === K.facility) toggleFacility();
   if (c === K.inventory || c === 'Tab') toggleInv();
   if (c === K.map) { if (mapOpen()) { closeMap(); sfx('ui_close'); } else { openMap(mapMe, toApp); sfx('ui_open'); } }
   if (c === K.chat) { e.preventDefault(); openChat(); }
@@ -348,13 +353,20 @@ addEventListener('keydown', e => {
   if (c === K.autoFire) toggleAutoFire();
   if (c === K.lootAll) lootAll();
   for (const [k, kind] of [['useHeal', 'heal'], ['useFuel', 'fuel'], ['useShield', 'shield'], ['useEnergy', 'energy']] as const) if (c === K[k]) useKind(kind);
-  if (e.code === 'Escape') { if (!$('#sheet').classList.contains('hide')) closeSheet(); else { closeMap(); closeMenu(); closeInv(); closeChest(); if (rankOpen()) closeRank(); if (onlineOpen()) closeOnline(); if (codexOpen()) closeCodex(); $('#news').classList.add('hide'); } }
-});
+  if (c === 'Escape') { if (!$('#sheet').classList.contains('hide')) closeSheet(); else { closeMap(); closeMenu(); closeInv(); closeChest(); if (rankOpen()) closeRank(); if (onlineOpen()) closeOnline(); if (codexOpen()) closeCodex(); $('#news').classList.add('hide'); } }
+}
+/** 左・右クリックが、武器ではなくほかの操作に割り当てられているか */
+const clickBound = (b: number) => Object.values(settings.keys).includes('Mouse' + b);
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.l = mouse.r = false; });
 addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
-addEventListener('mousedown', e => { if ((e.target as HTMLElement).tagName !== 'CANVAS') return; if (e.button === 0) mouse.l = true; if (e.button === 2) mouse.r = true; });
-addEventListener('mouseup', e => { if (e.button === 0) mouse.l = false; if (e.button === 2) mouse.r = false; });
+addEventListener('mousedown', e => {
+  if ((e.target as HTMLElement).tagName !== 'CANVAS' || settingsOpen()) return;
+  if (e.button === 0 && !clickBound(0)) mouse.l = true; if (e.button === 2 && !clickBound(2)) mouse.r = true;
+  if (e.button === 1 || e.button >= 3) e.preventDefault();   // ホイール押しのスクロール・戻る/進むでページが移らないように
+  keys['Mouse' + e.button] = true; pressKey('Mouse' + e.button, e);
+});
+addEventListener('mouseup', e => { if (e.button === 0) mouse.l = false; if (e.button === 2) mouse.r = false; keys['Mouse' + e.button] = false; if (e.button >= 3 && game) e.preventDefault(); });
 addEventListener('contextmenu', e => { if ((e.target as HTMLElement).tagName === 'CANVAS') e.preventDefault(); });
 
 /** 自動射撃の入／切（Diep.io の E キーと同じ考え方。入れると前回の方式に戻る） */
