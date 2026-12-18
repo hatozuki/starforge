@@ -19,6 +19,7 @@ import { COLOR_HEX, KIND_COLOR, closeMap, coord, drawMap, mapOpen, openMap, setW
 import { closeMenu, closeSheet, feed, markUnread, menuOpen, openChat, openMenu, renderMenu, renderNews, setupChat } from './ui';
 import { icon } from './icons';
 import { makeEnemyTextures } from './enemyArt';
+import { flareBurst } from './flare';
 import { closeCodex, codexOpen, openCodex, setEnemyArt, setupCodex } from './codex';
 import { Backdrop, FONT, FONT_HEAD, Fx, makeFxTextures } from './fx';
 import { comboOn, keyName, saveSettings, settings, onSettings } from './settings';
@@ -240,7 +241,7 @@ const me: ShipState = { x: 0, y: 0, vx: 0, vy: 0, a: 0, en: SHIP.energy, bst: 0,
 let havePred = false, seq = 0;
 const pending: Input[] = [];
 const corr = { x: 0, y: 0 };
-if (location.hostname === 'localhost') (window as any).__corr = corr;
+if (location.hostname === 'localhost') { (window as any).__corr = corr; (window as any).__flare = () => scene && flareBurst(scene, me.x, me.y, me.a, () => ({ x: me.x, y: me.y, a: me.a })); }
 const snaps: { time: number; ents: Map<number, Ent> }[] = [];
 /** サーバーの時計の推定。早く届いた更新に合わせ、遅れて届いた分のばらつき（ジッター）を測る */
 let clockOff = NaN, jitter = 0.03, interpDelay = 0.13, rtS = NaN;
@@ -1008,7 +1009,7 @@ class Space extends Phaser.Scene {
       if (e.k === 'boom' || e.k === 'kill') sfx(e.k === 'kill' || ('big' in e && e.big) ? 'boom_l' : 'boom_s', { x: e.x, y: e.y, rate: 0.9 + Math.random() * 0.2 });
       if (e.k === 'kill' && e.a === S.name) sfx('kill');
       if (e.k === 'hit') { if (Math.hypot(e.x - mx, e.y - my) < 45) { sfx('hit_me'); vibrate(40); } else sfx('hit', { x: e.x, y: e.y, vol: 0.7, rate: 0.9 + Math.random() * 0.25 }); }
-      if (e.k === 'emp') sfx('emp', { x: e.x, y: e.y }); if (e.k === 'flare') sfx('flare', { x: e.x, y: e.y });
+      if (e.k === 'emp') sfx('emp', { x: e.x, y: e.y });
       if (e.k === 'guard') sfx('shield', { x: e.x, y: e.y });
       if (e.k === 'shbreak' || e.k === 'shup') {   // シールドが割れた・戻った: 青い輪が広がる
         const br = e.k === 'shbreak', g = this.add.graphics().setDepth(8).setBlendMode(Phaser.BlendModes.ADD);
@@ -1034,7 +1035,7 @@ class Space extends Phaser.Scene {
         const c = this.add.circle(e.x, e.y, 24).setStrokeStyle(4, 0x5be37d, 0.9).setDepth(8); this.tweens.add({ targets: c, radius: 70, alpha: 0, duration: 600, onComplete: () => c.destroy() });
         sfx('ui_ok', { x: e.x, y: e.y });
       }
-      else if (e.k === 'flare') { for (let i = 0; i < 8; i++) { const s = this.add.circle(e.x, e.y, 6, 0xffe08a).setDepth(8); const an = i * Math.PI / 4; this.tweens.add({ targets: s, x: e.x + Math.cos(an) * 140, y: e.y + Math.sin(an) * 140, alpha: 0, duration: 700, onComplete: () => s.destroy() }); } }
+      else if (e.k === 'flare') { const id = e.id; flareBurst(this, e.x, e.y, e.a ?? 0, () => { if (id === S.myId) return S.you?.alive ? { x: me.x, y: me.y, a: me.a } : null; const v = id ? this.views.get(id) : undefined; return v?.spr.visible ? { x: v.spr.x, y: v.spr.y, a: v.spr.rotation } : null; }); }
       if (e.k === 'kf') killFeed(e);
       if (e.k === 'msg') feed(e.m);
       if (e.k === 'lvup') {   // レベルアップ: 金色の輪と大きな文字

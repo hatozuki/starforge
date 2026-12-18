@@ -990,7 +990,7 @@ export class World {
       if (threat.length) {
         p.flareCd = fs.cd ?? 8;
         for (const m of threat) { room.missiles.delete(m.id); this.near(room, m, { k: 'boom', x: Math.round(m.x), y: Math.round(m.y) }); }
-        this.near(room, p, { k: 'flare', x: Math.round(p.x), y: Math.round(p.y) });
+        this.near(room, p, { k: 'flare', x: Math.round(p.x), y: Math.round(p.y), a: Math.round(p.a * 100) / 100, id: p.id });
       }
     }
     this.partEffects(p, room, now, !!safe);

@@ -59,7 +59,7 @@ export type GameEvent =
   | { k: 'emp'; x: number; y: number; r: number }
   | { k: 'zap'; x: number; y: number; x2: number; y2: number }
   | { k: 'heal'; x: number; y: number; id: number }
-  | { k: 'flare'; x: number; y: number }
+  | { k: 'flare'; x: number; y: number; /** 機体の向き・撃った人 */ a?: number; id?: number }
   | { k: 'guard'; x: number; y: number; d: number; id: number }
   | { k: 'shbreak' | 'shup'; x: number; y: number; id: number }
   | { k: 'lvup'; lv: number; id: number; x: number; y: number }
