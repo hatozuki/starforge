@@ -2,7 +2,7 @@
  * 設定画面の「スキン」「レベル・実績」ページ。
  * スキンは柄ごとにまとめて並べ、持っている物は選べる。持っていない物は手に入れ方を出す。
  */
-import { PETS, PET_KINDS, PET_TIER_PERKS, petDef, petHow, petPrice, skinPrice, levelSkinsAt, levelPetsAt, EVOLVE_AT, SHINY_RATE, TIER_COLOR, TIER_JA, TIER_PERKS, FX_JA, seriesOf, ACHIEVEMENTS, COLORWAYS, RARITY_LV, SERIES, SKINS, SKIN_DROP, XP, lvCredits, lvFuel, lvHp, skinDef, skinHow, xpToNext } from '../shared/progress';
+import { dailyCos, PETS, PET_KINDS, PET_TIER_PERKS, petDef, petHow, petPrice, skinPrice, levelSkinsAt, levelPetsAt, EVOLVE_AT, SHINY_RATE, TIER_COLOR, TIER_JA, TIER_PERKS, FX_JA, seriesOf, ACHIEVEMENTS, COLORWAYS, RARITY_LV, SERIES, SKINS, SKIN_DROP, XP, lvCredits, lvFuel, lvHp, skinDef, skinHow, xpToNext } from '../shared/progress';
 import { RARITY, RARITY_COLOR } from '../shared/defs';
 import { S, el } from './state';
 import { skinUrl, startPreview } from './skins';
@@ -101,6 +101,7 @@ export function skinsPage(body: HTMLElement, send: (id: number) => void) {
 
 /** 買うボタン（トレーディングポストにいる時だけ押せる） */
 function buyBtn(cos: 'skin' | 'pet', id: number, price: number) {
+  const today = dailyCos(S.prof.shopDay || undefined); if (!(cos === 'pet' ? today.pets : today.skins).includes(id)) return el('small', { class: 'note' }, '今日は売っていません（日替わり）');
   const here = facHere() === 'trade', short = (S.prof.credits ?? 0) < price;
   const b = el('button', { class: 'skuse buy', onclick: () => { if (!here) return; S.send({ t: 'st', k: 'buyCos', cos, id }); } }, here ? `${price.toLocaleString()} クレジットで買う` : `トレーディングポストで ${price.toLocaleString()} cr`) as HTMLButtonElement;
   b.disabled = !here || short; if (here && short) b.textContent = `クレジットが足りません（${price.toLocaleString()} cr）`;
@@ -166,16 +167,17 @@ export function petsPage(body: HTMLElement, send: (id: number) => void) {
 export function cosShopPage(body: HTMLElement) {
   const ownS = new Set(S.prof.skins ?? []), ownP = new Set(S.prof.pets ?? []);
   body.textContent = '';
-  body.append(el('p', { class: 'note' }, 'ショップ限定のスキンとペット。買うとすぐ手に入り、アウトフィッターの「スキン」「ペット」で使えます（見た目だけ。強さは変わりません）。'));
+  const today = dailyCos(S.prof.shopDay || undefined);
+  body.append(el('p', { class: 'note' }, '今日のスキンとペット（品ぞろえは毎日 日本時間の0時に入れ替わります）。買うとすぐ手に入り、アウトフィッターの「スキン」「ペット」で使えます（見た目だけ。強さは変わりません）。'));
   const card = (img: HTMLElement, name: string, sub: string, tier: number, price: number, own: boolean, buy: () => void) => el('div', { class: 'scard', style: `--rc:${TIER_COLOR[tier]}` },
     el('div', { class: 'shead' }, img, el('div', {}, el('b', {}, name), el('small', {}, `${TIER_JA[tier]}・${sub}　${price.toLocaleString()} cr`))),
     el('div', { class: 'sbtns' }, own ? el('span', { class: 'owned' }, '✓ 持っている') : (() => { const b = el('button', { class: 'pri', onclick: buy }, '買う') as HTMLButtonElement; b.disabled = (S.prof.credits ?? 0) < price; return b; })()));
   body.append(el('h3', {}, 'ペット'));
   const gp = el('div', { class: 'sellgrid' });
-  for (const p of PETS.filter(x => x.src === 'shop').sort((a, b) => a.tier - b.tier || a.id - b.id)) gp.append(card(el('img', { class: 'sicon', src: petUrl(p.id), alt: '' }), p.name, PET_KINDS.find(k => k.id === p.kind)!.cat, p.tier, petPrice(p.id), ownP.has(p.id), () => S.send({ t: 'st', k: 'buyCos', cos: 'pet', id: p.id })));
+  for (const p of today.pets.map(id => petDef(id)!)) gp.append(card(el('img', { class: 'sicon', src: petUrl(p.id), alt: '' }), p.name, PET_KINDS.find(k => k.id === p.kind)!.cat, p.tier, petPrice(p.id), ownP.has(p.id), () => S.send({ t: 'st', k: 'buyCos', cos: 'pet', id: p.id })));
   body.append(gp, el('h3', {}, 'スキン'));
   const gs = el('div', { class: 'sellgrid' });
-  for (const k of SKINS.filter(x => x.src === 'shop').sort((a, b) => a.tier - b.tier || a.id - b.id)) gs.append(card(thumb(k.id, 'sicon'), k.name, '機体の見た目', k.tier, skinPrice(k.id), ownS.has(k.id), () => S.send({ t: 'st', k: 'buyCos', cos: 'skin', id: k.id })));
+  for (const k of today.skins.map(id => skinDef(id)!)) gs.append(card(thumb(k.id, 'sicon'), k.name, '機体の見た目', k.tier, skinPrice(k.id), ownS.has(k.id), () => S.send({ t: 'st', k: 'buyCos', cos: 'skin', id: k.id })));
   body.append(gs);
 }
 

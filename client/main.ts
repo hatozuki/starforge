@@ -929,7 +929,7 @@ class Space extends Phaser.Scene {
     this.meFx?.update(mx, my, me.a, Math.hypot(me.vx, me.vy) > 40, dt, this.meSpr, y?.stg ?? 1);
     // 自分のペット（見た目だけ）
     if ((this.mePet?.id ?? -1) !== (S.prof.pet ?? -1)) { this.mePet?.destroy(); this.mePet = (S.prof.pet ?? -1) >= 0 ? makePet(this, S.prof.pet) : null; }
-    this.mePet?.update(dt, mx, my, me.a, Math.hypot(me.vx, me.vy) > 40, alive ? this.meSpr.alpha : 0);
+    this.mePet?.update(dt, mx, my, me.a, Math.hypot(me.vx, me.vy) > 40, alive ? (y?.ck === 0 ? 0.8 : 1) : 0);   // 点滅中・透明化中でもペットははっきり（自分だけ少し薄く）
     drawBarrier(this.meRing, mx, my, me.a, alive && !y?.sh?.[2] ? myBarrier() : 0);   // 割れている間は出さない
     this.meFlame.setVisible(alive && Math.hypot(me.vx, me.vy) > 40).setTexture(me.bst ? 'flameB' : 'flame').setPosition(mx - Math.cos(me.a) * 22, my - Math.sin(me.a) * 22).setRotation(me.a);
     { // ワープをためている間は、行き先まで見えるようにカメラを寄せて少し引く

@@ -223,7 +223,7 @@ export const ACHIEVEMENTS: Achievement[] = [...ranked(ACH_RAW, ACH_SKINS), ...ra
 export function skinHow(id: number): string {
   const s = skinDef(id); if (!s) return '';
   if (s.src === 'level') return `レベル${skinLevel(id)}の報酬（すでにそのレベルなら自動でもらえます）`;
-  if (s.src === 'shop') return `トレーディングポストの「スキン・ペット」で ${skinPrice(id).toLocaleString()} クレジット`;
+  if (s.src === 'shop') return `トレーディングポストの「スキン・ペット」で ${skinPrice(id).toLocaleString()} クレジット（日替わりの品ぞろえに並んだ日だけ）`;
   if (s.src === 'ach') { const a = ACHIEVEMENTS.find(x => x.skin === id); return a ? `実績「${a.name}」（${a.desc}）` : '実績'; }
   return `敵・ボス・宝箱からまれにドロップ（${['よく出る', 'ふつう', '少ない', 'まれ', 'とてもまれ'][s.tier]}）`;
 }
@@ -304,5 +304,25 @@ export function petHow(id: number): string {
   const p = petDef(id); if (!p) return '';
   if (p.src === 'level') return `レベル${petLevel(id)}の報酬（すでにそのレベルなら自動でもらえます）`;
   if (p.src === 'ach') { const a = ACHIEVEMENTS.find(x => x.pet === id); return a ? `実績「${a.name}」（${a.desc}）` : '実績'; }
-  return `トレーディングポストの「スキン・ペット」で ${petPrice(id).toLocaleString()} クレジット`;
+  return `トレーディングポストの「スキン・ペット」で ${petPrice(id).toLocaleString()} クレジット（日替わりの品ぞろえに並んだ日だけ）`;
 }
+
+// ---------------- 日替わりのスキン・ペット ----------------
+/** 日本時間の0時で入れ替わる日の番号（defs.ts の shopDay と同じ） */
+const cosDay = (now = Date.now()) => Math.floor((now + 9 * 3600_000) / 86400_000);
+/** 今日トレーディングポストで売っているスキン4種・ペット4匹（日ごとにランダム。ミシックは少し出にくい） */
+export function dailyCos(day = cosDay()): { skins: number[]; pets: number[] } {
+  let s = (day * 2246822519) >>> 0;
+  const next = () => { s = (s * 1103515245 + 12345) >>> 0; return s; };
+  const pick = (pool: number[], tierOf: (id: number) => number, n: number) => {
+    const left = [...pool], out: number[] = [];
+    while (out.length < n && left.length) {
+      const w = left.map(id => [1, 1, 0.9, 0.7, 0.45][tierOf(id)] ?? 1), tot = w.reduce((a, b) => a + b, 0); let x = (next() % 100000) / 100000 * tot, i = 0;
+      for (; i < left.length - 1; i++) { x -= w[i]; if (x <= 0) break; }
+      out.push(left.splice(i, 1)[0]);
+    }
+    return out.sort((a, b) => tierOf(a) - tierOf(b) || a - b);
+  };
+  return { skins: pick(SHOP_SKINS, id => skinDef(id)?.tier ?? 0, 4), pets: pick(SHOP_PETS, id => petDef(id)?.tier ?? 0, 4) };
+}
+export const COS_DAY = cosDay;

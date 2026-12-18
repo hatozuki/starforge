@@ -15,7 +15,7 @@ import { participated, ratingGain, rewardFor, weekEnd, weekKey, REWARD_XP } from
 /** 報酬のうち倉庫に入らないもの（経験値・スキン） */
 const rewardSpecial = (d: string) => d === REWARD_XP || d.startsWith('skin_');
 import type { RankRow, STop } from '../shared/protocol';
-import { TIER_JA, hasTracer, isMythic, stageOf, ACHIEVEMENTS, RARITY_LV, SKIN_DROP, XP, isSkinItem, levelOf, lvCredits, levelSkinsAt, levelPetsAt, petDef, petPrice, skinPrice, rollDropSkin, safeFor, skinDef, skinItem, skinOfItem, SKINS, type StatKey } from '../shared/progress';
+import { TIER_JA, hasTracer, isMythic, stageOf, ACHIEVEMENTS, RARITY_LV, SKIN_DROP, XP, isSkinItem, levelOf, lvCredits, levelSkinsAt, levelPetsAt, dailyCos, petDef, petPrice, skinPrice, rollDropSkin, safeFor, skinDef, skinItem, skinOfItem, SKINS, type StatKey } from '../shared/progress';
 
 /** busy: 回線が詰まっている（まだ送れていないデータが多い）。そのときは古くなる画面更新を送らずに待つ */
 export interface Conn { send(m: ServerMsg): void; close(): void; busy?(): boolean; }
@@ -792,6 +792,7 @@ export class World {
         case 'buyCos': {   // スキン・ペットを買う（見た目だけ）
           const id = Math.floor(Number(m.id)), isPet = m.cos === 'pet', price = isPet ? petPrice(id) : skinPrice(id);
           if (!price) throw new Refuse('店では買えません');
+          const today = dailyCos(); if (!(isPet ? today.pets : today.skins).includes(id)) throw new Refuse('今日は売っていません（品ぞろえは毎日0時に入れ替わります）');
           if (!this.store.buyCos(p.acc, isPet ? 'pet' : 'skin', id, price)) throw new Refuse('もう持っています');
           if (isPet) this.afterPet(p, id, `${price.toLocaleString()}クレジットで購入`); else this.afterSkin(p, id, `${price.toLocaleString()}クレジットで購入`);
           break; }

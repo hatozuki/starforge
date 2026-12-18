@@ -316,7 +316,17 @@ function drawHull(g: CanvasRenderingContext2D, h: HullDef, pat: Pattern, cw: typ
   const hl = g.createRadialGradient(80, 40, 4, 80, 40, 80); hl.addColorStop(0, 'rgba(255,255,255,.28)'); hl.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = hl; g.fillRect(0, 0, 128, 128);
   // パネルの線
   for (const ln of h.lines ?? []) line(g, ln, 1.2, gold ? '#ffd36a' : 'rgba(0,0,0,.45)', gold ? 0.9 : 1);
+  // ---- 細部（機械らしさ）: 装甲板の継ぎ目・リベット・縁の陰・鏡のような反射・航行用の発光ライン ----
+  if (!['nebula', 'holo', 'aurora', 'void'].includes(pat)) {
+    for (const y of [46, 82]) { line(g, [[0, y], [128, y]], 0.8, 'rgba(0,0,0,.35)'); line(g, [[0, y + 1], [128, y + 1]], 0.6, 'rgba(255,255,255,.14)'); }
+    for (const x of [36, 58, 84, 104]) { line(g, [[x, 0], [x, 128]], 0.8, 'rgba(0,0,0,.28)'); line(g, [[x + 1, 0], [x + 1, 128]], 0.6, 'rgba(255,255,255,.1)'); }
+    for (const y of [42, 86]) for (let x = 20; x < 120; x += 9) { dot(g, x + 0.4, y + 0.4, 0.9, '#000', 0.35); dot(g, x, y, 0.7, '#ffffff', 0.45); }
+  }
+  for (const pt of h.parts) { g.lineWidth = 7; g.strokeStyle = 'rgba(0,0,0,.28)'; g.stroke(pt.p); g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.18)'; g.stroke(pt.p); }   // 縁の陰（立体感）
+  { const sp = g.createLinearGradient(30, 20, 70, 70); sp.addColorStop(0, 'rgba(255,255,255,0)'); sp.addColorStop(0.48, 'rgba(255,255,255,0)'); sp.addColorStop(0.5, `rgba(255,255,255,${chrome ? 0.55 : 0.22})`); sp.addColorStop(0.56, 'rgba(255,255,255,0)'); g.fillStyle = sp; g.fillRect(0, 0, 128, 128); }   // 鏡のような反射の筋
   g.restore();
+  // 航行用の発光ライン（機首へ向かう差し色の光の線）
+  g.save(); g.globalCompositeOperation = 'lighter'; line(g, [[40, 64], [104, 64]], 3, cw.a, 0.22); line(g, [[44, 64], [100, 64]], 1, '#ffffff', 0.35); g.restore();
   // 輪郭
   g.lineJoin = 'round';
   for (const pt of h.parts) { g.lineWidth = 2; g.strokeStyle = gold ? '#ffe08a' : 'rgba(5,8,16,.9)'; g.stroke(pt.p); g.lineWidth = 0.8; g.strokeStyle = 'rgba(255,255,255,.25)'; g.stroke(pt.p); }
