@@ -34,7 +34,7 @@ export interface Player extends ShipState {
   hp: number; inv: number; alive: boolean; rs: number; wcd: Record<string, number>; chg?: Record<string, number>; flareCd: number; stun: number;
   cargo: Cargo; ammo: Cargo; safe: Cargo; equip: Equip; st: ShipStats; home: number; docked: boolean; fac: FacKind | ''; openBox: number; fuelLoad: number;
   inputs: Input[]; last: Input; ack: number; combat: number; conn: Conn | null; dcAt: number; ev: GameEvent[];
-  knownB: Set<number>; knownP: Set<number>; team: number; saveT: number; chatT: number; warnT: number; lastHitBy: number; credit: number; starve: number; owed?: number; idle?: number; rttMs?: number; bp?: number; /** 撃墜された時に残ったロストボックス（ドロップ品） */ lost?: { room: Room; id: number; x: number; y: number; exp: number; d: number }; pdCd?: number; autoT?: number; magT?: number; useCd?: Record<string, number>; openDrop?: number; /** 直してもらう必要がある名前・ID（あれば遊べない） */ fix?: { name?: string; id?: string }; renameT?: number; /** レベル・選んだスキン（輝く個体か）・出撃してからの撃墜数（ミシックの進化） */ lvl?: number; skin?: number; shiny?: boolean; streak?: number; /** 連れているペット（-1 なし）・その子につけた名前・付けているアクセサリー */ pet?: number; petNick?: string; petDeco?: Deco[]; /** 最後にペットのエモートをした時刻 */ emoT?: number; /** この出撃で自己修復が直した量 */ regenUsed?: number; /** シールドの残り（undefined=満タン）・割れているか・最後に攻撃を受けた時刻 */ sh?: number; shBroke?: boolean; hitAt?: number; token?: string; lagMs?: number; /** セーフティに入った時刻・透明化しているか */ safeIn?: number; cloak?: boolean; /** ワープ: ためている残り秒・前にブーストを押していたか・次に使えるまで */ /** 戦闘中（攻撃した・受けた）の残り秒。この間は回復・燃料補給ができない */ fight?: number; /** 拠点の外で使った回数（修理キット・燃料缶）。拠点に戻ると0 */ uses?: { heal: number; fuel: number }; /** 過去の位置（弾の当たり判定の巻き戻し用） */ tr?: Float32Array; warpT?: number; warpEnd?: number; wbp?: number; warpCd?: number;
+  knownB: Set<number>; knownP: Set<number>; team: number; saveT: number; chatT: number; warnT: number; lastHitBy: number; credit: number; starve: number; owed?: number; idle?: number; rttMs?: number; bp?: number; /** 撃墜された時に残ったロストボックス（ドロップ品） */ lost?: { room: Room; id: number; x: number; y: number; exp: number; d: number }; pdCd?: number; autoT?: number; magT?: number; useCd?: Record<string, number>; openDrop?: number; /** 直してもらう必要がある名前・ID（あれば遊べない） */ fix?: { name?: string; id?: string }; renameT?: number; /** レベル・選んだスキン（輝く個体か）・出撃してからの撃墜数（ミシックの進化） */ lvl?: number; skin?: number; shiny?: boolean; streak?: number; /** 連れているペット（-1 なし）・その子につけた名前・付けているアクセサリー */ pet?: number; petNick?: string; petDeco?: Deco[]; /** 最後にペットのエモートをした時刻 */ emoT?: number; /** この1分で実際に操作していた秒（好感度は遊んでいる時だけ上がる） */ actSec?: number; /** この出撃で自己修復が直した量 */ regenUsed?: number; /** シールドの残り（undefined=満タン）・割れているか・最後に攻撃を受けた時刻 */ sh?: number; shBroke?: boolean; hitAt?: number; token?: string; lagMs?: number; /** セーフティに入った時刻・透明化しているか */ safeIn?: number; cloak?: boolean; /** ワープ: ためている残り秒・前にブーストを押していたか・次に使えるまで */ /** 戦闘中（攻撃した・受けた）の残り秒。この間は回復・燃料補給ができない */ fight?: number; /** 拠点の外で使った回数（修理キット・燃料缶）。拠点に戻ると0 */ uses?: { heal: number; fuel: number }; /** 過去の位置（弾の当たり判定の巻き戻し用） */ tr?: Float32Array; warpT?: number; warpEnd?: number; wbp?: number; warpCd?: number;
   /** 前回その人に送った中身（変わっていない物は送らない） */ sentE?: Map<number, string>; sentY?: Record<string, string>; snapN?: number;
 }
 /** lag = 撃った人の画面の遅れ（tick）。敵には、その人の画面に見えていた位置でも当たる（ラグの補正） */
@@ -1184,6 +1184,7 @@ export class World {
     if (safe) p.regenUsed = 0;   // 自己修復の残りも戻る   // 拠点に戻ると、修理キット・燃料缶の回数が戻る
     p.cloak = p.safeIn !== undefined && now - p.safeIn >= CLOAK_SEC * 1000;
     for (const k in p.wcd) p.wcd[k] = Math.max(0, p.wcd[k] - DT);
+    if (i.mx || i.my || i.w || i.b) p.actSec = (p.actSec ?? 0) + DT;   // 動かす・撃つ・ブーストしている（放置ではない）
     // 武器の種類ごとにボタンが1つ。押されたボタンの武器を、付けている枠からそれぞれ撃つ
     weaponGroups(p.equip).forEach((g, gi) => {
       const chg = (p.chg ??= {});
@@ -1522,8 +1523,11 @@ export class World {
   }
   /** 1分ごと: 位置を記録して全員に配る・与ダメージを書き込む・週の切り替わりを確かめる */
   everyMinute(now = Date.now()) {
-    // ペットの好感度: 連れて遊んでいる（放置していない）間、1分ごとに増える。レア度で少し差がつく
-    for (const p of this.players.values()) if (p.conn && p.alive && !afk(p) && (p.pet ?? -1) >= 0) this.petAffGain(p, affPerMin(petDef(p.pet!)?.tier ?? 0));
+    // ペットの好感度: 連れて遊んでいる間だけ、1分ごとに増える（その1分で操作していた時間の分だけ。放置・止まったままでは増えない）。レア度で少し差がつく
+    for (const p of this.players.values()) {
+      const act = Math.min(1, (p.actSec ?? 0) / 40); p.actSec = 0;
+      if (p.conn && p.alive && !afk(p) && act > 0.05 && (p.pet ?? -1) >= 0) this.petAffGain(p, affPerMin(petDef(p.pet!)?.tier ?? 0) * act);
+    }
     this.flushDmg(); this.weekCheck(now); this.saveWorld();
     const rows: { acc: number; x: number; y: number; place: string }[] = [];
     for (const p of this.players.values()) { const w = this.whereIs(p); if (w) rows.push({ acc: p.acc, ...w }); }

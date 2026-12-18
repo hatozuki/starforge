@@ -370,11 +370,11 @@ export function petHow(id: number): string {
 
 // ---------------- ペットのアクセサリー ----------------
 /**
- * ペットに付けるアクセサリー（見た目だけ）。25のデザイン×4色＝100種。
+ * ペットに付けるアクセサリー（見た目だけ）。50のデザイン×4色＝200種（後半の25デザインは、剣やステッキなど持たせる物が中心）。
  * id = デザインの番号×4 + 色の番号。色の番号がそのままレア度（0コモン〜3レジェンダリー）。
- * 手に入れ方: コモン=レベル報酬25・レア/エピック=ショップ50・レジェンダリー=実績25
+ * 手に入れ方: コモン=レベル報酬50・レア/エピック=ショップ100・レジェンダリー=実績50
  */
-export type AccSpot = '頭' | '顔' | '首' | '背中' | 'そば';
+export type AccSpot = '頭' | '顔' | '首' | '背中' | 'そば' | '持ち物';
 export interface AccBase { id: string; name: string; spot: AccSpot; hue: number; desc: string }
 export const ACC_BASES: AccBase[] = [
   { id: 'ribbon', name: 'リボン', spot: '頭', hue: 340, desc: 'ちょうちょ結びの大きなリボン' },
@@ -402,6 +402,32 @@ export const ACC_BASES: AccBase[] = [
   { id: 'balloon', name: '風船', spot: 'そば', hue: 0, desc: 'ひもでつないだハートの風船' },
   { id: 'starpin', name: '星のピン', spot: '頭', hue: 50, desc: 'きらきら光る星のピン' },
   { id: 'headphones', name: 'ヘッドホン', spot: '頭', hue: 190, desc: '大きなヘッドホン' },
+  // ---- 追加の25デザイン（持たせる物が中心。id 100〜199） ----
+  { id: 'wand', name: '魔法のステッキ', spot: '持ち物', hue: 320, desc: '先に星がついた魔法少女のステッキ' },
+  { id: 'sword', name: '勇者の剣', spot: '持ち物', hue: 210, desc: 'つばに宝石をはめた片手剣' },
+  { id: 'saber', name: 'ビームサーベル', spot: '持ち物', hue: 190, desc: '光の刃が伸びる剣' },
+  { id: 'shield', name: '紋章の盾', spot: '持ち物', hue: 220, desc: '星の紋章が入った丸い盾' },
+  { id: 'trident', name: '三叉の槍', spot: '持ち物', hue: 180, desc: '海の王の三つまたの槍' },
+  { id: 'hammer', name: 'ピコピコハンマー', spot: '持ち物', hue: 0, desc: 'たたくとピコッと鳴るおもちゃのハンマー' },
+  { id: 'raygun', name: '光線銃', spot: '持ち物', hue: 120, desc: 'レトロな宇宙の光線銃' },
+  { id: 'bow', name: '星の弓', spot: '持ち物', hue: 40, desc: '星の矢をつがえた弓' },
+  { id: 'scythe', name: '月の鎌', spot: '持ち物', hue: 260, desc: '三日月の刃の大きな鎌' },
+  { id: 'staff', name: '賢者の杖', spot: '持ち物', hue: 30, desc: '先に宝玉が浮かぶ木の杖' },
+  { id: 'bouquet', name: '花束', spot: '持ち物', hue: 340, desc: 'リボンで束ねた小さな花束' },
+  { id: 'lollipop', name: 'ぺろぺろキャンディ', spot: '持ち物', hue: 330, desc: 'うずまきの大きなキャンディ' },
+  { id: 'icecream', name: 'アイスクリーム', spot: '持ち物', hue: 20, desc: '2段重ねのアイス' },
+  { id: 'umbrella', name: '傘', spot: '持ち物', hue: 200, desc: 'ふちにフリルのついた傘' },
+  { id: 'lantern', name: 'ランタン', spot: '持ち物', hue: 40, desc: 'あたたかい光のランタン' },
+  { id: 'spellbook', name: '魔導書', spot: '持ち物', hue: 270, desc: '光る紋様の分厚い本' },
+  { id: 'flag', name: '旗', spot: '持ち物', hue: 0, desc: '星のマークの小さな旗' },
+  { id: 'guitar', name: 'ギター', spot: '持ち物', hue: 20, desc: '小さなアコースティックギター' },
+  { id: 'mic', name: 'マイク', spot: '持ち物', hue: 300, desc: 'キラキラのスタンドマイク' },
+  { id: 'teacup', name: 'ティーカップ', spot: '持ち物', hue: 190, desc: '湯気の立つティーカップ' },
+  { id: 'gift', name: 'プレゼント', spot: '持ち物', hue: 350, desc: 'リボンをかけたプレゼントの箱' },
+  { id: 'wrench', name: 'スパナ', spot: '持ち物', hue: 210, desc: '整備士の大きなスパナ' },
+  { id: 'magnifier', name: '虫めがね', spot: '持ち物', hue: 35, desc: '探偵の虫めがね' },
+  { id: 'piratehat', name: '海賊帽', spot: '頭', hue: 0, desc: 'ドクロのマークの三角帽' },
+  { id: 'hachimaki', name: 'はちまき', spot: '頭', hue: 0, desc: '気合いの入ったはちまき' },
 ];
 export const ACC_VARIANTS = [
   { name: 'ベーシック', h: -1, s: 70, l: 55 },
@@ -415,22 +441,28 @@ export const ACCS: AccDef[] = ACC_BASES.flatMap((b, bi) => ACC_VARIANTS.map((v, 
   src: (vi === 0 ? 'level' : vi === 3 ? 'ach' : 'shop') as AccDef['src'], hue: v.h < 0 ? b.hue : v.h, s: v.s, l: v.l, desc: b.desc,
 })));
 export const accDef = (id: number) => (Number.isInteger(id) && id >= 0 && id < ACCS.length ? ACCS[id] : undefined);
-/** レベル報酬のアクセサリー（25個）。Lv2 から Lv98 の間に */
-export const LEVEL_ACCS = ACCS.filter(a => a.src === 'level').map(a => a.id);
+/** レベル報酬のアクセサリー（はじめの25個は Lv2〜98、追加の25個は Lv3〜99） */
+export const LEVEL_ACCS = ACCS.filter(a => a.src === 'level' && a.id < 100).map(a => a.id);
+export const LEVEL_ACCS2 = ACCS.filter(a => a.src === 'level' && a.id >= 100).map(a => a.id);
 export const levelOfAcc = (i: number) => 2 + Math.floor((i * 96) / 24);
-export const levelAccsAt = (lv: number) => LEVEL_ACCS.filter((_, i) => levelOfAcc(i) === lv);
+export const levelOfAcc2 = (i: number) => 3 + Math.floor((i * 96) / 24);
+export const accLevel = (id: number) => { const i = LEVEL_ACCS.indexOf(id); if (i >= 0) return levelOfAcc(i); const j = LEVEL_ACCS2.indexOf(id); return j >= 0 ? levelOfAcc2(j) : undefined; };
+export const levelAccsAt = (lv: number) => [...LEVEL_ACCS.filter((_, i) => levelOfAcc(i) === lv), ...LEVEL_ACCS2.filter((_, i) => levelOfAcc2(i) === lv)];
 export const ACC_PRICE = [0, 900, 2800, 0] as const;
 export const SHOP_ACCS = ACCS.filter(a => a.src === 'shop').map(a => a.id);
 export const accPrice = (id: number) => { const a = accDef(id); return a && a.src === 'shop' ? ACC_PRICE[a.tier] : 0; };
 /** 実績でもらえるアクセサリー（25個）: 80個の実績に、簡単な方からまんべんなく割り当てる */
 {
-  const accs = ACCS.filter(a => a.src === 'ach').map(a => a.id);
   const order = [...ACHIEVEMENTS].sort((a, b) => a.need / Math.max(...ACHIEVEMENTS.filter(x => x.stat === a.stat).map(x => x.need)) - b.need / Math.max(...ACHIEVEMENTS.filter(x => x.stat === b.stat).map(x => x.need)) || a.id.localeCompare(b.id));
+  const accs = ACCS.filter(a => a.src === 'ach' && a.id < 100).map(a => a.id);
   for (let k = 0; k < accs.length; k++) order[1 + Math.round((k * (order.length - 2)) / (accs.length - 1))].acc = accs[k];
+  // 追加の25個は、まだアクセサリーのない実績に、簡単な方からまんべんなく
+  const accs2 = ACCS.filter(a => a.src === 'ach' && a.id >= 100).map(a => a.id), free = order.filter(a => a.acc === undefined);
+  for (let k = 0; k < accs2.length; k++) free[Math.round((k * (free.length - 1)) / (accs2.length - 1))].acc = accs2[k];
 }
 export function accHow(id: number): string {
   const a = accDef(id); if (!a) return '';
-  if (a.src === 'level') return `レベル${levelOfAcc(LEVEL_ACCS.indexOf(id))}の報酬（すでにそのレベルなら自動でもらえます）`;
+  if (a.src === 'level') return `レベル${accLevel(id)}の報酬（すでにそのレベルなら自動でもらえます）`;
   if (a.src === 'ach') { const x = ACHIEVEMENTS.find(q => q.acc === id); return x ? `実績「${x.name}」（${x.desc}）` : '実績'; }
   return `トレーディングポストの「スキン・ペット」で ${accPrice(id).toLocaleString()} クレジット（日替わりの品ぞろえに並んだ日だけ）`;
 }
@@ -456,7 +488,7 @@ export function cleanDeco(raw: unknown, owned?: Set<number>): Deco[] {
 /** 通信用の短い文字列から飾りに戻す（"id,x,y,s,r,f;..."） */
 export const decoFromStr = (t: string): Deco[] => cleanDeco(String(t || '').split(';').filter(Boolean).map(x => x.split(',').map(Number)));
 /** アクセサリーを初めて付ける時の置き場所（場所の種類ごと） */
-export const ACC_SPOT_POS: Record<AccSpot, [number, number]> = { '頭': [0, -42], '顔': [0, -8], '首': [0, 22], '背中': [-6, 0], 'そば': [44, -30] };
+export const ACC_SPOT_POS: Record<AccSpot, [number, number]> = { '頭': [0, -42], '顔': [0, -8], '首': [0, 22], '背中': [-6, 0], 'そば': [44, -30], '持ち物': [38, 14] };
 
 // ---------------- ペットの好感度とエモート ----------------
 /**
@@ -464,7 +496,9 @@ export const ACC_SPOT_POS: Record<AccSpot, [number, number]> = { '頭': [0, -42]
  * レア度が高いペットほど少しだけたまりやすい（気難しいけど、なつくと早い）。
  * 好感度のレベル（♥1〜10）が上がると、そのペットと使えるエモートが増える
  */
-export const AFF_LV = [0, 15, 45, 90, 150, 230, 330, 460, 620, 820] as const;
+/** ♥レベル（1〜30）に必要な好感度。♥10 でおよそ9時間、♥30 でおよそ80時間（コモンを連れて遊んだ場合） */
+export const AFF_LV: readonly number[] = Array.from({ length: 30 }, (_, i) => Math.round(8 * Math.pow(i, 1.9)));
+export const AFF_MAX = AFF_LV.length;
 export const affLevel = (pts: number) => { let lv = 1; for (let i = 1; i < AFF_LV.length; i++) if (pts >= AFF_LV[i]) lv = i + 1; return lv; };
 export const affNext = (pts: number) => { const lv = affLevel(pts); return lv >= AFF_LV.length ? null : AFF_LV[lv]; };
 /** 1分連れて歩くと増える好感度（レア度で少し差がつく） */
@@ -474,14 +508,14 @@ export const AFF_CLEAR = 6;
 export interface PetEmote { id: number; name: string; icon: string; src: 'aff' | 'level' | 'shop'; /** aff: 好感度のレベル / level: プレイヤーのレベル / shop: 値段 */ need: number; desc: string }
 const EMO_RAW: [string, string, PetEmote['src'], number, string][] = [
   ['なでなで', '🤚', 'aff', 1, 'ペットが寄ってきて、なでてもらう'], ['ごあいさつ', '👋', 'aff', 1, '手（ひれ・羽）をふってあいさつ'],
-  ['ぴょんぴょん', '🐇', 'aff', 2, 'うれしくて跳ねる'], ['くるりん', '🌀', 'aff', 2, 'その場でくるりと回る'],
-  ['すりすり', '💞', 'aff', 3, '機体にすり寄って甘える'], ['ダンス', '💃', 'aff', 3, '音に合わせて踊る'],
-  ['宙返り', '🤸', 'aff', 4, 'かっこよく宙返り'], ['ぐるぐる', '🔄', 'aff', 4, '機体の周りをぐるぐる回る'],
-  ['ハイタッチ', '✋', 'aff', 5, '機体とハイタッチ！ 火花が散る'], ['びっくり', '❗', 'aff', 5, 'びっくりして飛び上がる'],
-  ['いっしょにお昼寝', '💤', 'aff', 6, 'そばで一緒に眠る'], ['きらきら', '✨', 'aff', 6, '星の光をまとってきらめく'],
-  ['なかよしループ', '💫', 'aff', 7, 'ハートを出しながら大きく1周'], ['ころころ', '🎲', 'aff', 7, 'ころころ転がって遊ぶ'],
-  ['ハートシャワー', '💗', 'aff', 8, 'ハートをいっぱい降らせる'], ['星のワルツ', '🌟', 'aff', 8, '星くずの中でワルツを踊る'],
-  ['ないしょ話', '🤫', 'aff', 9, '機体に寄って、こっそり何かをささやく'], ['だいすき', '💖', 'aff', 10, 'いちばんの気持ち。ハートと星があふれる'],
+  ['ぴょんぴょん', '🐇', 'aff', 2, 'うれしくて跳ねる'], ['くるりん', '🌀', 'aff', 3, 'その場でくるりと回る'],
+  ['すりすり', '💞', 'aff', 4, '機体にすり寄って甘える'], ['ダンス', '💃', 'aff', 5, '音に合わせて踊る'],
+  ['宙返り', '🤸', 'aff', 7, 'かっこよく宙返り'], ['ぐるぐる', '🔄', 'aff', 9, '機体の周りをぐるぐる回る'],
+  ['ハイタッチ', '✋', 'aff', 11, '機体とハイタッチ！ 火花が散る'], ['びっくり', '❗', 'aff', 13, 'びっくりして飛び上がる'],
+  ['いっしょにお昼寝', '💤', 'aff', 15, 'そばで一緒に眠る'], ['きらきら', '✨', 'aff', 17, '星の光をまとってきらめく'],
+  ['なかよしループ', '💫', 'aff', 19, 'ハートを出しながら大きく1周'], ['ころころ', '🎲', 'aff', 21, 'ころころ転がって遊ぶ'],
+  ['ハートシャワー', '💗', 'aff', 23, 'ハートをいっぱい降らせる'], ['星のワルツ', '🌟', 'aff', 25, '星くずの中でワルツを踊る'],
+  ['ないしょ話', '🤫', 'aff', 28, '機体に寄って、こっそり何かをささやく'], ['だいすき', '💖', 'aff', 30, 'いちばんの気持ち。ハートと星があふれる'],
   ['花火', '🎆', 'level', 8, '小さな花火を打ち上げる'], ['紙吹雪', '🎊', 'level', 18, '紙吹雪をまいてお祝い'],
   ['拍手', '👏', 'level', 28, 'ぴょんぴょん跳ねて拍手'], ['敬礼', '🫡', 'level', 38, 'きりっと敬礼する'],
   ['投げキッス', '😘', 'level', 52, 'ハートを投げる'], ['勝利のポーズ', '🏆', 'level', 70, '宙返りして花火でお祝い'],

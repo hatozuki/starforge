@@ -1,5 +1,5 @@
 // 格納庫（出撃準備）・製作・ショップ・取引所・コロシアム・飛行中の積荷パネル・チャット・お知らせ
-import { type Cargo, rarityOdds, CHEST_SLOTS, FUEL_KG, KIND_JA, LOADOUT_SLOTS, RARITY, RARITY_COLOR, SLOTS, SLOT_JA, item, ITEMS, RECIPES, SHOP_ALWAYS, dailyShop, fuelKg, isAmmo, itemName, shipStats, shopPrice } from '../shared/defs';
+import { type Cargo, sellPrice, rarityOdds, CHEST_SLOTS, FUEL_KG, KIND_JA, LOADOUT_SLOTS, RARITY, RARITY_COLOR, SLOTS, SLOT_JA, item, ITEMS, RECIPES, SHOP_ALWAYS, dailyShop, fuelKg, isAmmo, itemName, shipStats, shopPrice } from '../shared/defs';
 import type { ChatRow, DmRow } from '../shared/protocol';
 import { clearPick, paint, setupPick } from './pick';
 import { S, el, stn as st } from './state';
@@ -16,6 +16,12 @@ export const menuOpen = () => !$('#menu').classList.contains('hide');
  * 運営からのお知らせ（新しい順）。更新のたびに一番上へ足す。d = 日付
  */
 const NEWS: { d: string; t: string; m: string[] }[] = [
+  { d: '2026-12-19', t: '売値アップ・好感度♥30まで・持たせるアクセサリー', m: [
+    '素材やアイテムを店に売る時の値段を、少し（1.2倍に）上げました',
+    'ペットの好感度は、実際に操作して遊んでいる時だけ上がるようにしました（止まったまま・放置している間は上がりません）',
+    '好感度のレベルを♥30まで増やしました。好感度で解放されるエモートも♥1〜30に広げました',
+    'ペットに持たせるアクセサリーを追加: 魔法のステッキ・勇者の剣・ビームサーベル・紋章の盾・三叉の槍・光線銃・星の弓・月の鎌・賢者の杖・花束・キャンディ・アイス・傘・ランタン・魔導書・旗・ギター・マイク・ティーカップ・プレゼント・スパナ・虫めがね・海賊帽・はちまき（25デザイン×4色）',
+  ] },
   { d: '2026-12-19', t: 'ペットの好感度とエモートを追加', m: [
     'ペットに好感度（♥Lv1〜10）ができました。連れて歩いている間（放置していない時）1分ごとに上がり、一緒にダンジョンを攻略するとたくさん上がります。好感度はペットごとで、同じ形でも色（レア度）がちがえば別々。レア度が高いペットほど少し早く上がります',
     'ペットと一緒にするエモートを30種追加しました。エモートボタン（PCは T キー）で一覧を開いて使います。ペットが寄りそう・踊る・宙返り・ハイタッチ・お昼寝・ハートシャワー・花火 など。周りの人にも見えます',
@@ -416,9 +422,9 @@ export function renderMenu() {
         grid.append(el('div', { class: 'scard', style: `--rc:${col}` },
           el('button', { class: 'shead', onclick: () => sheet(it.name, '', [], 1, d), 'aria-label': `${it.name}の詳細` },
             el('img', { class: 'sicon', src: icon(d, it.name), alt: '' }),
-            el('div', {}, el('b', {}, it.name), el('small', {}, `${rr !== undefined ? `${RARITY[rr]}・` : ''}×${n}　${it.price ? `1個 ${it.price} cr（全部で ${it.price * n} cr）` : '売れない'}`))),
+            el('div', {}, el('b', {}, it.name), el('small', {}, `${rr !== undefined ? `${RARITY[rr]}・` : ''}×${n}　${it.price ? `1個 ${sellPrice(d)} cr（全部で ${sellPrice(d) * n} cr）` : '売れない'}`))),
           el('div', { class: 'sbtns' },
-            btn('売る', () => sheet(it.name, `店に売る（1個 ${it.price} cr）`, [{ label: '売る', run: k => st('sell', { def: d, n: k, from }), cls: 'pri' }], n, d), 'pri', !it.price),
+            btn('売る', () => sheet(it.name, `店に売る（1個 ${sellPrice(d)} cr）`, [{ label: '売る', run: k => st('sell', { def: d, n: k, from }), cls: 'pri' }], n, d), 'pri', !it.price),
             btn('出品…', () => sheet(it.name, '取引所に出品する数', [{ label: '次へ', run: k => setTimeout(() => listPrompt(d, k, from), 0), cls: 'pri' }], n, d)))));
       }
       body.append(grid);

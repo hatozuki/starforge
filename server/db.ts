@@ -26,7 +26,7 @@ import { promisify } from 'node:util';
 const scryptA = promisify(scrypt) as (pw: string, salt: Buffer, len: number, opt: object) => Promise<Buffer>;
 /** パスワードの保存方式（scrypt。総当たりに時間がかかるように重くする） */
 const SCRYPT = { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
-import { DEFAULT_EQUIP, ITEMS, RENAMED, item, rollKey, shopPrice, SLOTS, START_CREDITS, fitsSlot, type Cargo, type Equip, type Slot } from '../shared/defs';
+import { sellPrice, DEFAULT_EQUIP, ITEMS, RENAMED, item, rollKey, shopPrice, SLOTS, START_CREDITS, fitsSlot, type Cargo, type Equip, type Slot } from '../shared/defs';
 
 /** 失敗したときに画面へ出す理由つきの例外 */
 export class Refuse extends Error {}
@@ -458,10 +458,10 @@ export class Store {
   }
   /** from = どこから売るか（物資保管倉庫・戦利品・物資保管庫・メモリーバンク） */
   sell(acc: number, def: string, n: number, from = 'storage') {
-    const it = item(def); n = n | 0; if (!it || !it.price || n <= 0) throw new Refuse('売れません');
+    const it = item(def), each = sellPrice(def); n = n | 0; if (!it || !each || n <= 0) throw new Refuse('売れません');
     if (!['storage', 'cargo', 'safe'].includes(from)) throw new Refuse('売れません');
-    this.tx(() => { this.take(acc, def, from, n); this.log(acc, def, n, from, 'shop', 'sell'); this.db.prepare('UPDATE accounts SET credits=credits+? WHERE id=?').run(it.price * n, acc); });
-    return it.price * n;
+    this.tx(() => { this.take(acc, def, from, n); this.log(acc, def, n, from, 'shop', 'sell'); this.db.prepare('UPDATE accounts SET credits=credits+? WHERE id=?').run(each * n, acc); });
+    return each * n;
   }
   /** keys = 部品なら先に決めておいたレアリティ・個体値つきのキー（1個ずつ）。dest = 入れる場所（倉庫がいっぱいなら戦利品・物資保管庫） */
   buy(acc: number, def: string, n: number, dest: 'storage' | 'cargo' = 'storage', keys?: string[]) {

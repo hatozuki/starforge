@@ -2,7 +2,7 @@
  * アイテムの説明（持ち物の動かせる情報カード・製作の結果・ショップなどで共通）
  * 「どんな物か」「何ができて、付けると機体がどう変わるか」「性能と個体値」「使い道・手に入る場所」を1か所にまとめる
  */
-import { REGEN_CAP, REGEN_POOL, FRAME, KIND_JA, RARITY, RARITY_COLOR, RECIPES, SHIELD_HP, SHIELD_REGEN_SEC, SHOP_ALWAYS, SLOTS, SLOT_JA, STAT_JA, fitsSlot, slotOpen, isAmmo, item, itemName, ITEMS, shipStats, shopPrice, type ItemDef, type ShipStats, type Slot } from '../shared/defs';
+import { sellPrice, REGEN_CAP, REGEN_POOL, FRAME, KIND_JA, RARITY, RARITY_COLOR, RECIPES, SHIELD_HP, SHIELD_REGEN_SEC, SHOP_ALWAYS, SLOTS, SLOT_JA, STAT_JA, fitsSlot, slotOpen, isAmmo, item, itemName, ITEMS, shipStats, shopPrice, type ItemDef, type ShipStats, type Slot } from '../shared/defs';
 import { DASH_COST, WARP_COST, WARP_CD } from '../shared/physics';
 import { RARITY_LV, safeFor } from '../shared/progress';
 import { DUNGEON_LOOT, ENEMY_LOOT, LOOT_KIND_JA } from '../shared/loot';
@@ -221,7 +221,7 @@ export function itemInfo(key: string): HTMLElement {
   } else if (it.part && !it.iv) box.append(el('p', { class: 'note' }, '標準品: 個体値のない基本の性能。製作・ドロップ・ショップで手に入る物はレアリティと個体値が付く。'));
   box.append(...usesOf(key));
   const wf = whereFrom(key); if (wf) box.append(wf);
-  if (it.price) box.append(el('p', { class: 'note' }, `💰 売値 ${it.price} cr`));
+  if (it.price) box.append(el('p', { class: 'note' }, `💰 売値 ${sellPrice(key)} cr`));
   return box;
 }
 

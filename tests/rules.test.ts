@@ -11,7 +11,7 @@ import { ENEMY_TYPES, ROSTER, rosterAll } from '../shared/enemies';
 import { dungeonLayout } from '../shared/rooms';
 import { isNg } from '../shared/ngwords';
 import { ACHIEVEMENTS, LEVEL_SKINS, RARITY_LV, SKINS, levelOf, skinItem, xpToNext } from '../shared/progress';
-import { shipStats, SHIELD_HP, ITEMS, dailyShop, shopPrice, weaponGroups, CHEST_SLOTS, slotsUsed, item, rollKey, IV_BAND, baseOf } from '../shared/defs';
+import { sellPrice, shipStats, SHIELD_HP, ITEMS, dailyShop, shopPrice, weaponGroups, CHEST_SLOTS, slotsUsed, item, rollKey, IV_BAND, baseOf } from '../shared/defs';
 
 const file = '/tmp/sf-test.db'; for (const s of ['', '-wal', '-shm']) rmSync(file + s, { force: true });
 const store = new Store(file), w = new World(store);
@@ -93,7 +93,7 @@ stn(A, { t: 'st', k: 'craft', def: 'alloy', n: 1 });
 assert.equal(A.cargo.alloy, 1); assert.equal(store.get(A.acc, 'cargo').alloy, 1); assert.equal(store.get(A.acc, 'storage').ore_iron, 3); ok('製作: 鉄鉱石4 → 合金板1（できた物は手元へ）');
 const c0 = store.account(A.acc).credits;
 stn(A, { t: 'st', k: 'sell', def: 'alloy', n: 1, from: 'cargo' });
-assert.equal(store.account(A.acc).credits, c0 + ITEMS.alloy.price); ok('売却でクレジットが増える');
+assert.equal(store.account(A.acc).credits, c0 + sellPrice('alloy')); assert.ok(sellPrice('alloy') > ITEMS.alloy.price); ok('売却でクレジットが増える（元の値より少し高い）');
 store.addCredits(A.acc, 3000);   // 店は高いので、テスト用にお金を足す
 { const today = dailyShop(), notToday = Object.keys(ITEMS).find(d => ITEMS[d].part && !today.includes(d))!;
   stn(A, { t: 'st', k: 'buy', def: notToday, n: 1 }); assert.equal(last('a', 'toast').ok, false);
@@ -391,7 +391,7 @@ assert.ok(B.x > bx + 50, '再接続後、番号1からの操作が受け付け�
   // 売る・出品は手持ちからもできる
   wipe(A); (store as any).tx(() => { (store as any).add(A.acc, 'alloy', 'cargo', 4, 'test'); (store as any).add(A.acc, 'circuit', 'safe', 2, 'test'); }); A.cargo = store.get(A.acc, 'cargo'); A.safe = store.get(A.acc, 'safe');
   const cr0 = store.account(A.acc).credits as number;
-  stn(A, { t: 'st', k: 'sell', def: 'alloy', n: 3, from: 'cargo' }); assert.equal(A.cargo.alloy, 1); assert.equal(store.account(A.acc).credits, cr0 + ITEMS.alloy.price * 3);
+  stn(A, { t: 'st', k: 'sell', def: 'alloy', n: 3, from: 'cargo' }); assert.equal(A.cargo.alloy, 1); assert.equal(store.account(A.acc).credits, cr0 + sellPrice('alloy') * 3);
   stn(A, { t: 'st', k: 'sell', def: 'circuit', n: 1, from: 'safe' }); assert.equal(A.safe.circuit, 1); assert.equal(store.get(A.acc, 'safe').circuit, 1);
   stn(A, { t: 'st', k: 'list', def: 'alloy', n: 1, price: 50, from: 'cargo' }); assert.equal(A.cargo.alloy, undefined); assert.ok(store.market().some((l: any) => l.def === 'alloy' && l.seller === A.acc));
   stn(A, { t: 'st', k: 'sell', def: 'alloy', n: 5, from: 'cargo' }); assert.equal(last('a', 'toast').ok, false);
@@ -546,8 +546,9 @@ assert.equal((await import('../server/rules.json', { with: { type: 'json' } })).
     ok('持っているペットに10文字までの名前をつけられる（使えない言葉は不可）');
     // ペットのアクセサリー
     { const P2 = await import('../shared/progress');
-      assert.equal(P2.ACCS.length, 100); assert.equal(P2.LEVEL_ACCS.length, 25); assert.equal(P2.SHOP_ACCS.length, 50); assert.equal(ACHIEVEMENTS.filter(a => a.acc !== undefined).length, 25);
-      ok('アクセサリーは100種（レベル報酬25・ショップ50・実績25）');
+      assert.equal(P2.ACCS.length, P2.ACC_BASES.length * 4); assert.equal(new Set(P2.ACCS.map(a => a.id)).size, P2.ACCS.length); assert.equal(ACHIEVEMENTS.filter(a => a.acc !== undefined).length, 50); assert.equal(new Set(ACHIEVEMENTS.filter(a => a.acc !== undefined).map(a => a.acc)).size, 50);
+      for (const a of P2.ACCS) assert.ok(a.src !== 'level' || P2.accLevel(a.id)! >= 2 && P2.accLevel(a.id)! <= 100, `レベルがおかしい ${a.id}`);
+      ok(`アクセサリーは${P2.ACC_BASES.length}デザイン×4色＝${P2.ACCS.length}種（レベル報酬・ショップ・実績）`);
       const lvA = levelOf(store.xpOf(A.acc)).lv; g.syncRewards(A);
       for (let l = 2; l <= lvA; l++) for (const k of P2.levelAccsAt(l)) assert.ok(store.accsOf(A.acc).includes(k), `Lv${l}のアクセサリー`);
       for (const x of ACHIEVEMENTS) if (x.acc !== undefined && store.achievedOf(A.acc).includes(x.id)) assert.ok(store.accsOf(A.acc).includes(x.acc));
@@ -571,16 +572,17 @@ assert.equal((await import('../server/rules.json', { with: { type: 'json' } })).
       const same = P3.PETS.filter(q => q.kind === P3.petDef(pet)!.kind).map(q => q.id), other = same.find(x => x !== pet)!;
       store.addPet(A.acc, other); A.pet = pet; A.alive = true; A.idle = 0; A.emoT = 0;
       const a0 = store.petAff(A.acc, pet), o0 = store.petAff(A.acc, other);
-      g.everyMinute(Date.now()); assert.ok(store.petAff(A.acc, pet) > a0, '連れて歩いても好感度が増えない'); assert.equal(store.petAff(A.acc, other), o0, '連れていない色ちがいも増えた');
-      assert.ok(P3.affPerMin(4) > P3.affPerMin(0)); ok('好感度は連れているペットだけ増え、同じ形でも色（レア度）ごとに別々（レア度が高いほど少し早い）');
-      const hi = P3.PET_EMOTES.find(e => e.src === 'aff' && e.need === 10)!;
+      A.actSec = 0; g.everyMinute(Date.now()); assert.equal(store.petAff(A.acc, pet), a0, '放置しているのに好感度が増えた');
+      A.actSec = 50; g.everyMinute(Date.now()); assert.ok(store.petAff(A.acc, pet) > a0, '連れて遊んでも好感度が増えない'); assert.equal(store.petAff(A.acc, other), o0, '連れていない色ちがいも増えた');
+      assert.ok(P3.affPerMin(4) > P3.affPerMin(0)); ok('好感度は連れて遊んでいる時だけ増え（放置では増えない）、同じ形でも色（レア度）ごとに別々（レア度が高いほど少し早い）');
+      const hi = P3.PET_EMOTES.find(e => e.src === 'aff' && e.need === 30)!; assert.equal(P3.AFF_MAX, 30);
       const nEv = () => (inbox.c ?? []).flatMap((m: any) => m.ev ?? []).filter((e: any) => e.k === 'pemote').length;
       const cnt0 = A.ev.filter((e: any) => e.k === 'pemote').length;
       w.act(A, { t: 'act', k: 'pemote', id: hi.id } as any); assert.equal(A.emoT, 0, '好感度が足りないのに使えた');
-      g.petAffGain(A, 2000); assert.equal(P3.affLevel(store.petAff(A.acc, pet)), 10);
+      g.petAffGain(A, 6000); assert.equal(P3.affLevel(store.petAff(A.acc, pet)), 30);
       w.act(A, { t: 'act', k: 'pemote', id: hi.id } as any); assert.ok(A.emoT > 0, '好感度が足りても使えない');
       assert.equal(P3.affLevel(store.petAff(A.acc, other)), 1); void nEv; void cnt0;
-      ok('好感度のレベルが届くとエモートが使える（色ちがいのペットの好感度は別）');
+      ok('好感度は♥30まで。レベルが届くとエモートが使える（色ちがいのペットの好感度は別）');
       const shopE = P3.PET_EMOTES.find(e => e.src === 'shop')!; A.emoT = 0;
       w.act(A, { t: 'act', k: 'pemote', id: shopE.id } as any); assert.equal(A.emoT, 0);
       store.addCredits(A.acc, 5000); A.fac = 'trade'; w.station(A, { t: 'st', k: 'buyCos', cos: 'emote', id: shopE.id } as any); A.fac = '';

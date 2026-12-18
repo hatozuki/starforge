@@ -427,6 +427,9 @@ export const SHOP_ALWAYS = ['ammo_missile', 'ammo_mine', 'ammo_torpedo', 'repair
 export const shopDay = (now = Date.now()) => Math.floor((now + 9 * 3600_000) / 86400_000);
 /** 自己修復ナノマシン: 最大HPのこの割合までしか戻さない・1回の出撃で直せる量（最大HPに対する割合）。本格的な回復は修理キットか拠点で */
 export const REGEN_CAP = 0.4, REGEN_POOL = 0.25;
+/** 店に売る時の値段（元の値の1.2倍。2026-12-19に少し上げた） */
+export const SELL_MUL = 1.2;
+export const sellPrice = (def: string) => { const p = item(def)?.price ?? 0; return p > 0 ? Math.ceil(p * SELL_MUL) : 0; };
 export const shopPrice = (def: string) => ITEMS[def]?.buy ?? Math.round((ITEMS[def]?.price ?? 0) * 10);   // 店は高め（売値の約10倍）
 export function dailyShop(day = shopDay()): string[] {
   const pool = Object.values(ITEMS).filter(i => i.part && !SHOP_ALWAYS.includes(i.id) && i.price > 0).map(i => i.id).sort();
