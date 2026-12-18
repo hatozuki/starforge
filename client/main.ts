@@ -88,10 +88,7 @@ $<HTMLInputElement>('#name').onchange = () => { myName = $<HTMLInputElement>('#n
 markUnread();
 const openNews = () => { renderNews(); $('#news').classList.remove('hide'); };
 $('#bellBtn').onclick = openNews; $('#newsBtn').onclick = openNews; $('#newsClose').onclick = () => $('#news').classList.add('hide');
-// 上のボタン: ふだんはよく使う物だけ。「メニュー」を押すと全部出る（何か押すとたたむ）
-const menuFold = (open: boolean) => { $('#menuIcons').classList.toggle('open', open); $('#moreBtn').classList.toggle('on', open); $('#moreBtn').setAttribute('aria-expanded', String(open)); };
-$('#moreBtn').onclick = () => menuFold(!$('#menuIcons').classList.contains('open'));
-$('#menuIcons').addEventListener('click', e => { const b = (e.target as HTMLElement).closest('.mi'); if (b && b.id !== 'moreBtn') setTimeout(() => menuFold(false), 0); });
+
 $('#codeBtn').onclick = () => S.send({ t: 'st', k: 'code' });
 // 設定・お知らせの開く／閉じるボタン（HTMLに処理を直接書かない＝CSPで外部の処理を止められるように）
 document.addEventListener('click', e => {
@@ -412,7 +409,7 @@ function toggleFacility() {
 function toggleInv() { if (invOpen()) { closeInv(); sfx('ui_close'); } else { closeMenu(); openInv(); sfx('ui_open'); } }
 $('#menuClose').onclick = closeMenu; $('#invClose').onclick = closeInv; $('#chestClose').onclick = closeChest;
 $('#gearBtn').onclick = () => openSettings();
-$('#invBtn').onclick = toggleInv; $('#lostInfo').onclick = () => { const L = S.you?.lost; if (!L) return; setWaypoint(L[0], L[1], 'ロストボックス'); openMap(mapMe, toApp); }; $('#facBtn').onclick = toggleFacility; $('#mapBtn').onclick = () => openMap(mapMe, toApp);
+$('#invBtn').onclick = toggleInv; $('#lostInfo').onclick = () => { const L = S.you?.lost; if (!L) return; setWaypoint(L[0], L[1], 'ロストボックス'); openMap(mapMe, toApp); }; $('#facBtn').onclick = toggleFacility;
 /** 星図に渡す自分の位置（開いている間ずっと最新を描く） */
 function mapMe() { return { x: me.x, y: me.y, a: me.a }; }
 setupMap(); $('#actBtn').onclick = interact; $('#lootBtn').onclick = lootAll;

@@ -15,9 +15,9 @@ export const menuOpen = () => !$('#menu').classList.contains('hide');
  * 運営からのお知らせ（新しい順）。更新のたびに一番上へ足す。d = 日付
  */
 const NEWS: { d: string; t: string; m: string[] }[] = [
-  { d: '2026-12-18', t: 'お知らせボタンとメニューの整理', m: [
+  { d: '2026-12-18', t: 'お知らせボタンと上のボタンの整理', m: [
     '上のボタンに「お知らせ」を追加し、確認していないお知らせがあると赤い印が出るようにしました',
-    '上のボタンは、ふだんは持ち物・マップ・チャットだけにして、「メニュー」を押すと全部出るようにしました',
+    '「マップ」ボタンをなくしました。地図は右上のミニマップをタッチすると開きます（PCは Mキーでも）',
     'お知らせの画面が崩れる不具合を直し、ランキングや図鑑と同じ大きな画面にしました',
     'あなたへのお知らせは新しい20件だけ残し、まだ見ていない物に NEW を付けます',
   ] },
@@ -84,7 +84,7 @@ function pushLog(m: string) {
 export function markUnread() {
   const on = hasUnread();
   document.querySelectorAll('.bell').forEach(b => b.classList.toggle('dot', on));
-  for (const id of ['newsBtn', 'moreBtn']) document.getElementById(id)?.classList.toggle('unread', on);
+  for (const id of ['newsBtn']) document.getElementById(id)?.classList.toggle('unread', on);
 }
 const fmtDate = (t: number) => new Date(t).toLocaleString('ja-JP', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
 export function renderNews() {
