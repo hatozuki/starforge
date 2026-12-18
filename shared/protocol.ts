@@ -59,6 +59,10 @@ export type GameEvent =
   | { k: 'boom'; x: number; y: number; big?: 1; /** 倒した人のスキン（レジェンダリー以上の撃墜エフェクト） */ sk?: number }
   | { k: 'warp'; x: number; y: number; sk: number }
   | { k: 'emp'; x: number; y: number; r: number }
+  /** 敵の攻撃の予告線（狙撃・突進・なぎ払い）: 向き a・長さ len・秒 t・なぎ払いの扇 arc・太さ wd */
+  | { k: 'tele'; x: number; y: number; a: number; len: number; t: number; arc?: number; wd?: number }
+  /** ボスが本気モードになった */
+  | { k: 'rage'; x: number; y: number; r: number }
   | { k: 'zap'; x: number; y: number; x2: number; y2: number }
   | { k: 'heal'; x: number; y: number; id: number }
   | { k: 'wch'; id: number; /** ため終わるまでの秒（0=やめた）・ワープの距離 */ t: number; d?: number }

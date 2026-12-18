@@ -8,12 +8,12 @@ export interface RoomLayout { kind: RoomKind; key: string; w: number; h: number;
 
 export const SPACE: RoomLayout = { kind: 'space', key: 'space', w: WORLD_SIZE, h: WORLD_SIZE, walls: [], entry: { x: WORLD_SIZE / 2, y: WORLD_SIZE / 2 }, title: '宇宙' };
 
-export type DungeonStyle = 'pillars' | 'rooms' | 'caves' | 'corridor' | 'ring';
-export const STYLE_JA: Record<DungeonStyle, string> = { pillars: '柱の林', rooms: '区画', caves: '洞窟', corridor: '回廊', ring: '環状' };
+export type DungeonStyle = 'pillars' | 'rooms' | 'caves' | 'corridor' | 'ring' | 'maze' | 'islands' | 'lanes' | 'fortress';
+export const STYLE_JA: Record<DungeonStyle, string> = { pillars: '柱の林', rooms: '区画', caves: '洞窟', corridor: '回廊', ring: '環状', maze: '迷宮', islands: '浮島', lanes: '隔壁', fortress: '城塞' };
 /** ダンジョンの種類ごとに、ありえる地形の作り（どれになるかはダンジョンごとに決まる） */
 const STYLES: Record<DungeonKind, DungeonStyle[]> = {
-  planet: ['caves', 'pillars', 'caves'], mining: ['caves', 'corridor'], station: ['rooms', 'ring'],
-  military: ['corridor', 'rooms'], research: ['rooms', 'ring'], derelict: ['pillars', 'caves', 'ring'],
+  planet: ['caves', 'pillars', 'islands', 'caves'], mining: ['caves', 'corridor', 'islands', 'lanes'], station: ['rooms', 'ring', 'maze', 'lanes'],
+  military: ['corridor', 'rooms', 'fortress', 'lanes'], research: ['rooms', 'ring', 'maze', 'fortress'], derelict: ['pillars', 'caves', 'ring', 'maze', 'islands'],
 };
 
 /** ダンジョンの中の地形。ダンジョンIDから毎回同じものを作る。入口は左端、ボスは右端（環状は中央）。
@@ -66,6 +66,52 @@ export function dungeonLayout(d: Dungeon): RoomLayout & { spots: { x: number; y:
       }
     }
     for (let i = 0; i < 10; i++) { const s = 70 + r() * 120, x = 420 + r() * (W * 0.3), y = 80 + r() * (H - 160 - s); add(x, y, s, s); }
+  } else if (style === 'maze') {
+    // 迷宮: 大きなマスの迷路（穴掘り法）。行き止まりばかりにならないよう、ところどころ壁を抜く
+    const cs = 520, cols = Math.max(4, Math.floor((W - 420) / cs)), rows = Math.max(3, Math.floor(H / cs)), ox = W - cols * cs - 60, oy = (H - rows * cs) / 2, T = 46;
+    const right = Array.from({ length: rows }, () => Array(cols).fill(true)), down = Array.from({ length: rows }, () => Array(cols).fill(true)), seen = Array.from({ length: rows }, () => Array(cols).fill(false));
+    const stack = [[0, Math.floor(rows / 2)]]; seen[Math.floor(rows / 2)][0] = true;
+    while (stack.length) {
+      const [cx, cy] = stack[stack.length - 1], nb = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => [cx + dx, cy + dy, dx, dy]).filter(([x, y]) => x >= 0 && y >= 0 && x < cols && y < rows && !seen[y][x]);
+      if (!nb.length) { stack.pop(); continue; }
+      const [nx, ny, dx, dy] = nb[Math.floor(r() * nb.length)];
+      if (dx === 1) right[cy][cx] = false; else if (dx === -1) right[ny][nx] = false; else if (dy === 1) down[cy][cx] = false; else down[ny][nx] = false;
+      seen[ny][nx] = true; stack.push([nx, ny]);
+    }
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+      if (x < cols - 1 && right[y][x] && r() > 0.25) add(ox + (x + 1) * cs - T / 2, oy + y * cs, T, cs);
+      if (y < rows - 1 && down[y][x] && r() > 0.25) add(ox + x * cs, oy + (y + 1) * cs - T / 2, cs, T);
+    }
+    add(ox - T / 2, oy, T, Math.floor(rows / 2) * cs - 60); add(ox - T / 2, oy + (Math.floor(rows / 2) + 1) * cs + 60, T, (rows - Math.floor(rows / 2) - 1) * cs - 60);   // 迷宮の入口（左の壁）
+    boss = { x: ox + (cols - 0.5) * cs, y: oy + (Math.floor(rows / 2) + 0.5) * cs };
+  } else if (style === 'islands') {
+    // 浮島: L字・T字の大きな塊が散らばる（間を縫って進む）
+    const n = 7 + Math.floor(r() * 6);
+    for (let t = 0, made = 0; made < n && t < 600; t++) {
+      const x = 500 + r() * (W - 1200), y = 120 + r() * (H - 600), w = 160 + r() * 260, h = 160 + r() * 260;
+      if (walls.some(o => x < o.x + o.w + 260 && x + w + 260 > o.x && y < o.y + o.h + 260 && y + h + 260 > o.y)) continue;
+      add(x, y, w, h); made++;
+      const k = r(); if (k < 0.35) add(x + w, y + h * 0.3, 120 + r() * 140, h * 0.4); else if (k < 0.7) add(x + w * 0.3, y + h, w * 0.4, 110 + r() * 140);
+    }
+  } else if (style === 'lanes') {
+    // 隔壁: 縦の隔壁が何枚も並び、それぞれに2〜3か所のすき間（どこを通るか選べる）
+    const n = 4 + Math.floor(r() * 3), step = (W - 1100) / n, T = 56;
+    for (let i = 1; i <= n; i++) {
+      const x = 420 + i * step, gaps = 2 + Math.floor(r() * 2), cut: number[] = [];
+      for (let k = 0; k < gaps; k++) cut.push(120 + r() * (H - 560));
+      cut.sort((a, b) => a - b); let y0 = 0;
+      for (const c of cut) { if (c - y0 > 60) add(x, y0, T, c - y0); y0 = c + 300; }
+      if (H - y0 > 60) add(x, y0, T, H - y0);
+      if (r() < 0.6) { const yy = 150 + r() * (H - 400); add(x - step / 2 - 60, yy, 120, 120); }
+    }
+  } else if (style === 'fortress') {
+    // 城塞: ボスは奥の城の中。城壁には2か所の門、手前には防壁の列
+    const kw = Math.min(1100, W * 0.26), kh = Math.min(1100, H * 0.62), kx = W - kw - 160, ky = (H - kh) / 2, T = 60, gate = 340;
+    boss = { x: kx + kw / 2, y: H / 2 };
+    const g1 = ky + kh * (0.2 + r() * 0.15), g2 = ky + kh * (0.6 + r() * 0.15);
+    add(kx, ky, kw, T); add(kx, ky + kh - T, kw, T); add(kx + kw - T, ky, T, kh);
+    add(kx, ky, T, g1 - ky); add(kx, g1 + gate, T, g2 - g1 - gate); add(kx, g2 + gate, T, ky + kh - g2 - gate);
+    for (let i = 0; i < 5 + Math.floor(r() * 4); i++) { const x = 560 + r() * (kx - 900), y = 100 + r() * (H - 300), w = 60 + r() * 60, h = 160 + r() * 220; if (!walls.some(o => x < o.x + o.w + 180 && x + w + 180 > o.x && y < o.y + o.h + 180 && y + h + 180 > o.y)) add(x, y, w, h); }
   } else {
     // 洞窟: 150px のマスでセル・オートマトン → 横に続くマスを1つの壁にまとめる
     const C = 150, cols = Math.floor(W / C), rows = Math.floor(H / C);
@@ -92,9 +138,11 @@ export function dungeonLayout(d: Dungeon): RoomLayout & { spots: { x: number; y:
     }
     boss = { x: (cols - 3) * C, y: by * C + C / 2 };
   }
-  // 入口のまわりとボスのまわりは空ける
+  // 上下を反転するダンジョンもある（同じ作りでも見た目が変わる）
+  if (r() < 0.5) { walls = walls.map(o => ({ ...o, y: H - o.y - o.h })); boss = { x: boss.x, y: H - boss.y }; }
+  // 入口のまわりとボスのまわりは空ける（ボスが動き回れる広さ）
   const clear = (cx: number, cy: number, rad: number) => { walls = walls.filter(o => !(cx + rad > o.x && cx - rad < o.x + o.w && cy + rad > o.y && cy - rad < o.y + o.h)); };
-  clear(160, H / 2, 260); clear(boss.x, boss.y, 200);
+  clear(160, H / 2, 260); clear(boss.x, boss.y, style === 'fortress' || style === 'maze' ? 240 : 330);
   // 入口から行ける場所を調べる（洞窟の閉じた穴などに敵や宝箱を置かないため）
   const RC = 40, rcols = Math.ceil(W / RC), rrows = Math.ceil(H / RC), reach = new Uint8Array(rcols * rrows);
   const blocked = (cx: number, cy: number) => { const x = cx * RC + RC / 2, y = cy * RC + RC / 2; return x < 22 || y < 22 || x > W - 22 || y > H - 22 || walls.some(o => x > o.x - 24 && x < o.x + o.w + 24 && y > o.y - 24 && y < o.y + o.h + 24); };

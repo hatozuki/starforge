@@ -1,4 +1,5 @@
 // ゲームルールの自動テスト: npm test
+import { collide } from '../shared/physics';
 import assert from 'node:assert/strict';
 import { rmSync } from 'node:fs';
 import { Store } from '../server/db';
@@ -6,7 +7,7 @@ import { World, type Player } from '../server/game';
 import { STATIONS, DUNGEONS, FACILITIES, propsInCell, propsNear, type FacKind } from '../shared/world';
 import { ratingGain, rewardFor, weekKey } from '../shared/rank';
 import { COMBAT_FLAG_SEC } from '../shared/constants';
-import { ENEMY_TYPES, ROSTER } from '../shared/enemies';
+import { ENEMY_TYPES, ROSTER, rosterAll } from '../shared/enemies';
 import { dungeonLayout } from '../shared/rooms';
 import { isNg } from '../shared/ngwords';
 import { ACHIEVEMENTS, LEVEL_SKINS, RARITY_LV, SKINS, levelOf, skinItem, xpToNext } from '../shared/progress';
@@ -425,16 +426,34 @@ assert.ok(B.x > bx + 50, '再接続後、番号1からの操作が受け付け�
   }
   assert.equal(bad, 0, `入口から行けない場所があるダンジョン ${bad}`); assert.ok(styles.size >= 12, `地形の種類が少ない ${styles.size}`);
   ok(`全${DUNGEONS.length}ダンジョンで、入口からボス・敵・宝箱まで行ける。地形は${styles.size}通り（洞窟・区画・回廊・環状・柱）`);
-  const ids = new Set(Object.values(ROSTER).flatMap(r => [r.boss, ...r.squads.flat()]));
+  const ids = new Set(Object.keys(ROSTER).flatMap(k => [ROSTER[k as keyof typeof ROSTER].boss, ...rosterAll(k as keyof typeof ROSTER)]));
   assert.equal(ids.size, ENEMY_TYPES.length); assert.ok(ENEMY_TYPES.length >= 24); ok(`敵は${ENEMY_TYPES.length}種類。ダンジョンの種類ごとに違う顔ぶれとボス`);
   for (const kind of Object.keys(ROSTER)) {
     const d = DUNGEONS.find(x => x.kind === kind && x.level >= 3)!; (w as any).rooms.delete(`d${d.id}`); store.setDungeonCleared(d.id, 0);
     const room = (w as any).dungeonRoom(d); const types = new Set([...room.enemies.values()].map((e: any) => ENEMY_TYPES[e.t].id));
-    const allowed = new Set([ROSTER[kind as keyof typeof ROSTER].boss, ...ROSTER[kind as keyof typeof ROSTER].squads.flat()]);
+    const allowed = new Set([ROSTER[kind as keyof typeof ROSTER].boss, ...rosterAll(kind as keyof typeof ROSTER)]);
     assert.ok([...types].every(t => allowed.has(t)) && types.size >= 2, kind);
     (w as any).rooms.delete(`d${d.id}`);
   }
   ok('ダンジョンには、その種類の顔ぶれから小隊を組んで置かれる');
+  { // 道さがし: 壁の向こうの目標へ、ボスの大きさでも回りこんでたどり着く
+    const { Nav } = await import('../server/nav');
+    const walls = [{ x: 900, y: 0, w: 80, h: 1500 }, { x: 1500, y: 700, w: 80, h: 1300 }], nav = new Nav(2400, 2000, walls);
+    for (const r of [20, 60]) {
+      let x = 300, y = 1000; const tx = 2100, ty = 300;
+      for (let i = 0; i < 2000 && Math.hypot(tx - x, ty - y) > 60; i++) {
+        const wp = nav.steer(x, y, tx, ty, r, i * 33), d = Math.hypot(wp.x - x, wp.y - y) || 1; const o = { x: x + (wp.x - x) / d * Math.min(d, 12), y: y + (wp.y - y) / d * Math.min(d, 12), vx: 0, vy: 0 };
+        collide(o, { w: 2400, h: 2000, walls }, r); x = o.x; y = o.y;   // ゲームと同じく壁で押し戻す
+      }
+      assert.ok(Math.hypot(tx - x, ty - y) <= 60, `たどり着けない r=${r}`);
+    }
+    ok('敵・ボスは壁を回りこんで目標へ向かう（構造物に引っかからない）');
+    // ボスは体力が半分を切ると本気モード（技が増える）
+    const d = DUNGEONS.find(x => x.kind === 'research' && x.level >= 3)!; (w as any).rooms.delete(`d${d.id}`); store.setDungeonCleared(d.id, 0);
+    const room = (w as any).dungeonRoom(d), boss = [...room.enemies.values()].find((e: any) => ENEMY_TYPES[e.t].boss) as any;
+    const n0 = boss.cds.length; boss.hp = boss.max * 0.4; (w as any).stepEnemy(room, boss); assert.ok(boss.rage && boss.cds.length > n0); ok('ボスは体力が半分を切ると本気モードになり、新しい技を使う');
+    (w as any).rooms.delete(`d${d.id}`);
+  }
   const grs: number[] = []; for (let i = 0; i < 400; i++) { (w as any).spawnEnemy(w.space, 0, 0, 8, 'sentry', undefined, 1.5); grs.push([...w.space.enemies.values()].at(-1)!.gr); }
   w.space.enemies.clear(); assert.ok(new Set(grs).size >= 4); ok('敵の装備にもレアリティがあり、強さが変わる（高レベル・奥ほど良い装備）');
   // 敵のミサイル・地雷・体当たり

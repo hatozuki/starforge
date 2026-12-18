@@ -76,15 +76,17 @@ export const DUNGEON_LOOT: Record<DungeonKind, DungeonLoot> = {
 export const DUNGEON_PART_BIAS = 0.7;
 
 /** 表を1回抽選して add に渡す（L = レベル） */
+/** レベルが高いほど: 出る確率が少し上がり（Lvごとに+3%）、個数も増えやすい（Lvごとに6%の確率で+1） */
+const pOf = (x: Drop, L: number) => Math.min(1, (x.p + (x.pl ?? 0) * (L - 1)) * (1 + 0.03 * (L - 1)));
 export function rollDrops(tbl: Drop[], L: number, R: () => number, add: (d: string, n: number) => void) {
   for (const x of tbl) {
-    if (R() >= Math.min(1, x.p + (x.pl ?? 0) * (L - 1))) continue;
+    if (R() >= pOf(x, L)) continue;
     const max = x.n[1] + (x.nl ? Math.floor(L / x.nl) : 0), min = Math.min(x.n[0], max);
-    add(x.d, min + Math.floor(R() * (max - min + 1)));
+    add(x.d, min + Math.floor(R() * (max - min + 1)) + (R() < (L - 1) * 0.06 ? 1 : 0));
   }
 }
 /** 図鑑・地図の表示用: 確率（％）と個数の文字 */
 export function dropText(x: Drop, L = 1) {
-  const p = Math.min(1, x.p + (x.pl ?? 0) * (L - 1)), max = x.n[1] + (x.nl ? Math.floor(L / x.nl) : 0), min = Math.min(x.n[0], max);
+  const p = pOf(x, L), max = x.n[1] + (x.nl ? Math.floor(L / x.nl) : 0) + (L > 1 ? 1 : 0), min = Math.min(x.n[0], max);
   return { pct: p >= 1 ? '確定' : `${p * 100 < 1 ? (p * 100).toFixed(1) : Math.round(p * 100)}%`, num: min === max ? `×${min}` : `×${min}〜${max}` };
 }

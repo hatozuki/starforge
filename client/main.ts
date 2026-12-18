@@ -253,7 +253,7 @@ const snaps: { time: number; ents: Map<number, Ent> }[] = [];
 let clockOff = NaN, jitter = 0.03, interpDelay = 0.13, rtS = NaN;
 const events: GameEvent[] = [];
 const pmeta = new Map<number, { color: string; name: string; skin: number; lv: number; shiny: boolean; dev: string; pet: number }>();
-const bullets = new Map<number, { x: number; y: number; vx: number; vy: number; t0: number; own: boolean; color: string; sk?: number; look?: ShotSkin; spr?: Phaser.GameObjects.Image; fx?: number; seed?: number }>();
+const bullets = new Map<number, { x: number; y: number; vx: number; vy: number; t0: number; own: boolean; color: string; sk?: number; look?: ShotSkin; spr?: Phaser.GameObjects.Image; fx?: number; seed?: number; /** 曲がる速さ・加速・残りの寿命 */ w?: number; ac?: number; life?: number }>();
 const clearBullets = () => { for (const b of bullets.values()) b.spr?.destroy(); bullets.clear(); };
 
 /** 機体の性能は装備かレベルが変わった時だけ計算し直す（毎フレーム何度も呼ばれるので） */
@@ -312,7 +312,7 @@ function onSnap(s: SSnap) {
     const id = e[0] as number;
     if (e[1] === 2) {
       if (!bullets.has(id)) {
-        const o = e[6] as number; bullets.set(id, { x: e[2] as number, y: e[3] as number, vx: e[4] as number, vy: e[5] as number, t0: t, own: o === S.myId, color: o ? pmeta.get(o)?.color ?? 'blue' : '', sk: o ? pmeta.get(o)?.skin : undefined, fx: (e[7] as number) || 0, seed: Math.random() });
+        const o = e[6] as number; bullets.set(id, { x: e[2] as number, y: e[3] as number, vx: e[4] as number, vy: e[5] as number, t0: t, own: o === S.myId, color: o ? pmeta.get(o)?.color ?? 'blue' : '', sk: o ? pmeta.get(o)?.skin : undefined, fx: (e[7] as number) || 0, seed: Math.random(), w: Number(e[8] ?? 0) / 100, ac: Number(e[9] ?? 0) / 100, life: e[10] !== undefined ? Number(e[10]) / 10 : 2.5 });
         if (o !== S.myId) sfx(o ? 'shot_laser' : 'shot_enemy', { x: e[2] as number, y: e[3] as number, vol: o ? 0.6 : 0.7, rate: 0.9 + Math.random() * 0.15 });
       }
     } else {
@@ -701,7 +701,7 @@ function autoAim(dir?: number, cone = Math.PI): number | null {
 }
 
 /* ================= 描画（Phaser） ================= */
-interface View { t?: number; /** 当たりの半径（見た目弾が当たったか調べる）・前のHP・当たって白く光った時刻 */ r?: number; hp?: number; flashAt?: number; fx?: SkinFxInst | null; fxSkin?: number; /** 連れているペット */ pet?: PetInst | null; spr: Phaser.GameObjects.Image; flame?: Phaser.GameObjects.Image; label?: Phaser.GameObjects.Text; bar?: Phaser.GameObjects.Graphics; ring?: Phaser.GameObjects.Graphics; }
+interface View { t?: number; /** 当たりの半径（見た目弾が当たったか調べる）・前のHP・当たって白く光った時刻 */ r?: number; hp?: number; flashAt?: number; fx?: SkinFxInst | null; fxSkin?: number; /** 連れているペット */ pet?: PetInst | null; /** 敵の下の光 */ glow?: Phaser.GameObjects.Image; spr: Phaser.GameObjects.Image; flame?: Phaser.GameObjects.Image; label?: Phaser.GameObjects.Text; bar?: Phaser.GameObjects.Graphics; ring?: Phaser.GameObjects.Graphics; }
 /** バリアを付けた方向（1前 2右 4後ろ 8左）に青い弧を描く */
 /**
  * 図形は形が変わった時だけ (0,0) を中心に描き直し、毎フレームは位置と向きだけ動かす（描き直しは重い）
@@ -883,7 +883,7 @@ class Space extends Phaser.Scene {
       if (L.kind === 'dungeon') add(this.add.text(L.w / 2, 60, L.title, { fontSize: '44px', color: '#c9d6ea', fontFamily: FONT_HEAD }).setOrigin(0.5).setAlpha(0.6));
     }
   }
-  dropView(v: View) { v.pet?.destroy(); v.fx?.destroy(); v.spr.destroy(); v.flame?.destroy(); v.label?.destroy(); v.bar?.destroy(); v.ring?.destroy(); }
+  dropView(v: View) { v.pet?.destroy(); v.glow?.destroy(); v.fx?.destroy(); v.spr.destroy(); v.flame?.destroy(); v.label?.destroy(); v.bar?.destroy(); v.ring?.destroy(); }
   view(e: Ent): View {
     let v = this.views.get(e[0] as number);
     if (v) return v;
@@ -896,7 +896,7 @@ class Space extends Phaser.Scene {
       v.label!.setVisible(settings.gfx.names);
     } else if (type === 3) {
       const T = ENEMY_TYPES[e[6] as number] ?? ENEMY_TYPES[0], gr = Number(e[7]) || 0;
-      v = { spr: this.add.image(0, 0, `en_${T.id}`).setDepth(4), bar: this.add.graphics().setDepth(7), ring: this.add.graphics().setDepth(3),
+      v = { spr: this.add.image(0, 0, `en_${T.id}`).setDepth(4).setScale(0.5), bar: this.add.graphics().setDepth(7), ring: this.add.graphics().setDepth(3), glow: this.add.image(0, 0, 'glow').setDepth(3.5).setBlendMode(Phaser.BlendModes.ADD).setTint(T.look.a),
         label: T.boss || gr >= 2 ? this.add.text(0, 0, `${gr ? RARITY[gr] + '装備の' : ''}${T.name}`, { fontSize: T.boss ? '20px' : '14px', color: RARITY_COLOR[gr], fontFamily: FONT, stroke: '#000', strokeThickness: 3 }).setOrigin(0.5).setDepth(7) : undefined };
     }
     else if (type === 4) v = { spr: this.add.image(0, 0, 'wreck').setDepth(2) };
@@ -1025,7 +1025,14 @@ class Space extends Phaser.Scene {
       if (v.bar) {
         const ET = type === 3 ? ENEMY_TYPES[eb[6] as number] : undefined;
         if (ET) {                   // 敵: 装備のレアリティの輪、シールドで守られている間は青い膜
-          const gr = Number(eb[7]) || 0, shd = !!eb[8];
+          const gr = Number(eb[7]) || 0, fl = Number(eb[8]) || 0, shd = !!(fl & 1), rage = !!(fl & 2), warn = !!(fl & 4), dash = !!(fl & 8), now = performance.now() / 1000, an = ET.look.anim;
+          // 動き: 回る・脈打つ・ゆれる。本気モードのボスは赤く脈打つ。突進の予告は点滅
+          if (an === 'spin') v.spr.setRotation(now * (ET.boss ? 0.8 : 2.4) + id);
+          const pul = an === 'pulse' ? 1 + 0.06 * Math.sin(now * 5 + id) : an === 'wobble' ? 1 + 0.04 * Math.sin(now * 9 + id) : 1;
+          v.spr.setScale(0.5 * pul, 0.5 * (an === 'wobble' ? 2 - pul : pul));   // 絵は2倍の解像度
+          if (!v.flashAt) { if (warn) v.spr.setTint(Math.floor(now * 12) % 2 ? 0xffffff : 0xff6a6a); else if (rage) v.spr.setTint(Phaser.Display.Color.GetColor(255, Math.round(170 + 85 * Math.sin(now * 6)), Math.round(170 + 85 * Math.sin(now * 6)))); else v.spr.clearTint(); }
+          v.glow?.setPosition(x, yy).setScale((ET.r / 22) * (rage ? 1.6 + 0.2 * Math.sin(now * 8) : 1.1)).setTint(rage || warn ? 0xff4a3a : ET.look.a).setAlpha((rage ? 0.5 : dash ? 0.6 : 0.22) + 0.06 * Math.sin(now * 3 + id));
+          if (dash && Math.random() < 0.6) this.fx.trail(x, yy, rage ? 0xff4a3a : ET.look.a, 1.2, true);
           shape(v.ring!, gr * 2 + (shd ? 1 : 0), g => {
             if (gr >= 1) g.lineStyle(gr >= 3 ? 4 : 2, Phaser.Display.Color.HexStringToColor(RARITY_COLOR[gr]).color, 0.85).strokeCircle(0, 0, ET.r + 8);
             if (shd) g.fillStyle(0x7fd4ff, 0.18).fillCircle(0, 0, ET.r + 14).lineStyle(2, 0x7fd4ff, 0.7).strokeCircle(0, 0, ET.r + 14);
@@ -1045,16 +1052,18 @@ class Space extends Phaser.Scene {
     const stt = estServerTime();
     for (const [id, bl] of bullets) {
       const age = stt - bl.t0;
-      if (age > 2.5) { bl.spr?.destroy(); bullets.delete(id); continue; }
+      if (age > Math.min(4, (bl.life ?? 2.5) + 0.1)) { bl.spr?.destroy(); bullets.delete(id); continue; }
       if (bl.own) continue;
       if (!bl.spr) {   // 形は武器、色はスキン（レジェンダリー以上）か機体カラー・武器の色（shots.ts の shotLook）
         const L = shotLook(this, bl.fx ?? 0, bl.sk, bl.color ? `laser_${bl.color}` : 'plasma'); bl.look = L.sk;
         bl.spr = this.add.image(0, 0, L.tex).setScale(0.8).setRotation(Math.atan2(bl.vy, bl.vx)).setDepth(5).setBlendMode(Phaser.BlendModes.ADD); if (L.tint !== undefined) bl.spr.setTint(L.tint);
       }
-      const bx = bl.x + bl.vx * age, by = bl.y + bl.vy * age;
+      let bx = bl.x + bl.vx * age, by = bl.y + bl.vy * age, ba = Math.atan2(bl.vy, bl.vx);
+      if (bl.w) { const w = bl.w, s = Math.sin(w * age), c = 1 - Math.cos(w * age); bx = bl.x + (bl.vx * s - bl.vy * c) / w; by = bl.y + (bl.vy * s + bl.vx * c) / w; ba += w * age; bl.spr.setRotation(ba); }   // 曲がる弾（サーバーと同じ式）
+      else if (bl.ac) { const k = age + bl.ac * age * age / 2; bx = bl.x + bl.vx * k; by = bl.y + bl.vy * k; }   // 加速する弾
       if (S.layout.kind === 'space' && propHit(bx, by)) { bl.spr.destroy(); bullets.delete(id); continue; }
       bl.spr.setPosition(bx, by);
-      if (bl.fx) { const L = FX_LIFE[bl.fx]; if (L && age > L) { bl.spr.destroy(); bullets.delete(id); continue; } const [jx, jy] = styleShot(bl.spr, bl.fx, L ? age / L : 0.5, bl.seed ?? 0, Math.atan2(bl.vy, bl.vx), bl.look); bl.spr.setPosition(bx + jx, by + jy); }
+      if (bl.fx) { const L = FX_LIFE[bl.fx]; if (L && age > L) { bl.spr.destroy(); bullets.delete(id); continue; } const [jx, jy] = styleShot(bl.spr, bl.fx, L ? age / L : 0.5, bl.seed ?? 0, ba, bl.look); bl.spr.setPosition(bx + jx, by + jy); }
     }
     this.muzzle.update(dt);
     for (let n = localBullets.length - 1; n >= 0; n--) {
@@ -1090,6 +1099,23 @@ class Space extends Phaser.Scene {
       else if (e.k === 'tp') { warpDone(e.id); warpJump(this, e.x, e.y, e.x2, e.y2, e.id === S.myId); if (e.id === S.myId) { me.x = e.x2; me.y = e.y2; } }
       else if (e.k === 'warp') { warpFx(this, e.x, e.y, e.sk); sfx('discover', { x: e.x, y: e.y, rate: 1.4, vol: 0.6 }); }
       else if (e.k === 'hit') { this.fx.boom(e.x, e.y, 0.3, near); for (const lb of localBullets) if (Math.hypot(lb.x - e.x, lb.y - e.y) < 50) lb.life = 0; }
+      else if (e.k === 'tele') {   // 敵の攻撃の予告線（狙撃・突進・なぎ払い）: だんだん濃く、時間が来たら消える
+        const g = this.add.graphics().setDepth(6).setBlendMode(Phaser.BlendModes.ADD), t0 = performance.now(), dur = e.t * 1000;
+        const draw = () => {
+          const k = Math.min(1, (performance.now() - t0) / dur); g.clear();
+          if (e.arc) { for (let i = 0; i <= 8; i++) { const a = e.a + e.arc * (i / 8) * Math.min(1, k * 1.6); g.lineStyle(2, 0xff3050, 0.15 + 0.35 * k).lineBetween(e.x, e.y, e.x + Math.cos(a) * e.len, e.y + Math.sin(a) * e.len); } return; }
+          const ex = e.x + Math.cos(e.a) * e.len, ey = e.y + Math.sin(e.a) * e.len, wd = e.wd ?? 3;
+          g.lineStyle(wd * (1 + k), 0xff2a40, 0.08 + 0.2 * k).lineBetween(e.x, e.y, ex, ey);
+          g.lineStyle(Math.max(1.5, wd * 0.25), Math.floor(k * 10) % 2 ? 0xffffff : 0xff5d6a, 0.4 + 0.5 * k).lineBetween(e.x, e.y, ex, ey);
+        };
+        draw(); const ev = this.time.addEvent({ delay: 30, loop: true, callback: draw }); this.time.delayedCall(dur, () => { ev.remove(); g.destroy(); });
+        if (Math.hypot(e.x - mx, e.y - my) < 1200) sfx('ui_error', { x: e.x, y: e.y, vol: 0.35, rate: 1.6 });
+      }
+      else if (e.k === 'rage') {   // ボスの本気モード: 赤い衝撃波と画面のゆれ
+        for (const [d, w] of [[0, 8], [160, 5], [320, 3]] as const) this.time.delayedCall(d, () => { const c = this.add.circle(e.x, e.y, e.r).setStrokeStyle(w, 0xff3a3a, 0.9).setDepth(8); this.tweens.add({ targets: c, radius: e.r * 6, alpha: 0, duration: 700, onComplete: () => c.destroy() }); });
+        if (settings.gfx.shake && Math.hypot(e.x - mx, e.y - my) < 1500) this.cameras.main.shake(400, 0.01);
+        sfx('boom_l', { x: e.x, y: e.y, rate: 0.6 });
+      }
       else if (e.k === 'emp') { const c = this.add.circle(e.x, e.y, 20).setStrokeStyle(6, 0x7fd4ff, 0.9).setDepth(8); this.tweens.add({ targets: c, radius: e.r, alpha: 0, duration: 500, onComplete: () => c.destroy() }); }
       else if (e.k === 'zap') {   // テスラコイルの連鎖・迎撃レーザー: ぎざぎざの電撃
         const g = this.add.graphics().setDepth(8).setBlendMode(Phaser.BlendModes.ADD), o = { k: 0 };

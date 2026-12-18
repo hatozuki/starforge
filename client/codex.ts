@@ -3,7 +3,7 @@
  * 表は shared/loot.ts（サーバーの抽選と同じもの）
  */
 import { ITEMS, itemName } from '../shared/defs';
-import { ENEMY_TYPES, ROSTER, SPACE_ROSTER } from '../shared/enemies';
+import { ATTACK_JA, ENEMY_TYPES, MOVE_JA, ROSTER, SPACE_ROSTER, rosterAll } from '../shared/enemies';
 import { DUNGEON_LOOT, DUNGEON_PART_BIAS, ENEMY_DROP_CHANCE, ENEMY_LOOT, LOOT_KIND_JA, dropText, type Drop } from '../shared/loot';
 import { DUNGEON_KINDS, DUNGEON_LABEL, type DungeonKind } from '../shared/world';
 import { icon } from './icons';
@@ -38,14 +38,17 @@ export function dungeonDropsEl(kind: DungeonKind, L: number, before = () => {}) 
 
 function enemyCard(id: string, L: number, inDungeon?: DungeonKind) {
   const T = ENEMY_TYPES.find(t => t.id === id)!; if (!T) return null;
-  const where = T.boss ? DUNGEON_KINDS.filter(k => ROSTER[k].boss === id) : DUNGEON_KINDS.filter(k => ROSTER[k].squads.some(s => s.includes(id)));
+  const where = T.boss ? DUNGEON_KINDS.filter(k => ROSTER[k].boss === id) : DUNGEON_KINDS.filter(k => rosterAll(k).includes(id));
+  const lvNote = T.boss ? '' : DUNGEON_KINDS.some(k => ROSTER[k].squads.some(s => s.includes(id))) ? '' : DUNGEON_KINDS.some(k => ROSTER[k].hi.some(s => s.includes(id))) ? '（Lv4以上のダンジョン）' : '（Lv7以上のダンジョン）';
   const sp = SPACE_ROSTER.includes(id);
   const drops = T.boss ? where.flatMap(k => DUNGEON_LOOT[k].boss) : ENEMY_LOOT[T.loot];
   const src = enemyArt(id);
   return el('div', { class: 'cxe' + (T.boss ? ' boss' : '') },
     el('div', { class: 'cxeh' }, src ? el('img', { src, alt: '' }) : null,
       el('div', {}, el('b', {}, `${T.boss ? '👑 ' : ''}${T.name}`), el('p', { class: 'note' }, `HP ${T.hp}（Lv1）・${T.boss ? 'ボス' : LOOT_KIND_JA[T.loot]}`),
-        el('p', { class: 'note' }, `出る場所: ${[...where.map(k => DUNGEON_LABEL[k]), ...(sp ? ['宇宙（ハザード）'] : [])].join('・') || '—'}`))),
+        el('p', { class: 'note' }, `出る場所: ${[...where.map(k => DUNGEON_LABEL[k]), ...(sp ? ['宇宙（ハザード）'] : [])].join('・') || '—'}${lvNote}`))),
+    T.note ? el('p', { class: 'cxnote' }, T.note) : null,
+    el('p', { class: 'note' }, `動き: ${MOVE_JA[T.move]}　攻撃: ${[...new Set(T.attacks.map(a => ATTACK_JA[a.kind]))].join('・')}${T.phase2 ? `　本気（体力半分から）: ${[...new Set(T.phase2.map(a => ATTACK_JA[a.kind]))].join('・')}` : ''}`),
     el('p', { class: 'note' }, T.boss ? 'ボスは必ず下の物と部品1つを落とします' : `倒すと ${Math.round((T.hp >= 120 ? ENEMY_DROP_CHANCE.big : ENEMY_DROP_CHANCE.small) * 100)}% の確率で下の物を落とします${inDungeon ? '' : '（ダンジョンの中では特産素材も追加）'}`),
     el('div', { class: 'cxl' }, ...drops.map(x => dropChip(x, L))));
 }
