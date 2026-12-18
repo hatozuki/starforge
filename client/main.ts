@@ -750,6 +750,8 @@ class Space extends Phaser.Scene {
     this.load.spritesheet('boom', 'assets/fx/explosion_8frames_128.png', { frameWidth: 128, frameHeight: 128 });
   }
   create() {
+    // 加算合成で画面の透明度（アルファ）を変えない。標準のままだと、爆発やエンジンの光の絵の四角い範囲だけ背景の見え方が変わり、薄い四角い枠が出る
+    { const r = this.renderer as Phaser.Renderer.WebGL.WebGLRenderer; if (r.gl) { const gl = r.gl; r.blendModes[Phaser.BlendModes.ADD].func = [gl.ONE, gl.ONE, gl.ZERO, gl.ONE]; } }
     this.makeTextures();
     this.bg = new Backdrop(this, STATIONS, TOUCH); this.fx = new Fx(this); this.muzzle = new Muzzle(this);
     this.anims.create({ key: 'boom', frames: this.anims.generateFrameNumbers('boom', { start: 0, end: 7 }), frameRate: 18, hideOnComplete: true });

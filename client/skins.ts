@@ -414,9 +414,16 @@ export function makeSkinFx(scene: Phaser.Scene, skin: number | undefined, shiny 
   const sim = new SkinFxSim(skin, [0.3, 0.55, 0.8, 1][settings.gfx.particles] ?? 0.8, shiny);
   const g = scene.add.graphics().setDepth(3.4).setBlendMode(Phaser.BlendModes.ADD);
   const pool: Phaser.GameObjects.Image[] = []; let used = 0, spr: Phaser.GameObjects.Image | null = null;
+  const glows: Phaser.GameObjects.Image[] = []; let gUsed = 0;   // 光のにじみはふちのぼけた光の絵で描く（円で塗ると丸い枠に見える）
   const draw: FxDraw = {
-    dot: (x, y, r, c, a) => { if (a <= 0.01) return; g.fillStyle(c, a * 0.28); g.fillCircle(x, y, r * 2); g.fillStyle(c, a); g.fillCircle(x, y, r * 0.8); },
-    ring: (x, y, r, w, c, a) => { if (a > 0.01) { g.lineStyle(w, c, a); g.strokeCircle(x, y, r); } },
+    // 光のにじみは段階的に薄くする（1枚の大きな円だと、ふちが丸い枠に見える）
+    dot: (x, y, r, c, a) => {
+      if (a <= 0.01) return;
+      const o = glows[gUsed] ?? (glows[gUsed] = scene.add.image(0, 0, 'glow').setDepth(3.4).setBlendMode(Phaser.BlendModes.ADD)); gUsed++;
+      o.setVisible(true).setPosition(x, y).setScale((r * 2.2) / 31).setTint(c).setAlpha(Math.min(1, a * (r > 12 ? 0.9 : 0.6)));
+      if (r <= 12) { g.fillStyle(c, a); g.fillCircle(x, y, r * 0.7); }   // 小さな粒は芯をはっきり
+    },
+    ring: (x, y, r, w, c, a) => { if (a > 0.01) { g.lineStyle(w * 4, c, a * 0.12); g.strokeCircle(x, y, r); g.lineStyle(w * 2, c, a * 0.25); g.strokeCircle(x, y, r); g.lineStyle(w, c, a * 0.8); g.strokeCircle(x, y, r); } },   // 光の輪はにじませる
     line: (pts, w, c, a) => { g.lineStyle(w, c, a); g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]); g.strokePath(); },
     ghost: (x, y, rot, a, c) => {
       if (!spr) return; const o = pool[used] ?? (pool[used] = scene.add.image(0, 0, spr.texture.key).setDepth(3.3).setBlendMode(Phaser.BlendModes.ADD)); used++;
@@ -426,14 +433,15 @@ export function makeSkinFx(scene: Phaser.Scene, skin: number | undefined, shiny 
   return {
     update(x, y, rot, moving, dt, s, stage = 1) {
       spr = s; sim.update(dt, x, y, rot, moving, stage);
-      g.clear(); used = 0;
+      g.clear(); used = 0; gUsed = 0;
       const v = scene.cameras.main.worldView, on = x > v.x - 300 && x < v.right + 300 && y > v.y - 300 && y < v.bottom + 300;   // 画面の外では描かない
       if (s.visible && on) sim.draw(draw, x, y, stage);
       for (let i = used; i < pool.length; i++) pool[i].setVisible(false);
+      for (let i = gUsed; i < glows.length; i++) glows[i].setVisible(false);
       if (sim.sprTint !== null) s.setTint(sim.sprTint, 0xffffff, sim.sprTint, 0xffffff);
       if (sim.sprAlpha < 1) s.setAlpha(Math.min(s.alpha, sim.sprAlpha));
     },
-    destroy() { g.destroy(); for (const o of pool) o.destroy(); },
+    destroy() { g.destroy(); for (const o of pool) o.destroy(); for (const o of glows) o.destroy(); },
   };
 }
 

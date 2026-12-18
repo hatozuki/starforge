@@ -159,9 +159,12 @@ function floorTile(c: CanvasRenderingContext2D, S: number) {
 }
 
 export function makeFxTextures(scene: Phaser.Scene) {
-  cv(scene, 'glow', 64, 64, c => blob(c, 32, 32, 32, 0xffffff, 1));
-  cv(scene, 'ring', 128, 128, c => { for (let k = 0; k < 6; k++) { c.strokeStyle = `rgba(255,255,255,${0.15 + k * 0.15})`; c.lineWidth = 8 - k; c.beginPath(); c.arc(64, 64, 56, 0, 7); c.stroke(); } });
-  cv(scene, 'smoke', 64, 64, c => { const R = rng(3); for (let i = 0; i < 7; i++) blob(c, 20 + R() * 24, 20 + R() * 24, 14 + R() * 12, 0x6a6470, 0.5); });
+  // 光の玉: ふちで急に0にならないよう、なめらかに消える（大きく拡大しても丸い線が見えない）
+  cv(scene, 'glow', 64, 64, c => { const g = c.createRadialGradient(32, 32, 0, 32, 32, 31); for (let k = 0; k <= 12; k++) { const t = k / 12; g.addColorStop(t, `rgba(255,255,255,${(Math.exp(-4.5 * t * t) - Math.exp(-4.5)) / (1 - Math.exp(-4.5))})`); } c.fillStyle = g; c.fillRect(0, 0, 64, 64); });
+  // 衝撃波: 内側も外側もぼかした光の帯（くっきりした枠にしない）
+  cv(scene, 'ring', 128, 128, c => { const g = c.createRadialGradient(64, 64, 0, 64, 64, 62); for (let k = 0; k <= 24; k++) { const t = k / 24, d = (t - 0.76) / 0.16; g.addColorStop(t, `rgba(255,255,255,${(0.55 * Math.exp(-d * d) * Math.min(1, (1 - t) * 12)).toFixed(3)})`); } c.fillStyle = g; c.fillRect(0, 0, 128, 128); });
+  // 煙: 絵の端で切れないよう、真ん中寄りに収める（はみ出すと四角いふちが見える）
+  cv(scene, 'smoke', 64, 64, c => { const R = rng(3); for (let i = 0; i < 7; i++) blob(c, 32 + (R() - 0.5) * 16, 32 + (R() - 0.5) * 16, 13 + R() * 9, 0x6a6470, 0.5); });
   cv(scene, 'shard', 12, 6, c => { c.fillStyle = '#9aa4b4'; c.beginPath(); c.moveTo(0, 3); c.lineTo(7, 0); c.lineTo(12, 4); c.lineTo(4, 6); c.fill(); });
   cv(scene, 'stars0', 512, 512, c => starTile(c, 512, 1, 420, [0.35, 0.9], false));
   cv(scene, 'stars1', 512, 512, c => starTile(c, 512, 2, 70, [0.7, 1.7], true, true));
