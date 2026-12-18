@@ -21,14 +21,14 @@ export function weekKey(t = Date.now()) {
 /** その週が終わる時刻（次の月曜0時 日本時間） */
 export function weekEnd(t = Date.now()) { return Date.parse(weekKey(t) + 'T00:00:00Z') - JST + 7 * DAY; }
 
-export interface Reward { label: string; credits: number; items: Record<string, number>; part?: number }
+export interface Reward { label: string; credits: number; items: Record<string, number>; part?: number; /** もらえる部品の数 */ parts?: number; /** 経験値 */ xp: number; /** スキン（この格以上のドロップ柄から、持っていないものを1つ） */ skinTier?: number }
 /** 順位の段（人数に対する割合で決める）。part = もらえる部品のレアリティ（0コモン〜4レジェンダリー） */
 export const TIERS: (Reward & { top: number })[] = [
-  { top: 0, label: '1位', credits: 5000, items: { core_chip: 5, alloy: 20, circuit: 10 }, part: 4 },
-  { top: 0.1, label: '上位10%', credits: 3000, items: { core_chip: 3, alloy: 12, circuit: 6 }, part: 3 },
-  { top: 0.3, label: '上位30%', credits: 1500, items: { core_chip: 1, alloy: 8, circuit: 4 }, part: 2 },
-  { top: 0.6, label: '上位60%', credits: 700, items: { alloy: 5, circuit: 2 }, part: 1 },
-  { top: 1, label: 'それ以外（参加賞）', credits: 200, items: { alloy: 2 } },
+  { top: 0, label: '1位', credits: 5000, xp: 3000, items: { core_chip: 5, quantum_proc: 1, shield_emitter: 1, titan_plate: 3, repair_kit_l: 3, shield_cell: 3, ammo_torpedo: 10 }, part: 4, parts: 2, skinTier: 3 },
+  { top: 0.1, label: '上位10%', credits: 3000, xp: 1800, items: { core_chip: 3, shield_emitter: 1, titan_plate: 2, repair_kit_l: 2, shield_cell: 2, ammo_torpedo: 6 }, part: 3, skinTier: 2 },
+  { top: 0.3, label: '上位30%', credits: 1500, xp: 900, items: { core_chip: 1, circuit: 4, power_cell: 1, repair_kit: 4, energy_cell: 3 }, part: 2 },
+  { top: 0.6, label: '上位60%', credits: 700, xp: 450, items: { alloy: 5, circuit: 2, repair_kit: 3, fuel_can: 2 }, part: 1 },
+  { top: 1, label: 'それ以外（参加賞）', credits: 200, xp: 150, items: { alloy: 2, repair_kit: 2, fuel_can: 1 } },
 ];
 /**
  * 参加人数で報酬の大きさを変える（2人しかいない週に2人とも最強の部品をもらえないように）
@@ -52,7 +52,11 @@ export function tierOf(rank: number, n: number) {
 export function rewardFor(rank: number, n: number): Reward {
   const T = TIERS[tierOf(rank, n)], S = scaleFor(n), items: Record<string, number> = {};
   for (const [d, q] of Object.entries(T.items)) items[d] = Math.max(1, Math.round(q * S.mul));
-  return { label: T.label, credits: Math.round((T.credits * S.mul) / 10) * 10, items, part: T.part === undefined ? undefined : Math.min(T.part, S.maxPart) };
+  return { label: T.label, credits: Math.round((T.credits * S.mul) / 10) * 10, items, part: T.part === undefined ? undefined : Math.min(T.part, S.maxPart),
+    parts: T.part === undefined ? undefined : S.mul >= 1 ? T.parts ?? 1 : 1, xp: Math.round((T.xp * S.mul) / 10) * 10,
+    skinTier: T.skinTier !== undefined && S.maxPart >= 2 ? Math.min(T.skinTier, S.maxPart) : undefined };   // スキンは参加者6人以上の週だけ
 }
 /** 報酬をもらえる条件: その週にハザードかダンジョンで1回でも対人戦をした（倒した・倒された・ダメージを与えた） */
 export const participated = (s: { kills: number; deaths: number; dmg: number }) => s.kills > 0 || s.deaths > 0 || s.dmg > 0;
+/** 報酬の中の特別な行: 経験値（倉庫には入らない） */
+export const REWARD_XP = '_xp';

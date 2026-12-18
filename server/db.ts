@@ -491,7 +491,7 @@ export class Store {
     this.tx(() => {
       this.db.prepare('UPDATE rewards SET claimed=1 WHERE id=? AND account_id=? AND claimed=0').run(id, acc);
       this.db.prepare('UPDATE accounts SET credits=credits+? WHERE id=?').run(r.credits, acc);
-      for (const [d, n] of Object.entries(r.items)) this.add(acc, d, 'storage', n, 'reward', `week:${r.week}`);
+      for (const [d, n] of Object.entries(r.items)) if (!d.startsWith('_') && !d.startsWith('skin_')) this.add(acc, d, 'storage', n, 'reward', `week:${r.week}`);   // 経験値・スキンは別に渡す
     });
     return r;
   }

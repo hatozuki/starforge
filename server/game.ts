@@ -9,9 +9,11 @@ import { Grid } from './grid';
 import { ENEMY_TYPES, ENEMY_INDEX, ROSTER, SPACE_ROSTER, GEAR, LEVEL } from '../shared/enemies';
 import { Refuse, type Store } from './db';
 import rules from './rules.json' with { type: 'json' };
-import { participated, ratingGain, rewardFor, weekEnd, weekKey } from '../shared/rank';
+import { participated, ratingGain, rewardFor, weekEnd, weekKey, REWARD_XP } from '../shared/rank';
+/** 報酬のうち倉庫に入らないもの（経験値・スキン） */
+const rewardSpecial = (d: string) => d === REWARD_XP || d.startsWith('skin_');
 import type { RankRow, STop } from '../shared/protocol';
-import { TIER_JA, hasTracer, isMythic, stageOf, ACHIEVEMENTS, RARITY_LV, SKIN_DROP, XP, isSkinItem, levelOf, lvCredits, levelSkinAt, rollDropSkin, safeFor, skinDef, skinItem, skinOfItem, type StatKey } from '../shared/progress';
+import { TIER_JA, hasTracer, isMythic, stageOf, ACHIEVEMENTS, RARITY_LV, SKIN_DROP, XP, isSkinItem, levelOf, lvCredits, levelSkinAt, rollDropSkin, safeFor, skinDef, skinItem, skinOfItem, SKINS, type StatKey } from '../shared/progress';
 
 /** busy: 回線が詰まっている（まだ送れていないデータが多い）。そのときは古くなる画面更新を送らずに待つ */
 export interface Conn { send(m: ServerMsg): void; close(): void; busy?(): boolean; }
@@ -1221,7 +1223,12 @@ export class World {
       const list = this.store.rankList(prev).filter(participated);
       this.store.tx(() => list.forEach((r, i) => {
         const rw = rewardFor(i + 1, list.length), items = { ...rw.items };
-        if (rw.part !== undefined) { const k = rollKey(DROP_PARTS[Math.floor(R() * DROP_PARTS.length)], R, 0, rw.part); items[k] = (items[k] ?? 0) + 1; }
+        if (rw.part !== undefined) for (let j = 0; j < (rw.parts ?? 1); j++) { const k = rollKey(DROP_PARTS[Math.floor(R() * DROP_PARTS.length)], R, 0, rw.part); items[k] = (items[k] ?? 0) + 1; }
+        if (rw.xp) items[REWARD_XP] = rw.xp;
+        if (rw.skinTier !== undefined) {   // 持っていないスキンを優先
+          const have = new Set(this.store.skinInfo(r.acc).map(x => x[0])), pool = SKINS.filter(k => k.src === 'drop' && k.tier >= rw.skinTier!), free = pool.filter(k => !have.has(k.id));
+          const pick = (free.length ? free : pool)[Math.floor(R() * (free.length ? free : pool).length)]; if (pick) items[skinItem(pick.id)] = 1;
+        }
         this.store.addReward(r.acc, prev, i + 1, rw.credits, items);
       }));
       list.forEach((r, i) => { const q = this.byAccount.get(r.acc); if (i === 0) this.progressAcc(r.acc, q, 'top1'); if (i < Math.max(1, Math.ceil(list.length * 0.1))) this.progressAcc(r.acc, q, 'top10'); });
@@ -1287,10 +1294,12 @@ export class World {
   }
   private claimIn(p: Player, id: number) {
     const r = this.store.rewardsOf(p.acc).find(x => x.id === id); if (!r) throw new Refuse('その報酬はありません');
-    const st = { ...this.store.get(p.acc, 'storage') }; for (const [d, n] of Object.entries(r.items)) st[d] = (st[d] ?? 0) + n;
+    const st = { ...this.store.get(p.acc, 'storage') }; for (const [d, n] of Object.entries(r.items)) if (!rewardSpecial(d)) st[d] = (st[d] ?? 0) + n;
     if (slotsUsed(st) > CHEST_SLOTS) throw new Refuse(`物資保管倉庫に入りきりません（${CHEST_SLOTS}マス）。倉庫を空けてから受け取ってください`);
-    this.store.claimReward(p.acc, id); this.toast(p, `報酬を受け取った: ${r.credits}クレジットとアイテム（物資保管倉庫へ）`); this.sendProf(p); this.sendRank(p);
-    p.conn?.send({ t: 'made', items: Object.entries(r.items), dest: 'storage' });
+    this.store.claimReward(p.acc, id); this.toast(p, `報酬を受け取った: ${r.credits}クレジットとアイテム（物資保管倉庫へ）`);
+    for (const [d, n] of Object.entries(r.items)) { if (d === REWARD_XP) this.gainXp(p, n); else if (isSkinItem(d)) this.giveSkin(p, skinOfItem(d), `${r.week}の週 ${r.rank}位の報酬`); }
+    this.sendProf(p); this.sendRank(p);
+    p.conn?.send({ t: 'made', items: Object.entries(r.items).filter(([d]) => !rewardSpecial(d)), dest: 'storage' });
   }
   private killPlayer(room: Room, v: Player, by: Player | Enemy | null) {
     v.alive = false; v.hp = 0; v.vx = v.vy = 0; v.stun = 0;

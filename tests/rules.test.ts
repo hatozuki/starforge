@@ -604,6 +604,7 @@ assert.equal((await import('../server/rules.json', { with: { type: 'json' } })).
 { const two1 = rewardFor(1, 2), two2 = rewardFor(2, 2), big1 = rewardFor(1, 25), big2 = rewardFor(2, 25), big25 = rewardFor(25, 25);
   assert.equal(two1.part, 0); assert.ok(two1.credits < big1.credits); assert.equal(big1.part, 4); assert.equal(big2.part, 3);
   assert.ok((two2.part ?? 0) <= 0 && two2.credits < two1.credits); assert.equal(big25.part, undefined);
+  assert.equal(big1.parts, 2); assert.equal(big1.skinTier, 3); assert.equal(two1.skinTier, undefined); assert.ok(big1.xp > big25.xp && big25.xp > 0);
   assert.ok(rewardFor(1, 12).part! <= 3 && rewardFor(1, 7).part! <= 2); ok('ランキング報酬は参加人数で変わる（2人だけの週はレジェンダリーをもらえない）'); }
 // --- 週間ランキング: 格上を倒すと多くもらえ、週が変わると報酬が届いてリセット ---
 { const W = w as any;
@@ -624,7 +625,9 @@ assert.equal((await import('../server/rules.json', { with: { type: 'json' } })).
   assert.notEqual(W.week, wk); assert.equal(store.rankOf(W.week, A.acc).kills, 0);
   const rw = store.rewardsOf(A.acc); assert.equal(rw.length, before + 1); assert.ok(rw.at(-1)!.credits > 0 && Object.keys(rw.at(-1)!.items).length > 0);
   ok('週が変わると記録が0からになり、先週の順位に応じた報酬が届く');
-  wipe(A); const cr = store.account(A.acc).credits as number; w.claim(A, rw.at(-1)!.id);
+  assert.ok(rw.at(-1)!.items._xp > 0, '経験値の報酬がない');
+  wipe(A); const cr = store.account(A.acc).credits as number, xp0 = store.account(A.acc).xp as number; w.claim(A, rw.at(-1)!.id);
+  assert.ok((store.account(A.acc).xp as number) > xp0, '経験値が増えない'); assert.equal(store.get(A.acc, 'storage')._xp, undefined, '経験値が倉庫に入った');
   assert.equal(store.account(A.acc).credits, cr + rw.at(-1)!.credits); assert.equal(store.rewardsOf(A.acc).length, before); ok('報酬を受け取るとクレジットと物資保管倉庫にアイテムが入る');
   B.alive = true; W.everyMinute(); assert.ok((W.pings.list as any[]).some((e: any) => e[0] === B.acc)); ok('1分ごとにプレイヤーの位置を記録して配る');
   W.week = wk; W.weekCheck = () => {}; }

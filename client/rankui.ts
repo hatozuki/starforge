@@ -2,9 +2,10 @@
  * 週間ランキングの画面（今週の順位・先週の結果・報酬）
  */
 import { RARITY, RARITY_COLOR, item, itemName } from '../shared/defs';
-import { RATING_START, RARITY_JA_MAX, TIERS, ratingGain, rewardFor, scaleFor, tierOf } from '../shared/rank';
+import { RATING_START, RARITY_JA_MAX, REWARD_XP, TIERS, ratingGain, rewardFor, scaleFor, tierOf } from '../shared/rank';
 import type { RankRow } from '../shared/protocol';
 import { icon } from './icons';
+import { TIER_JA } from '../shared/progress';
 import { COLOR_CSS as HEX, S, el } from './state';
 import { sfx } from './audio';
 
@@ -35,6 +36,7 @@ function rowEl(r: RankRow, rank: number) {
 const head = () => el('div', { class: 'rrow rhd' }, el('span', { class: 'rk' }, '順位'), el('span', { class: 'rn' }, 'パイロット'), el('b', { class: 'rp' }, '強さ'), el('span', {}, 'キル'), el('span', {}, 'デス'), el('span', { class: 'rkd' }, 'K/D'), el('span', { class: 'rd' }, '与ダメージ'));
 function itemsEl(items: Record<string, number>) {
   return el('div', { class: 'ritems' }, ...Object.entries(items).map(([d, n]) => {
+    if (d === REWARD_XP) return el('span', { class: 'ritem', style: 'border-color:#7fd1ff' }, `経験値 +${n}`);
     const r = item(d)?.rarity;
     return el('span', { class: 'ritem', style: r !== undefined ? `border-color:${RARITY_COLOR[r]}` : undefined, title: itemName(d) },
       el('img', { src: icon(d, itemName(d)), alt: '' }), `${itemName(d)}${r !== undefined ? `［${RARITY[r]}］` : ''}${n > 1 ? ` ×${n}` : ''}`);
@@ -75,7 +77,7 @@ export function renderRank() {
     else body.append(el('p', { class: 'note' }, '受け取っていない報酬はありません。'));
     const n = Math.max(1, R.players), sc = scaleFor(n);
     body.append(el('h3', { class: 'ssec' }, `今週の報酬（いまの参加者 ${R.players}人の場合。月曜0時の順位で配られます）`),
-      el('p', { class: 'note' }, `報酬は参加者の人数で変わります。いまは量が ${Math.round(sc.mul * 100)}%、部品は最高で${RARITY_JA_MAX(sc.maxPart)}まで（参加者が20人以上で最大）。`));
+      el('p', { class: 'note' }, `報酬は参加者の人数で変わります。いまは量が ${Math.round(sc.mul * 100)}%、部品は最高で${RARITY_JA_MAX(sc.maxPart)}まで（参加者が20人以上で最大）。スキンは参加者6人以上の週に上位10%まで、1位の部品2つは20人以上の週にもらえます。`));
     const tb = el('div', { class: 'rtable' });
     const myTier = R.me.rank ? tierOf(R.me.rank, n) : -1;
     TIERS.forEach((t, i) => {
@@ -84,7 +86,9 @@ export function renderRank() {
       if (i > 0 && (first > n || tierOf(first, n) !== i)) return;     // 人数が少なくてこの段がない
       const lastRank = i === 0 ? 1 : i === TIERS.length - 1 ? n : Math.ceil(n * t.top);
       tb.append(el('div', { class: 'rrew' + (i === myTier ? ' mine' : '') }, el('div', { class: 'rrh' }, el('b', {}, `${t.label}${first === lastRank ? `（${first}位）` : `（${first}〜${lastRank}位）`}`), el('span', { class: 'rp' }, `${rw.credits} cr`)),
-        itemsEl(rw.items), rw.part !== undefined ? el('p', { class: 'note', style: `color:${RARITY_COLOR[rw.part]}` }, `＋ 部品1つ（${RARITY[rw.part]}確定）`) : null,
+        itemsEl(rw.items), rw.part !== undefined ? el('p', { class: 'note', style: `color:${RARITY_COLOR[rw.part]}` }, `＋ 部品${rw.parts ?? 1}つ（${RARITY[rw.part]}確定・新しい部品も出ます）`) : null,
+        el('p', { class: 'note', style: 'color:#7fd1ff' }, `＋ 経験値 ${rw.xp}`),
+        rw.skinTier !== undefined ? el('p', { class: 'note', style: 'color:#c77dff' }, `＋ スキン1つ（${TIER_JA[rw.skinTier]}以上の柄・持っていないもの優先）`) : null,
         i === myTier ? el('p', { class: 'note', style: 'color:#ffb547' }, 'いまのあなたの順位') : null));
     });
     const guide = el('div', { class: 'rguide' }, el('b', {}, '参加者の人数と報酬の大きさ'),
