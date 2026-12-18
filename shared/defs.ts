@@ -52,12 +52,29 @@ export interface ItemDef {
   part?: PartKind; rearOnly?: boolean; desc?: string; stats?: PartStats; buy?: number;  // part = 部品の種類、buy = 店で買える値段
   /** 1つずつの部品だけ: レアリティ(0コモン〜4レジェンダリー)と、性能ごとの個体値(0〜100) */
   rarity?: number; iv?: Partial<Record<keyof PartStats, number>>; base?: string;
+  /** 使うアイテム（修理キット・燃料缶など）。持ち物から使うと効果が出る */
+  use?: { kind: 'heal' | 'fuel' | 'shield' | 'energy'; amount: number };
 }
 export interface PartStats {
   dmg?: number; cd?: number; speed?: number; spread?: number; life?: number; ammo?: string;
-  kind?: 'bullet' | 'missile' | 'mine' | 'emp' | 'flare' | 'barrier'; aim?: boolean; guard?: number;
+  kind?: 'bullet' | 'missile' | 'mine' | 'emp' | 'flare' | 'barrier' | 'armor' | 'pd' | 'hull'; aim?: boolean; guard?: number;
   addSpeed?: number; boost?: number; drain?: number; shield?: number; radius?: number;
   addCargo?: number; addBank?: number; addTank?: number; addSlots?: number; addBankSlots?: number; addTankSlots?: number; radar?: number; turnMul?: number; addEquipKg?: number;
+  // ---- 弾の特徴 ----
+  /** 1回に出る弾の数。twin なら平行に並べる、そうでなければ扇形に広げる */ pellets?: number; twin?: boolean;
+  /** 貫通して当たる数 */ pierce?: number; /** 当たる・届くと爆発する範囲 */ aoe?: number;
+  /** 当たると止める秒 */ stunHit?: number; /** 当たった相手から近くの敵へ連鎖する数 */ chain?: number;
+  // ---- 防御 ----
+  /** バリアの耐久（標準70） */ shieldHp?: number; /** 受けたダメージの一部を相手へ返す割合 */ reflect?: number; /** 防いだダメージの一部をブーストのエネルギーにする割合 */ absorb?: number;
+  /** 最大HPを増やす */ addHp?: number;
+  // ---- 機動 ----
+  /** 燃料のもち（倍） */ fuelMul?: number; /** 加速（倍） */ accelMul?: number; /** ブーストのエネルギー回復（倍） */ enRegen?: number;
+  /** ブーストを押した瞬間に飛び出す速さ（ブリンク） */ dash?: number;
+  // ---- カスタム ----
+  /** 自動砲塔: 1発の威力・間隔・射程 */ autoDmg?: number; autoCd?: number; autoRange?: number;
+  /** 攻撃を受けていない時のHP回復（毎秒） */ regen?: number; /** 近くのドロップ品を自動で回収する範囲 */ magnet?: number;
+  /** 武器の威力（倍） */ dmgMul?: number; /** 武器の連射間隔（倍。小さいほど速い） */ rofMul?: number;
+  /** 追跡ミサイルに狙われにくくなる（この距離より近い時だけ狙われる） */ jam?: number; /** 落とし物の部品のレアリティが上がりやすい */ luck?: number;
 }
 
 export const ITEMS: Record<string, ItemDef> = {
@@ -117,6 +134,69 @@ export const ITEMS: Record<string, ItemDef> = {
   cus_turn: { id: 'cus_turn', name: '旋回モジュール', weight: PART_KG, price: 90, buy: 1050, part: 'cus', desc: '旋回UP：機首の向きを変える速さ×1.6', stats: { turnMul: 1.6 } },
   cus_load: { id: 'cus_load', name: '重量限界拡張', weight: PART_KG, price: 110, buy: 1190, part: 'cus', desc: '重量限界UP：装備できる重さ+3kg', stats: { addEquipKg: 3 } },
   chip_radar: { id: 'chip_radar', name: '索敵モジュール', weight: PART_KG, price: 70, part: 'cus', desc: 'レーダーの範囲が2倍', stats: { radar: 2 } },
+  // ===== 追加の攻撃部品（Brawl Stars・Everspace 2・Nova Drift・Starblast などを参考） =====
+  shotgun: { id: 'shotgun', name: '散弾砲', weight: PART_KG, price: 110, part: 'atk', desc: '6発の散弾を扇形に撃つ。近いほど強い（Brawl Stars のショットガン・Everspace 2 のスキャッターガン）',
+    stats: { kind: 'bullet', pellets: 6, dmg: 5, cd: 0.75, speed: 850, spread: 0.32, life: 0.42 } },
+  twin_laser: { id: 'twin_laser', name: 'ツインレーザー', weight: PART_KG, price: 120, part: 'atk', desc: '2本のレーザーを平行に撃つ（Starblast の連装）',
+    stats: { kind: 'bullet', pellets: 2, twin: true, dmg: 6, cd: 0.15, speed: 950, spread: 0.01, life: 0.9 } },
+  railgun: { id: 'railgun', name: 'レールガン', weight: PART_KG, price: 180, part: 'atk', desc: '遠くまで一瞬で届き、3体まで貫通する重い一撃（Everspace 2・Nova Drift）',
+    stats: { kind: 'bullet', pierce: 3, dmg: 42, cd: 1.5, speed: 2100, spread: 0, life: 0.75 } },
+  flak: { id: 'flak', name: 'フラック砲', weight: PART_KG, price: 140, part: 'atk', desc: '当たるか届くと炸裂し、周りもまとめて傷つける（Everspace 2・Nova Drift のフラック）',
+    stats: { kind: 'bullet', aoe: 110, dmg: 12, cd: 0.7, speed: 800, spread: 0.04, life: 0.55 } },
+  plasma_cannon: { id: 'plasma_cannon', name: 'プラズマ砲', weight: PART_KG, price: 170, part: 'atk', desc: '遅いが大きなプラズマ弾。当たると爆発する',
+    stats: { kind: 'bullet', aoe: 75, dmg: 30, cd: 1.1, speed: 520, spread: 0, life: 1.2 } },
+  ion_blaster: { id: 'ion_blaster', name: 'イオンブラスター', weight: PART_KG, price: 150, part: 'atk', desc: '当てた相手の武器とブーストを一瞬止める（Everspace のショックライフル）',
+    stats: { kind: 'bullet', stunHit: 0.3, dmg: 6, cd: 0.22, speed: 950, spread: 0.03, life: 0.8 } },
+  tesla: { id: 'tesla', name: 'テスラコイル', weight: PART_KG, price: 160, part: 'atk', desc: '射程は短いが、当たると近くの敵へ3回まで電撃が飛び移る',
+    stats: { kind: 'bullet', chain: 3, dmg: 9, cd: 0.4, speed: 1400, spread: 0.05, life: 0.32 } },
+  pulse_beam: { id: 'pulse_beam', name: 'パルスビーム', weight: PART_KG, price: 130, part: 'atk', desc: 'とても速い短射程のビームを連射。1体貫通（Everspace 2 のパルスレーザー）',
+    stats: { kind: 'bullet', pierce: 1, dmg: 5, cd: 0.07, speed: 1900, spread: 0.01, life: 0.28 } },
+  flamethrower: { id: 'flamethrower', name: '火炎放射器', weight: PART_KG, price: 120, part: 'atk', desc: 'すぐ前を焼き払う。2体まで貫通',
+    stats: { kind: 'bullet', pierce: 2, dmg: 3, cd: 0.05, speed: 480, spread: 0.22, life: 0.3 } },
+  swarm: { id: 'swarm', name: 'スウォームミサイル', weight: PART_KG, price: 160, part: 'atk', desc: '小さな追跡ミサイルを3発まとめて撃つ。追跡ミサイル弾を1つ使う（Space Arena のハイドラ）',
+    stats: { kind: 'missile', pellets: 3, dmg: 11, cd: 1.4, speed: 470, life: 2.2, ammo: 'ammo_missile' } },
+  torpedo: { id: 'torpedo', name: '魚雷', weight: PART_KG, price: 200, part: 'atk', desc: '遅いがとても重い追跡弾。当たると大爆発。魚雷弾を使う（Starblast の魚雷）',
+    stats: { kind: 'missile', aoe: 130, dmg: 70, cd: 3, speed: 330, life: 3.5, ammo: 'ammo_torpedo' } },
+  // ===== 追加の防御部品 =====
+  barrier_hi: { id: 'barrier_hi', name: '重バリア', weight: PART_KG, price: 220, part: 'def', desc: '軽減55%・耐久110の分厚いバリア。割れると30秒攻撃を受けなければ回復',
+    stats: { kind: 'barrier', guard: 0.55, shieldHp: 110 } },
+  reflect_shield: { id: 'reflect_shield', name: '反射シールド', weight: PART_KG, price: 210, part: 'def', desc: '軽減35%。受けたダメージの30%を撃った相手へ返す（Nova Drift の反射シールド）',
+    stats: { kind: 'barrier', guard: 0.35, reflect: 0.3 } },
+  absorb_shield: { id: 'absorb_shield', name: '吸収シールド', weight: PART_KG, price: 190, part: 'def', desc: '軽減30%。防いだダメージをブーストのエネルギーに変える',
+    stats: { kind: 'barrier', guard: 0.3, absorb: 1.5 } },
+  armor_plate: { id: 'armor_plate', name: '複合装甲', weight: PART_KG, price: 150, part: 'def', desc: '軽減25%。バリアと違って割れない（Everspace 2 の装甲）',
+    stats: { kind: 'armor', guard: 0.25 } },
+  pd_laser: { id: 'pd_laser', name: '迎撃レーザー', weight: PART_KG, price: 170, part: 'def', desc: '近づいたミサイル・地雷を4秒ごとに1つ撃ち落とす。どの防御枠でも（Starsector のPD・Everspace 2 のミサイル防御）',
+    stats: { kind: 'pd', cd: 4, radius: 420 } },
+  hull_plate: { id: 'hull_plate', name: '船体補強材', weight: PART_KG, price: 120, part: 'def', desc: '最大HP+30',
+    stats: { kind: 'hull', addHp: 30 } },
+  // ===== 追加のエンジン =====
+  engine_light: { id: 'engine_light', name: '軽量エンジン', weight: 0.5, price: 90, part: 'engine', desc: '巡航速度+70。重さが半分', stats: { addSpeed: 70 } },
+  engine_eco: { id: 'engine_eco', name: '省燃費エンジン', weight: PART_KG, price: 100, part: 'engine', desc: '巡航速度+45。燃料のもち×1.8', stats: { addSpeed: 45, fuelMul: 1.8 } },
+  engine_vector: { id: 'engine_vector', name: 'ベクタースラスター', weight: PART_KG, price: 130, part: 'engine', desc: '巡航速度+75。旋回×1.35', stats: { addSpeed: 75, turnMul: 1.35 } },
+  engine_accel: { id: 'engine_accel', name: '高加速エンジン', weight: PART_KG, price: 130, part: 'engine', desc: '巡航速度+70。加速と減速×1.7（すばやく向きを変えられる）', stats: { addSpeed: 70, accelMul: 1.7 } },
+  engine_ion: { id: 'engine_ion', name: 'イオンドライブ', weight: PART_KG, price: 220, part: 'engine', desc: '巡航速度+160。ただし燃料のもち×0.65', stats: { addSpeed: 160, fuelMul: 0.65 } },
+  // ===== 追加のブースター =====
+  booster_eco: { id: 'booster_eco', name: '省エネブースター', weight: PART_KG, price: 90, part: 'booster', desc: 'ブースト×1.55。エネルギーの消費がとても少ない', stats: { boost: 1.55, drain: 22 } },
+  booster_long: { id: 'booster_long', name: '持久ブースター', weight: PART_KG, price: 120, part: 'booster', desc: 'ブースト×1.8。エネルギー回復×1.4', stats: { boost: 1.8, drain: 32, enRegen: 1.4 } },
+  booster_after: { id: 'booster_after', name: 'アフターバーナー', weight: PART_KG, price: 200, part: 'booster', desc: 'ブースト×2.35。エネルギーをすぐ使い切る', stats: { boost: 2.35, drain: 75 } },
+  booster_blink: { id: 'booster_blink', name: 'ブリンクドライブ', weight: PART_KG, price: 230, part: 'booster', desc: 'ブーストを押すと、進んでいる方向へ一瞬で飛び出す（エネルギー40。Nova Drift のブリンク）', stats: { dash: 1300 } },
+  // ===== 追加のカスタム部品 =====
+  cus_turret: { id: 'cus_turret', name: '自動砲塔', weight: PART_KG, price: 180, part: 'cus', desc: '近くの敵を自動で撃つ小さな砲塔（Diep.io のオート砲・Starsector の自動砲台）', stats: { autoDmg: 6, autoCd: 0.5, autoRange: 600 } },
+  cus_regen: { id: 'cus_regen', name: '自己修復ナノマシン', weight: PART_KG, price: 170, part: 'cus', desc: '5秒攻撃を受けていないとHPが毎秒3回復（Everspace のナノボット）', stats: { regen: 3 } },
+  cus_magnet: { id: 'cus_magnet', name: '回収マグネット', weight: PART_KG, price: 120, part: 'cus', desc: '近く（220）のドロップ品を自動で回収（Everspace 2 のトラクタービーム）', stats: { magnet: 220 } },
+  cus_amp: { id: 'cus_amp', name: '火力増幅器', weight: PART_KG, price: 160, part: 'cus', desc: '全武器の威力×1.15', stats: { dmgMul: 1.15 } },
+  cus_overclock: { id: 'cus_overclock', name: '火器オーバークロック', weight: PART_KG, price: 160, part: 'cus', desc: '全武器の連射間隔×0.85（速く撃てる）', stats: { rofMul: 0.85 } },
+  cus_energy: { id: 'cus_energy', name: 'エネルギー増幅器', weight: PART_KG, price: 110, part: 'cus', desc: 'ブーストのエネルギー回復×1.6', stats: { enRegen: 1.6 } },
+  cus_jammer: { id: 'cus_jammer', name: 'ジャマー', weight: PART_KG, price: 140, part: 'cus', desc: '追跡ミサイルに狙われにくい（250より近づかれるまで追われない）', stats: { jam: 250 } },
+  cus_salvage: { id: 'cus_salvage', name: 'サルベージスキャナ', weight: PART_KG, price: 150, part: 'cus', desc: '敵の落とし物の部品が、高いレアリティになりやすい', stats: { luck: 0.8 } },
+  // ===== 使うアイテム（持ち物から使う。Everspace 2 のナノボット・燃料などを参考） =====
+  ammo_torpedo: { id: 'ammo_torpedo', name: '魚雷弾', weight: 0.6, price: 15, buy: 95 },
+  repair_kit: { id: 'repair_kit', name: '修理キット', weight: 0.3, price: 12, buy: 90, desc: '使うとHPを40回復', use: { kind: 'heal', amount: 40 } },
+  repair_kit_l: { id: 'repair_kit_l', name: '大型修理キット', weight: 0.5, price: 35, buy: 260, desc: '使うとHPを全回復', use: { kind: 'heal', amount: 9999 } },
+  fuel_can: { id: 'fuel_can', name: '燃料缶', weight: 0.4, price: 10, buy: 70, desc: '使うと燃料を35%補給（積んでいる燃料の量まで）', use: { kind: 'fuel', amount: 35 } },
+  shield_cell: { id: 'shield_cell', name: 'シールドセル', weight: 0.2, price: 30, buy: 220, desc: '使うと割れたバリアもすぐ全回復', use: { kind: 'shield', amount: 1 } },
+  energy_cell: { id: 'energy_cell', name: 'エネルギーセル', weight: 0.2, price: 10, buy: 75, desc: '使うとブーストのエネルギーが満タン', use: { kind: 'energy', amount: 100 } },
   // 拡張チップ（持ち物欄を広げる。3枠。機体の重量限界には数えない）
   chip_bank_slot: { id: 'chip_bank_slot', name: 'メモリーバンク スロット拡張', weight: 0.1, price: 100, buy: 1155, part: 'chip', desc: 'メモリーバンク +2マス', stats: { addBankSlots: 2 } },
   chip_bank_kg: { id: 'chip_bank_kg', name: 'メモリーバンク 重量UP', weight: 0.1, price: 100, buy: 1155, part: 'chip', desc: 'メモリーバンク +2.5kg', stats: { addBank: 2.5 } },
@@ -167,6 +247,51 @@ export const RECIPES: Recipe[] = [
   { id: 'cus_turn', out: 'cus_turn', n: 1, need: { servo: 4, circuit: 2, bio_polymer: 2 } },
   { id: 'cus_load', out: 'cus_load', n: 1, need: { titan_plate: 4, servo: 2, core_chip: 1 } },
   { id: 'chip_radar', out: 'chip_radar', n: 1, need: { focus_lens: 2, quantum_proc: 1 } },
+  // 追加の攻撃
+  { id: 'shotgun', out: 'shotgun', n: 1, need: { servo: 2, alloy: 10, titan_plate: 2 } },
+  { id: 'twin_laser', out: 'twin_laser', n: 1, need: { focus_lens: 2, circuit: 3, power_cell: 2 } },
+  { id: 'railgun', out: 'railgun', n: 1, need: { focus_lens: 3, quantum_proc: 1, titan_plate: 4, power_cell: 4 } },
+  { id: 'flak', out: 'flak', n: 1, need: { servo: 3, titan_plate: 3, power_cell: 2, scrap: 6 } },
+  { id: 'plasma_cannon', out: 'plasma_cannon', n: 1, need: { plasma_gel: 8, focus_lens: 2, power_cell: 4, servo: 2 } },
+  { id: 'ion_blaster', out: 'ion_blaster', n: 1, need: { power_cell: 4, copper_wire: 8, circuit: 3 } },
+  { id: 'tesla', out: 'tesla', n: 1, need: { copper_wire: 12, power_cell: 5, quantum_proc: 1 } },
+  { id: 'pulse_beam', out: 'pulse_beam', n: 1, need: { focus_lens: 3, circuit: 4, power_cell: 3 } },
+  { id: 'flamethrower', out: 'flamethrower', n: 1, need: { plasma_gel: 6, alloy: 8, servo: 1 } },
+  { id: 'swarm', out: 'swarm', n: 1, need: { servo: 3, circuit: 5, titan_plate: 3, power_cell: 3 } },
+  { id: 'torpedo', out: 'torpedo', n: 1, need: { boss_core: 1, servo: 3, titan_plate: 4, quantum_proc: 1 } },
+  { id: 'ammo_torpedo', out: 'ammo_torpedo', n: 2, need: { titan_plate: 1, power_cell: 1, plasma_gel: 2 } },
+  // 追加の防御
+  { id: 'barrier_hi', out: 'barrier_hi', n: 1, need: { shield_emitter: 3, titan_plate: 4, quantum_proc: 1, boss_core: 1 } },
+  { id: 'reflect_shield', out: 'reflect_shield', n: 1, need: { shield_emitter: 2, focus_lens: 3, quantum_proc: 1 } },
+  { id: 'absorb_shield', out: 'absorb_shield', n: 1, need: { shield_emitter: 2, power_cell: 5, circuit: 2 } },
+  { id: 'armor_plate', out: 'armor_plate', n: 1, need: { titan_plate: 6, alloy: 8 } },
+  { id: 'pd_laser', out: 'pd_laser', n: 1, need: { focus_lens: 2, servo: 2, circuit: 3 } },
+  { id: 'hull_plate', out: 'hull_plate', n: 1, need: { titan_plate: 4, alloy: 6, bio_polymer: 2 } },
+  // 追加のエンジン・ブースター
+  { id: 'engine_light', out: 'engine_light', n: 1, need: { servo: 2, alloy: 4, bio_polymer: 3 } },
+  { id: 'engine_eco', out: 'engine_eco', n: 1, need: { servo: 2, power_cell: 3, bio_polymer: 3 } },
+  { id: 'engine_vector', out: 'engine_vector', n: 1, need: { servo: 4, titan_plate: 2, circuit: 2 } },
+  { id: 'engine_accel', out: 'engine_accel', n: 1, need: { servo: 4, power_cell: 3, titan_plate: 2 } },
+  { id: 'engine_ion', out: 'engine_ion', n: 1, need: { boss_core: 1, quantum_proc: 1, power_cell: 5, titan_plate: 3 } },
+  { id: 'booster_eco', out: 'booster_eco', n: 1, need: { servo: 1, power_cell: 3, bio_polymer: 2 } },
+  { id: 'booster_long', out: 'booster_long', n: 1, need: { servo: 2, power_cell: 4, circuit: 2 } },
+  { id: 'booster_after', out: 'booster_after', n: 1, need: { boss_core: 1, plasma_gel: 6, power_cell: 4, titan_plate: 2 } },
+  { id: 'booster_blink', out: 'booster_blink', n: 1, need: { quantum_proc: 2, shield_emitter: 1, power_cell: 4 } },
+  // 追加のカスタム
+  { id: 'cus_turret', out: 'cus_turret', n: 1, need: { servo: 3, circuit: 3, focus_lens: 1, alloy: 6 } },
+  { id: 'cus_regen', out: 'cus_regen', n: 1, need: { bio_polymer: 6, quantum_proc: 1, power_cell: 2 } },
+  { id: 'cus_magnet', out: 'cus_magnet', n: 1, need: { copper_wire: 10, power_cell: 2, alloy: 4 } },
+  { id: 'cus_amp', out: 'cus_amp', n: 1, need: { quantum_proc: 1, focus_lens: 2, power_cell: 3 } },
+  { id: 'cus_overclock', out: 'cus_overclock', n: 1, need: { quantum_proc: 1, servo: 2, circuit: 3 } },
+  { id: 'cus_energy', out: 'cus_energy', n: 1, need: { power_cell: 5, copper_wire: 4 } },
+  { id: 'cus_jammer', out: 'cus_jammer', n: 1, need: { circuit: 4, copper_wire: 6, core_chip: 1 } },
+  { id: 'cus_salvage', out: 'cus_salvage', n: 1, need: { quantum_proc: 1, focus_lens: 1, core_chip: 2 } },
+  // 使うアイテム
+  { id: 'repair_kit', out: 'repair_kit', n: 2, need: { bio_polymer: 1, alloy: 1 } },
+  { id: 'repair_kit_l', out: 'repair_kit_l', n: 1, need: { bio_polymer: 3, servo: 1, power_cell: 1 } },
+  { id: 'fuel_can', out: 'fuel_can', n: 2, need: { plasma_gel: 1, alloy: 1 } },
+  { id: 'shield_cell', out: 'shield_cell', n: 1, need: { shield_emitter: 1, power_cell: 1 } },
+  { id: 'energy_cell', out: 'energy_cell', n: 2, need: { power_cell: 1, ore_crystal: 2 } },
   // 拡張チップ
   { id: 'chip_bank_slot', out: 'chip_bank_slot', n: 1, need: { quantum_proc: 1, circuit: 3 } },
   { id: 'chip_bank_kg', out: 'chip_bank_kg', n: 1, need: { titan_plate: 3, core_chip: 1 } },
@@ -207,6 +332,21 @@ const ROLL: Partial<Record<keyof PartStats, { ja: string; f: (base: number, q: n
   addCargo: { ja: '保管庫の重さ', f: (b, q) => Math.round(b * (0.7 + 0.6 * q) * 2) / 2, unit: 'kg' },
   addBank: { ja: 'メモリーバンクの重さ', f: (b, q) => Math.round(b * (0.7 + 0.6 * q) * 2) / 2, unit: 'kg' },
   addTank: { ja: '貯蔵タンクの重さ', f: (b, q) => Math.round(b * (0.7 + 0.6 * q) * 2) / 2, unit: 'kg' },
+  shieldHp: { ja: 'バリアの耐久', f: (b, q) => Math.round(b * (0.8 + 0.4 * q)) },
+  reflect: { ja: '反射', f: (b, q) => Math.round(b * (0.75 + 0.5 * q) * 100) / 100 },
+  absorb: { ja: 'エネルギー吸収', f: (b, q) => Math.round(b * (0.75 + 0.5 * q) * 100) / 100 },
+  addHp: { ja: '最大HP', f: (b, q) => Math.round(b * (0.7 + 0.6 * q)), int: true },
+  fuelMul: { ja: '燃料のもち', f: (b, q) => Math.round(b * (0.9 + 0.2 * q) * 100) / 100, unit: '倍' },
+  accelMul: { ja: '加速', f: (b, q) => Math.round((1 + (b - 1) * (0.7 + 0.6 * q)) * 100) / 100, unit: '倍' },
+  enRegen: { ja: 'エネルギー回復', f: (b, q) => Math.round((1 + (b - 1) * (0.7 + 0.6 * q)) * 100) / 100, unit: '倍' },
+  dash: { ja: '飛び出す速さ', f: (b, q) => Math.round(b * (0.85 + 0.3 * q)) },
+  autoDmg: { ja: '自動砲塔の威力', f: (b, q) => Math.round(b * (0.8 + 0.5 * q) * 10) / 10 },
+  regen: { ja: 'HP回復（毎秒）', f: (b, q) => Math.round(b * (0.7 + 0.6 * q) * 10) / 10 },
+  magnet: { ja: '回収範囲', f: (b, q) => Math.round(b * (0.8 + 0.4 * q)) },
+  dmgMul: { ja: '威力', f: (b, q) => Math.round((1 + (b - 1) * (0.6 + 0.8 * q)) * 100) / 100, unit: '倍' },
+  rofMul: { ja: '連射間隔', f: (b, q) => Math.round((1 - (1 - b) * (0.6 + 0.8 * q)) * 100) / 100, unit: '倍', lowGood: true },
+  luck: { ja: 'レア運', f: (b, q) => Math.round(b * (0.7 + 0.6 * q) * 100) / 100 },
+  aoe: { ja: '爆発範囲', f: (b, q) => Math.round(b * (0.85 + 0.3 * q)) },
   radar: { ja: 'レーダー範囲', f: (b, q) => Math.round((1 + (b - 1) * (0.7 + 0.6 * q)) * 100) / 100, unit: '倍' },
 };
 export const STAT_JA = ROLL;
@@ -249,6 +389,9 @@ export const itemName = (id: string) => item(id)?.name ?? id;
 export const kg = (c: Cargo) => Math.round(Object.entries(c).reduce((w, [k, n]) => w + (item(k)?.weight ?? 1) * n, 0) * 100) / 100;
 export const fuelKg = (fuelPct: number) => Math.round(fuelPct * FUEL_KG) / 100;
 export const isAmmo = (def: string) => def.startsWith('ammo_');
+/** 使うアイテム（修理キットなど） */
+export const isUsable = (def: string) => !!ITEMS[baseOf(def)]?.use;
+export const USABLE = ['repair_kit', 'repair_kit_l', 'fuel_can', 'shield_cell', 'energy_cell'] as const;
 
 /** 1マスに重ねられる数。部品とチップは1個ずつ */
 export const stackOf = (def: string) => (item(def)?.part ? 1 : 20);
@@ -268,13 +411,13 @@ export const BOX_SLOTS = 15;      // ハザードに置く保管箱のマス
 export const MAX_BOXES = 3;       // 1人が置ける保管箱の数
 export const BOX_REVEAL_MIN = 5;  // 攻撃されて偽装が解けてから、中身が誰でも回収できるようになるまで（分）
 /** トレーディングポストの日替わりショップ。日本時間の0時に入れ替わる。基本の品は毎日ある */
-export const SHOP_ALWAYS = ['ammo_missile', 'ammo_mine', 'laser_mk1', 'engine_std', 'booster_std', 'flare'];
+export const SHOP_ALWAYS = ['ammo_missile', 'ammo_mine', 'ammo_torpedo', 'repair_kit', 'fuel_can', 'energy_cell', 'laser_mk1', 'engine_std', 'booster_std', 'flare'];
 export const shopDay = (now = Date.now()) => Math.floor((now + 9 * 3600_000) / 86400_000);
 export const shopPrice = (def: string) => ITEMS[def]?.buy ?? Math.round((ITEMS[def]?.price ?? 0) * 10);   // 店は高め（売値の約10倍）
 export function dailyShop(day = shopDay()): string[] {
   const pool = Object.values(ITEMS).filter(i => i.part && !SHOP_ALWAYS.includes(i.id) && i.price > 0).map(i => i.id).sort();
   let s = day * 2654435761 >>> 0; const pick: string[] = [];
-  while (pick.length < 4 && pool.length) { s = (s * 1103515245 + 12345) >>> 0; pick.push(pool.splice(s % pool.length, 1)[0]); }
+  while (pick.length < 6 && pool.length) { s = (s * 1103515245 + 12345) >>> 0; pick.push(pool.splice(s % pool.length, 1)[0]); }
   return [...SHOP_ALWAYS, ...pick];
 }
 
@@ -285,6 +428,10 @@ export interface ShipStats {
   /** 方向ごとのダメージ軽減（0前 1右 2後ろ 3左） */ guard: number[]; flare: boolean;
   /** シールドの耐久（これだけダメージを受けると割れる。バリア1つにつき SHIELD_HP） */ shield: number;
   /** 燃料のもち（レベルで少しだけ上がる）。消費量をこれで割る */ fuelEff: number;
+  /** 防御枠ごとの種類（バリア・装甲など）。0前 1右 2後ろ 3左 */ gkind: string[]; reflect: number[]; absorb: number[];
+  /** 加速の倍率・ブースト用エネルギーの回復の倍率・ブリンクの速さ */ accel: number; enRegen: number; dash: number;
+  /** 迎撃レーザー（間隔・範囲）。なければ 0 */ pdCd: number; pdR: number;
+  /** カスタム部品の効果 */ autoDmg: number; autoCd: number; autoRange: number; regen: number; magnet: number; dmgMul: number; rofMul: number; jam: number; luck: number;
 }
 /** 装備から性能を計算する。サーバーと画面の両方で使う。
  *  積荷の重さは区画ごとの上限だけで、速さには関係しない。装備の重さは「重量限界」（基本9kg）まで */
@@ -294,16 +441,27 @@ export function shipStats(eq: Equip, lv = 1): ShipStats {
   const mods = [...cus, ...CHIP_SLOTS.map(s => part(s)?.stats ?? {})];     // 持ち物欄の拡張はカスタムとチップの両方から
   const sum = (k: keyof PartStats) => mods.reduce((a, c) => a + ((c[k] as number) ?? 0), 0);
   const equipKg = Math.round(FRAME_SLOTS.reduce((w, s) => w + (part(s)?.weight ?? 0), 0) * 100) / 100;
-  const speed = FRAME.speed + (part('engine')?.stats?.addSpeed ?? 0);
+  const en = part('engine')?.stats ?? {};
+  const speed = FRAME.speed + (en.addSpeed ?? 0);
   const b = part('booster')?.stats ?? { boost: FRAME.boost, drain: FRAME.drain };
+  const defs = DIR_SLOT.map(s => part(s)?.stats ?? {});
+  const pd = defs.find(d => d.kind === 'pd');
+  const mul = (k: keyof PartStats) => cus.reduce((m, c) => m * ((c[k] as number) ?? 1), 1);
+  const mx = (k: keyof PartStats) => Math.max(0, ...cus.map(c => (c[k] as number) ?? 0));
   return {
-    hp: FRAME.hp + lvHp(lv), fuelEff: lvFuel(lv), speed, boostSpeed: speed * (b.boost ?? FRAME.boost), drain: b.drain ?? FRAME.drain,
-    turn: FRAME.turn * cus.reduce((m, c) => m * (c.turnMul ?? 1), 1),
+    hp: FRAME.hp + lvHp(lv) + defs.reduce((a, d) => a + (d.addHp ?? 0), 0), fuelEff: lvFuel(lv) * (en.fuelMul ?? 1), speed,
+    boostSpeed: b.dash ? speed : speed * (b.boost ?? FRAME.boost), drain: b.dash ? 0 : b.drain ?? FRAME.drain,
+    turn: FRAME.turn * cus.reduce((m, c) => m * (c.turnMul ?? 1), 1) * (en.turnMul ?? 1),
+    gkind: defs.map(d => d.kind ?? ''), reflect: defs.map(d => d.reflect ?? 0), absorb: defs.map(d => d.absorb ?? 0),
+    accel: en.accelMul ?? 1, enRegen: (b.enRegen ?? 1) * mul('enRegen'), dash: b.dash ?? 0,
+    pdCd: pd?.cd ?? 0, pdR: pd?.radius ?? 0,
+    autoDmg: mx('autoDmg'), autoCd: Math.max(0, ...cus.map(c => c.autoCd ?? 0)), autoRange: mx('autoRange'), regen: cus.reduce((a, c) => a + (c.regen ?? 0), 0), magnet: mx('magnet'),
+    dmgMul: mul('dmgMul'), rofMul: mul('rofMul'), jam: mx('jam'), luck: cus.reduce((a, c) => a + (c.luck ?? 0), 0),
     cargoCap: FRAME.cargoKg + sum('addCargo'), tankCap: FRAME.tankKg + sum('addTank'), bankCap: FRAME.bankKg + sum('addBank'),
     cargoSlots: FRAME.cargoSlots + sum('addSlots'), bankSlots: FRAME.bankSlots + sum('addBankSlots'), tankSlots: FRAME.tankSlots + sum('addTankSlots'),
     equipKg, equipCap: FRAME.equipKg + sum('addEquipKg'), radar: 20000 * Math.max(1, ...cus.map(c => c.radar ?? 1)),
     guard: DIR_SLOT.map(s => part(s)?.stats?.guard ?? 0), flare: part('defB')?.stats?.kind === 'flare',
-    shield: DIR_SLOT.filter(s => part(s)?.stats?.kind === 'barrier').length * SHIELD_HP,
+    shield: defs.reduce((a, d) => a + (d.kind === 'barrier' ? d.shieldHp ?? SHIELD_HP : 0), 0),
   };
 }
 

@@ -11,35 +11,62 @@ let tab = 'ship';
 export const menuOpen = () => !$('#menu').classList.contains('hide');
 
 /* ---------- お知らせ（ベル） ---------- */
-const NEWS = [
-  { t: 'v1.1', m: 'タイトル画面と格納庫を新しくしました。重さはkgで、区画ごとに上限があります。' },
-  { t: 'v1.1', m: '貯蔵タンクは弾薬と燃料で重さを分け合います。燃料を減らすと弾薬を多く積めます。' },
-  { t: 'v1.1', m: '拡張チップを2枚まで付けられるようになりました。' },
+/**
+ * 運営からのお知らせ（新しい順）。更新のたびに一番上へ足す。d = 日付
+ */
+const NEWS: { d: string; t: string; m: string[] }[] = [
+  { d: '2026-12-18', t: '部品とアイテムを大幅追加', m: [
+    '攻撃部品を11種追加: 散弾砲・ツインレーザー・レールガン（貫通）・フラック砲（炸裂）・プラズマ砲・イオンブラスター（相手を一瞬止める）・テスラコイル（連鎖）・パルスビーム・火炎放射器・スウォームミサイル・魚雷',
+    '防御部品を6種追加: 重バリア・反射シールド・吸収シールド・複合装甲（割れない）・迎撃レーザー（ミサイルと地雷を撃ち落とす）・船体補強材（HP+30）',
+    'エンジン5種・ブースター4種を追加（軽量・省燃費・ベクタースラスター・高加速・イオンドライブ／省エネ・持久・アフターバーナー・ブリンクドライブ）',
+    'カスタム部品を8種追加: 自動砲塔・自己修復ナノマシン・回収マグネット・火力増幅器・火器オーバークロック・エネルギー増幅器・ジャマー・サルベージスキャナ',
+    '使うアイテムを追加: 修理キット・大型修理キット・燃料缶・シールドセル・エネルギーセル（画面のボタン、PCは1〜4キー）',
+    '自分が置いた保管箱は、製作の時はどこにあっても材料として使えるようになりました（売る時は倉庫と持ち物だけ）',
+    '撃墜された時のロストボックスの場所と、消えるまでの時間を地図・ミニマップ・画面上に出すようにしました',
+    'ランキング・参加者一覧・チャットで、名前の横にレベルを出すようにしました',
+    '地図に自分でピン（5色）とスタンプ（宝箱・ボス・拠点など9種）を置けるようにしました。地図をタップして選びます。遠くのピンは自機の周りに矢印で出ます',
+    '撃墜ログを全員に共有: 誰が誰をどの武器で、どこで撃墜したかが画面右上に出ます（参加者一覧にも残ります）',
+    '撃墜後の復活までを10秒にしました',
+    'お知らせに日付を付け、過去の分も見返せるようにしました',
+  ] },
+  { d: '2026-12-18', t: '操作と回収', m: [
+    '操作方法を追加: PC マウス照準・マウス操縦、スマホ ツインスティック・タップ移動、自動射撃（正面の敵／止まると撃つ。PCは X キー）',
+    'ドロップ品と宝箱を開かずにまとめて回収するボタンを追加（PC は G キー）',
+    'iPhone のホーム画面アプリで端が見切れる時のために、設定 → 画面表示 に「画面の端の補正」を追加',
+  ] },
+  { d: '2026-12-17', t: 'スキンと軽量化', m: [
+    'スキンを全面的に作り直し、レア度ごとの特典（エフェクト・曳光弾・撃墜エフェクト・出撃ワープ・ミシックの進化）と輝く個体を追加',
+    'スキン画面を見やすく作り直し、物資保管倉庫を20マスに増やしました',
+    '画面の描画とサーバーを軽くし、通信とセキュリティを見直しました',
+  ] },
 ];
+const NEWS_ID = NEWS[0].d + NEWS[0].t;   // 新しいお知らせが来たらベルに印を出す
 const logKey = 'sf_log';
 const readLog = (): { at: number; m: string }[] => { try { return JSON.parse(localStorage.getItem(logKey) || '[]'); } catch { return []; } };
 function pushLog(m: string) {
-  try { const l = readLog(); l.unshift({ at: Date.now(), m }); localStorage.setItem(logKey, JSON.stringify(l.slice(0, 40))); localStorage.setItem('sf_unread', '1'); } catch { /* 保存できなくても続ける */ }
+  try { const l = readLog(); l.unshift({ at: Date.now(), m }); localStorage.setItem(logKey, JSON.stringify(l.slice(0, 150))); localStorage.setItem('sf_unread', '1'); } catch { /* 保存できなくても続ける */ }
   document.querySelectorAll('.bell').forEach(b => b.classList.add('dot'));
 }
+const fmtDate = (t: number) => new Date(t).toLocaleString('ja-JP', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
 export function renderNews() {
   const box = $('#newsBody'); box.textContent = '';
   box.append(el('h3', {}, '運営からのお知らせ'));
-  for (const n of NEWS) box.append(el('div', { class: 'nrow' }, el('b', {}, n.t), n.m));
+  for (const n of NEWS) box.append(el('div', { class: 'nnews' }, el('div', { class: 'nhead' }, el('time', {}, n.d.replace(/-/g, '/')), el('b', {}, n.t)), el('ul', {}, ...n.m.map(x => el('li', {}, x)))));
   box.append(el('h3', {}, 'あなたへのお知らせ'));
   const l = readLog();
-  if (!l.length) box.append(el('p', { class: 'note' }, 'まだありません。取引所での売買やコロシアムの結果などがここに残ります。'));
-  for (const x of l) box.append(el('div', { class: 'nrow' }, el('b', {}, new Date(x.at).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })), x.m));
-  try { localStorage.removeItem('sf_unread'); } catch { /* 無視 */ }
+  if (!l.length) box.append(el('p', { class: 'note' }, 'まだありません。取引所での売買・コロシアムの結果・撃墜・レベルアップ・実績・手に入れたスキンや部品などが、日時つきでここに残ります。'));
+  for (const x of l) box.append(el('div', { class: 'nrow' }, el('time', {}, fmtDate(x.at)), el('span', {}, x.m)));
+  try { localStorage.removeItem('sf_unread'); localStorage.setItem('sf_news_seen', NEWS_ID); } catch { /* 無視 */ }
   document.querySelectorAll('.bell').forEach(b => b.classList.remove('dot'));
 }
-export const hasUnread = () => { try { return !!localStorage.getItem('sf_unread'); } catch { return false; } };
+export const hasUnread = () => { try { return !!localStorage.getItem('sf_unread') || localStorage.getItem('sf_news_seen') !== NEWS_ID; } catch { return false; } };
 
 export function feed(text: string, kind: '' | 'ok' | 'bad' | 'chat' = '') {
   const f = $('#feed'), d = el('div', { class: kind }, text); f.prepend(d);
   while (f.children.length > 6) f.lastElementChild!.remove();
   setTimeout(() => { d.style.opacity = '0'; setTimeout(() => d.remove(), 700); }, kind === 'chat' ? 9000 : 5000);
-  if (kind === 'ok' && /売れた|勝利|敗北|引き分け/.test(text)) pushLog(text);
+  // あとで見返せるように、大事な知らせは日時つきで残す
+  if (kind !== 'chat' && /売れた|買われた|勝利|敗北|引き分け|撃墜|レベル|実績|スキン|部品を落とした|部品を手に入れた|報酬|ロストボックス|保管箱|持っていった/.test(text)) pushLog(text);
 }
 
 /* ---------- 共通の部品 ---------- */
@@ -72,18 +99,18 @@ export function closeSheet() { $('#sheet').classList.add('hide'); }
 const FAB_CATS: [string, string, (d: string) => boolean][] = [
   ['all', 'すべて', () => true], ['atk', '攻撃', d => ITEMS[d].part === 'atk'], ['def', '防御', d => ITEMS[d].part === 'def'],
   ['move', 'エンジン・ブースター', d => ITEMS[d].part === 'engine' || ITEMS[d].part === 'booster'], ['cus', 'カスタム', d => ITEMS[d].part === 'cus'],
-  ['chip', '拡張チップ', d => ITEMS[d].part === 'chip'], ['mat', '素材・弾薬', d => !ITEMS[d].part],
+  ['chip', '拡張チップ', d => ITEMS[d].part === 'chip'], ['use', '使うアイテム', d => !!ITEMS[d].use], ['mat', '素材・弾薬', d => !ITEMS[d].part && !ITEMS[d].use],
 ];
 let fabCat = 'all';
 const KIND_COLOR: Record<string, string> = { atk: '#ff7a6e', def: '#7fd4ff', cus: '#c9a8ff', engine: '#ffbe5a', booster: '#ffbe5a', chip: '#5be37d' };
 /** 材料の持っている数（倉庫＋戦利品・物資保管庫＋メモリーバンク） */
 function haveOf(d: string) {
-  const y = S.you, st0 = S.prof.storage[d] ?? 0, c = y?.cargo[d] ?? 0, b = y?.safeHold[d] ?? 0;
-  return { all: st0 + c + b, st: st0, hand: c + b };
+  const y = S.you, st0 = S.prof.storage[d] ?? 0, c = y?.cargo[d] ?? 0, b = y?.safeHold[d] ?? 0, bx = S.prof.boxItems?.[d] ?? 0;
+  return { all: st0 + c + b + bx, st: st0, hand: c + b, box: bx };
 }
 function renderFab(body: HTMLElement) {
   const odds = rarityOdds(1);
-  body.append(el('p', { class: 'note' }, '材料は 物資保管倉庫 → 戦利品・物資保管庫 → メモリーバンク の順に使います。できた物は倉庫へ（いっぱいなら戦利品・物資保管庫へ）。部品は作ったときにレアリティと個体値が決まります。'),
+  body.append(el('p', { class: 'note' }, '材料は 物資保管倉庫 → 自分が置いた保管箱（どこにあってもつながっています）→ 戦利品・物資保管庫 → メモリーバンク の順に使います。できた物は倉庫へ（いっぱいなら戦利品・物資保管庫へ）。部品は作ったときにレアリティと個体値が決まります。'),
     el('div', { class: 'odds' }, ...RARITY.map((r, i) => el('span', { style: `color:${RARITY_COLOR[i]}` }, `${r} ${odds[i]}%`))));
   const chips = el('div', { class: 'fabcats' });
   for (const [k, label] of FAB_CATS) chips.append(el('button', { class: k === fabCat ? 'on' : '', onclick: () => { fabCat = k; renderMenu(); } }, label));
@@ -94,7 +121,7 @@ function renderFab(body: HTMLElement) {
     const it = ITEMS[r.out], times = (k: number) => Object.entries(r.need).every(([d, n]) => haveOf(d).all >= n * k);
     const mats = el('div', { class: 'mats' }, ...Object.entries(r.need).map(([d, n]) => {
       const h = haveOf(d), ok = h.all >= n;
-      return el('span', { class: 'mat' + (ok ? '' : ' short'), title: `${itemName(d)}: 倉庫${h.st}・手持ち${h.hand}` }, el('img', { src: icon(d, itemName(d)), alt: '' }),
+      return el('span', { class: 'mat' + (ok ? '' : ' short'), title: `${itemName(d)}: 倉庫${h.st}・保管箱${h.box}・手持ち${h.hand}` }, el('img', { src: icon(d, itemName(d)), alt: '' }),
         el('span', {}, itemName(d)), el('b', {}, `${h.all}/${n}`));
     }));
     const open = () => sheet(`${it.name}${r.n > 1 ? ` ×${r.n}` : ''}`, it.part ? `作るとレアリティと個体値が決まります（${RARITY.map((x, i) => `${x}${odds[i]}%`).join('・')}）。下は標準の性能です。` : '',

@@ -97,7 +97,7 @@ store.addCredits(A.acc, 3000);   // 店は高いので、テスト用にお金�
 { const today = dailyShop(), notToday = Object.keys(ITEMS).find(d => ITEMS[d].part && !today.includes(d))!;
   stn(A, { t: 'st', k: 'buy', def: notToday, n: 1 }); assert.equal(last('a', 'toast').ok, false);
   const c1 = store.account(A.acc).credits; stn(A, { t: 'st', k: 'buy', def: 'flare', n: 1 }); assert.equal(store.account(A.acc).credits, c1 - shopPrice('flare'));
-  assert.equal(today.length, 10); ok('ショップは日替わり（基本6品＋日替わり4品）。今日ない物は買えない');
+  assert.equal(today.length, 16); ok('ショップは日替わり（基本10品＋日替わり6品）。今日ない物は買えない');
   { const mm = last('a', 'made'); assert.equal(mm.why, 'buy'); assert.equal(mm.dest, 'storage'); assert.ok(mm.items[0][0].startsWith('flare~')); assert.ok(store.get(A.acc, 'storage')[mm.items[0][0]]);
     ok('買った部品のレアリティ・個体値を画面に送り、そのキーのまま倉庫に入る'); }
   { const st0 = store.get(A.acc, 'storage'); const filler: Record<string, number> = { ...st0 };
@@ -455,7 +455,7 @@ assert.ok(B.x > bx + 50, '再接続後、番号1からの操作が受け付け�
   assert.ok(A.x < rock.x - rock.r * 0.85 - 10, '小惑星をすり抜けた'); ok('小惑星は通れない');
   const b0 = w.space.bullets.length; (w as any).space.bullets.push({ kind: 2, id: 9e7, x: rock.x - rock.r - 30, y: rock.y, vx: 900, vy: 0, life: 1, owner: A.id, fromPlayer: true, dmg: 8, team: 0 });
   w.step(); w.step(); w.step(); assert.ok(!w.space.bullets.some(b => b.id === 9e7)); void b0; ok('弾は小惑星・残骸に当たると止まる（遮蔽物）'); }
-assert.equal((await import('../server/rules.json', { with: { type: 'json' } })).default.respawnSec, 15); ok('撃墜から15秒で復活');
+assert.equal((await import('../server/rules.json', { with: { type: 'json' } })).default.respawnSec, 10); ok('撃墜から10秒で復活');
 // --- モバイル回線向け: 入力がまとめて届いても捨てない・速くはならない ---
 { A.alive = true; A.hp = A.st.hp; A.stun = 0; A.inputs = []; place(A, st.x + 9000, st.y + 9000); A.a = 0; A.fuel = 100;
   for (let i = 0; i < 4; i++) w.step();                           // 入力が途切れている間（4tick）は待つ
@@ -628,4 +628,35 @@ assert.equal((await import('../server/rules.json', { with: { type: 'json' } })).
   assert.equal(store.account(A.acc).credits, cr + rw.at(-1)!.credits); assert.equal(store.rewardsOf(A.acc).length, before); ok('報酬を受け取るとクレジットと物資保管倉庫にアイテムが入る');
   B.alive = true; W.everyMinute(); assert.ok((W.pings.list as any[]).some((e: any) => e[0] === B.acc)); ok('1分ごとにプレイヤーの位置を記録して配る');
   W.week = wk; W.weekCheck = () => {}; }
+// --- 追加の部品・使うアイテム・製作と保管箱・ロストボックス ---
+{ const sp = w.space; const A = w.join(conn('c'), undefined, undefined, 'テスター', 'green', 'arrow'); wipe(A); place(A, st.x + 9000, st.y + 6000); sp.enemies.clear(); sp.bullets.length = 0; A.alive = true; A.hp = A.st.hp;
+  const fire = (def: string) => { sp.bullets.length = 0; (w as any).fireSlot(A, 'atkC', def, { s: 0, mx: 0, my: 0, a: 0, w: 1, b: 0 }, Date.now()); return sp.bullets.slice(); };
+  assert.equal(fire('shotgun').length, 6); assert.equal(fire('twin_laser').length, 2);
+  const rb = fire('railgun')[0]; assert.equal(rb.pierce, 3); assert.equal(fire('flak')[0].aoe, 110);
+  ok('散弾砲は6発・ツインレーザーは2発・レールガンは貫通・フラックは炸裂');
+  // レールガンは一直線に並んだ2体を貫通する
+  sp.bullets.length = 0;
+  const mk = (x: number) => { const id = 900000 + x; sp.enemies.set(id, { kind: 3, id, x, y: A.y, vx: 0, vy: 0, a: 0, hp: 500, max: 500, cds: [9, 9, 9], t: 0, gr: 0, sp: 0, blink: 0, shielded: false, spin: 0, lvl: 1, hx: x, hy: A.y, phase: 0, stun: 9 } as any); return sp.enemies.get(id)!; };
+  const e1 = mk(A.x + 200), e2 = mk(A.x + 320), eq0 = A.equip.atkC;
+  A.equip.atkC = 'railgun'; (w as any).recalc(A); A.a = 0; A.wcd = {};
+  for (let i = 0; i < 12; i++) { hold(A, { a: 0, w: 1 }); w.step(); e1.x = A.x + 200; e2.x = A.x + 320; e1.y = e2.y = A.y; }
+  A.equip.atkC = eq0; (w as any).recalc(A);
+  assert.ok(e1.hp < 500 && e2.hp < 500); ok('レールガンは2体を貫通する'); sp.enemies.clear();
+  // 修理キット
+  A.cargo = { repair_kit: 2 }; store.setLoc(A.acc, 'cargo', A.cargo); A.hp = 30; w.act(A, { t: 'act', k: 'use', def: 'repair_kit' });
+  assert.equal(A.hp, 70); assert.equal(A.cargo.repair_kit, 1); w.act(A, { t: 'act', k: 'use', def: 'repair_kit' }); assert.equal(A.cargo.repair_kit, 1);
+  ok('修理キットでHPが回復し、すぐには続けて使えない'); wipe(A);
+  // 自分の保管箱の材料で製作できる
+  place(A, st.x + 9000, st.y + 6000); A.cargo = { ore_iron: 8 }; store.setLoc(A.acc, 'cargo', A.cargo); (w as any).recalc(A);
+  w.act(A, { t: 'act', k: 'placeBox' }); const bx = [...w.boxes.values()].filter(b => b.acc === A.acc).at(-1)!; if (!bx) console.log('box', last('c', 'toast'));
+  w.act(A, { t: 'act', k: 'openBox', id: bx.id }); w.act(A, { t: 'act', k: 'move', def: 'ore_iron', from: 'cargo', to: 'box', n: 8 });
+  assert.equal(store.get(A.acc, 'box:' + bx.id).ore_iron, 8);
+  stn(A, { t: 'st', k: 'craft', def: 'alloy', n: 2 });
+  assert.ok((store.get(A.acc, 'storage').alloy ?? 0) >= 2); assert.ok(!w.boxes.has(bx.id), '空になった保管箱は消える');
+  ok('製作の時は、自分が置いた保管箱の材料も使える'); wipe(A);
+  // ロストボックス
+  place(A, st.x + 9000, st.y + 6000); A.cargo = { scrap: 10 }; store.setLoc(A.acc, 'cargo', A.cargo); A.alive = true; A.inv = 0; A.idle = 0;
+  (w as any).killPlayer(sp, A, null); assert.ok(A.lost); const lo = (w as any).lostOf(A); assert.ok(lo && lo[2] > 0 && lo[2] <= 600);
+  sp.wrecks.delete(A.lost!.id); assert.equal((w as any).lostOf(A), undefined);
+  ok('撃墜されるとロストボックスの場所と残り時間が届き、回収されると消える'); }
 store.close(); console.log('すべて合格');

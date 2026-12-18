@@ -1,5 +1,6 @@
 import { NG_MSG, isNg } from '../shared/ngwords';
-import { SHINY_RATE } from '../shared/progress';
+import { SHINY_RATE, levelOf } from '../shared/progress';
+import { MAX_STAMPS, PIN_COLORS, STAMPS, WORLD_SIZE, type Marks } from '../shared/constants';
 import Database from 'better-sqlite3';
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
@@ -70,6 +71,7 @@ export class Store {
     try { this.db.exec('ALTER TABLE accounts ADD COLUMN active_set INTEGER NOT NULL DEFAULT 0'); } catch { /* 追加済み */ }
     // v1.12: ログインID・パスワードと、端末ごとのログイン（PCとスマホで同じ口座を同時に使える）
     try { this.db.exec('ALTER TABLE accounts ADD COLUMN login_id TEXT'); } catch { /* 追加済み */ }
+    try { this.db.exec("ALTER TABLE accounts ADD COLUMN marks TEXT NOT NULL DEFAULT ''"); } catch { /* 追加済み */ }
     try { this.db.exec('ALTER TABLE accounts ADD COLUMN pw_hash TEXT'); } catch { /* 追加済み */ }
     // レベル・スキン・実績
     try { this.db.exec('ALTER TABLE accounts ADD COLUMN xp INTEGER NOT NULL DEFAULT 0'); } catch { /* 追加済み */ }
@@ -259,7 +261,7 @@ export class Store {
     this.db.prepare('INSERT INTO item_log(account_id,def,qty,from_loc,to_loc,reason,at) VALUES(?,?,?,?,?,?,?)').run(acc, def, qty, from, to, reason, Date.now());
   }
   /** 積荷・弾薬・安全保持欄のように、宇宙で中身が変わる置き場所を丸ごと書き換える（拾った・落としたその場で呼ぶ） */
-  setLoc(acc: number, loc: 'cargo' | 'ammo' | 'safe', c: Cargo) {
+  setLoc(acc: number, loc: 'cargo' | 'ammo' | 'safe' | `box:${number}`, c: Cargo) {
     this.tx(() => {
       this.db.prepare('DELETE FROM items WHERE account_id=? AND loc=?').run(acc, loc);
       const ins = this.db.prepare('INSERT INTO items(account_id,def,qty,loc) VALUES(?,?,?,?)');
@@ -334,6 +336,17 @@ export class Store {
     this.db.prepare("DELETE FROM items WHERE account_id=? AND loc='storage'").run(acc);
     const ins = this.db.prepare("INSERT INTO items(account_id,def,qty,loc) VALUES(?,?,?,'storage')");
     for (const [d, q] of Object.entries(c)) if (q > 0) ins.run(acc, d, q);
+  }
+  /** 地図のピンとスタンプ（PCとスマホで同じ物を見られるようにアカウントに残す） */
+  marksOf(acc: number): Marks { try { const r = (this.db.prepare('SELECT marks FROM accounts WHERE id=?').get(acc) as any)?.marks; if (r) return JSON.parse(r); } catch { /* 壊れていたら空 */ } return { p: [null, null, null, null, null], s: [] }; }
+  setMarks(acc: number, m: unknown) {
+    // 送られてきた物は信用しない: 形・数・座標の範囲をそろえてから残す
+    const ok = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= WORLD_SIZE;
+    const raw = (m ?? {}) as { p?: unknown; s?: unknown }, P = Array.isArray(raw.p) ? raw.p : [], Sx = Array.isArray(raw.s) ? raw.s : [];
+    const out: Marks = { p: PIN_COLORS.map((_, i) => { const q = P[i]; return Array.isArray(q) && ok(q[0]) && ok(q[1]) ? [Math.round(q[0]), Math.round(q[1])] as [number, number] : null; }), s: [] };
+    for (const q of Sx.slice(0, MAX_STAMPS)) if (Array.isArray(q) && Number.isInteger(q[0]) && q[0] >= 0 && q[0] < STAMPS.length && ok(q[1]) && ok(q[2])) out.s.push([q[0], Math.round(q[1]), Math.round(q[2])]);
+    this.db.prepare('UPDATE accounts SET marks=? WHERE id=?').run(JSON.stringify(out), acc);
+    return out;
   }
   setFuelLoad(acc: number, pct: number) { this.db.prepare('UPDATE accounts SET fuel_load=? WHERE id=?').run(pct, acc); }
   /** 置き場所の間でアイテムを動かす（倉庫・戦利品保管庫・メモリーバンク・弾薬）。容量の確認は呼ぶ側で行う */
@@ -460,8 +473,10 @@ export class Store {
   }
   /** 順位表（強さ → キル数 → 与ダメージの順） */
   rankList(week: string, limit = 1e6) {
-    return this.db.prepare(`SELECT r.account_id AS acc, a.name, a.color, r.rating, r.kills, r.deaths, r.dmg FROM rank_stats r JOIN accounts a ON a.id=r.account_id
-      WHERE r.week=? ORDER BY r.rating DESC, r.kills DESC, r.dmg DESC, r.account_id ASC LIMIT ?`).all(week, limit) as { acc: number; name: string; color: string; rating: number; kills: number; deaths: number; dmg: number }[];
+    const rows = this.db.prepare(`SELECT r.account_id AS acc, a.name, a.color, a.xp, r.rating, r.kills, r.deaths, r.dmg FROM rank_stats r JOIN accounts a ON a.id=r.account_id
+      WHERE r.week=? ORDER BY r.rating DESC, r.kills DESC, r.dmg DESC, r.account_id ASC LIMIT ?`).all(week, limit) as { acc: number; name: string; color: string; xp?: number; lv?: number; rating: number; kills: number; deaths: number; dmg: number }[];
+    for (const r of rows) { r.lv = levelOf(r.xp ?? 0).lv; delete r.xp; }   // 名前の横に出すレベル
+    return rows as { acc: number; name: string; color: string; lv: number; rating: number; kills: number; deaths: number; dmg: number }[];
   }
   addReward(acc: number, week: string, rank: number, credits: number, items: Cargo) {
     this.db.prepare('INSERT INTO rewards(account_id,week,rank,credits,items,created_at) VALUES(?,?,?,?,?,?)').run(acc, week, rank, credits, JSON.stringify(items), Date.now());

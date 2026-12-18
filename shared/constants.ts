@@ -9,6 +9,13 @@ export const SNAP_EVERY = 2;            // 何tickごとに画面へ送るか（
 export const DT = 1 / TICK_HZ;
 export const MAX_PLAYERS = 40;
 
+/** 地図のピン（ゼルダの伝説 BotW のように色ごとに1本ずつ・着くと消える）とスタンプ（種類を選んで100個まで） */
+export const PIN_COLORS = ['#ff5d5d', '#ffcf3f', '#4fb3ff', '#5be37d', '#c77dff'] as const;
+export const PIN_JA = ['赤', '黄', '青', '緑', '紫'] as const;
+export const STAMPS = [['★', 'お気に入り'], ['◆', '資源'], ['☠', '危険'], ['♥', '回復・休憩'], ['⚔', '強い敵'], ['▣', '宝箱'], ['!', '注意'], ['?', '気になる'], ['⚑', '目印']] as const;
+export const MAX_STAMPS = 100;
+/** p = 色ごとのピン [x, y]（なければ null）、s = スタンプ [種類, x, y] */
+export interface Marks { p: ([number, number] | null)[]; s: [number, number, number][] }
 export const SHIP = { radius: 18, energy: 100, energyRegen: 18, accel: 5, drag: 2.2 };
 export const BULLET_RADIUS = 4;
 export const INTERACT_RADIUS = 260;       // ダンジョン入口・出口・宝箱に触れる距離

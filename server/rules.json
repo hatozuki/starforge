@@ -4,7 +4,7 @@
   "ammoDropRate": 0.5,
   "equipLossChance": 0,
   "safeSlotsBase": 1,
-  "respawnSec": 15,
+  "respawnSec": 10,
   "repairCost": 0,
   "wreckLifetimeSec": 300,
   "playerDropSec": 600,

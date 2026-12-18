@@ -127,6 +127,7 @@ export function paint() {
     s.loc === 'equip' && s.slot ? el('button', { onclick: () => { const sl = s.slot!; clearPick(); slotMenu(sl); } }, '付け替え') : null,
     s.loc === 'equip' && s.slot ? el('button', { onclick: () => { act('unequip', { slot: s.slot }); sfx('equip'); clearPick(); } }, '外す') : null,
     it?.part && s.loc === 'cargo' ? el('button', { onclick: () => { act('equip', { def: s.def }); sfx('equip'); clearPick(); } }, '装備') : null,
+    it?.use && ['cargo', 'safe', 'ammo'].includes(s.loc) ? el('button', { class: 'pri', onclick: () => { act('use', { def: s.def }); clearPick(); } }, '使う') : null,
     s.loc === 'cargo' ? el('button', { onclick: () => sheet(itemName(s.def), '宇宙に捨てる数（拾われることがあります）', [{ label: '捨てる', run: k => { act('drop', { def: s.def, n: k }); clearPick(); } }], n, s.def) }, '捨てる') : null,
     el('button', { onclick: clearPick, 'aria-label': '選ぶのをやめる' }, '✕')));
   // レアリティ・個体値のある物は、選んだときに詳しい性能をそのまま見せる（移す操作はそのまま続けられる）

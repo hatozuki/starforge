@@ -3,7 +3,9 @@
 import { WORLD_SIZE } from '../shared/constants';
 import { DUNGEONS, DUNGEON_LABEL, FACILITIES, FAC_COLOR, FAC_DESC, FAC_LABEL, STATIONS, type DungeonKind } from '../shared/world';
 import { shipStats } from '../shared/defs';
-import { S, clearedLeftMin, clearedText, el } from './state';
+import { S, clearedLeftMin, clearedText, el, lostLeft, minSec } from './state';
+import { PIN_COLORS, STAMPS, MAX_STAMPS } from '../shared/constants';
+import { addStamp, drawPin, drawStamp, marks, pinName, removePin, removeStamp, setPin, stampName } from './marks';
 
 const $ = (s: string) => document.querySelector(s) as HTMLElement;
 /** 機体カラーの色 */
@@ -17,9 +19,9 @@ let getMe: () => Me = () => ({ x: WORLD_SIZE / 2, y: WORLD_SIZE / 2, a: 0 });
 /** 画面に映っている範囲: 中心(cx,cy) と 1ピクセルあたりのワールド距離の逆数 sc。tgt はなめらかに近づける目標 */
 const cam = { cx: WORLD_SIZE / 2, cy: WORLD_SIZE / 2, sc: 0, tcx: 0, tcy: 0, tsc: 0 };
 let raf = 0, follow = true, listOpen = true;
-type Sel = { x: number; y: number; title: string; sub: string; color: string; kind: string; extra?: string } | null;
+type Sel = { x: number; y: number; title: string; sub: string; color: string; kind: string; extra?: string; /** 自分のマーク（ピン・スタンプ）を選んだ時 */ mk?: { t: 'p' | 's'; i: number } } | null;
 let sel: Sel = null;
-const filters = { station: true, dungeon: true, cleared: true, box: true, players: true };
+const filters = { station: true, dungeon: true, cleared: true, box: true, players: true, marks: true };
 let toAppFn: (x: number, y: number) => { x: number; y: number } = (x, y) => ({ x, y });
 
 export const mapOpen = () => !$('#mapView').classList.contains('hide');
@@ -136,6 +138,16 @@ function paint(m: Me) {
     g.fillStyle = left >= 0 ? '#ff5d5d' : '#ffb547'; g.fillRect(x - z, y - z, z * 2, z * 2); g.strokeStyle = '#1a1206'; g.lineWidth = 2; g.strokeRect(x - z, y - z, z * 2, z * 2);
     g.fillStyle = '#1a1206'; g.fillRect(x - z, y - 1, z * 2, 2);
   }
+  // ロストボックス（撃墜されて落とした戦利品）: 赤い箱と、消えるまでの時間
+  { const L = S.you?.lost, left = lostLeft();
+    if (L && left !== null) {
+      const [x, y] = W2S(L[0], L[1]), z = 7, p = 0.6 + 0.4 * Math.sin(performance.now() / 180);
+      g.save(); g.globalAlpha = p; g.strokeStyle = '#ff5d5d'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 14 + 4 * (1 - p), 0, 7); g.stroke(); g.restore();
+      g.fillStyle = '#ff5d5d'; g.fillRect(x - z, y - z, z * 2, z * 2); g.strokeStyle = '#2a0808'; g.lineWidth = 2; g.strokeRect(x - z, y - z, z * 2, z * 2);
+      g.beginPath(); g.moveTo(x - z, y - z); g.lineTo(x + z, y + z); g.moveTo(x + z, y - z); g.lineTo(x - z, y + z); g.stroke();
+      const t = `ロストボックス ${left < 0 ? '（リセットまで）' : minSec(left)}`;
+      g.font = 'bold 12px sans-serif'; g.textAlign = 'center'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.85)'; g.strokeText(t, x, y - 18); g.fillStyle = '#ffb3b3'; g.fillText(t, x, y - 18);
+    } }
   // ほかのプレイヤー（1分ごとの位置。古いほど薄い線でたどれる）
   if (filters.players) for (const [acc, name, color, hist] of S.pings) {
     if (acc === S.myAcc || acc === S.top?.acc || !hist.length) continue;   // 1位は王冠で今の位置だけ出す
@@ -173,6 +185,12 @@ function paint(m: Me) {
     const label = `${S.waypoint.label}　${Math.round(dist / 100)}（約${sec < 90 ? Math.round(sec) + '秒' : Math.round(sec / 60) + '分'}）`;
     g.font = 'bold 12px sans-serif'; g.textAlign = 'center'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.75)'; g.strokeText(label, x, y - 30); g.fillStyle = '#ffd9a0'; g.fillText(label, x, y - 30);
   }
+  // 自分のマーク: スタンプ（丸に記号）とピン（しずく形）
+  if (filters.marks) {
+    const sr = Math.max(7, Math.min(12, 5 + zoom * 0.4));
+    marks.s.forEach(([k, sx, sy]) => { const [x, y] = W2S(sx, sy); if (x > -20 && y > -20 && x < w + 20 && y < h + 20) drawStamp(g, x, y, k, sr); });
+    marks.p.forEach((pp, i) => { if (!pp) return; const [x, y] = W2S(pp[0], pp[1]); drawPin(g, x, y, PIN_COLORS[i]); });
+  }
   // 自分（向きの分かる矢印）
   g.save(); g.translate(mx, my); g.rotate(m.a);
   g.fillStyle = 'rgba(79,179,255,.25)'; g.beginPath(); g.arc(0, 0, 14, 0, 7); g.fill();
@@ -193,12 +211,30 @@ function showCard(s: Sel) {
     el('p', { class: 'mc-sub' }, `座標 ${coord(s.x, s.y)}　距離 ${Math.round(dist / 100)}　約${sec < 90 ? Math.round(sec) + '秒' : Math.round(sec / 60) + '分'}`),
     el('div', { class: 'mc-btns' },
       el('button', { class: 'pri', onclick: () => { setWaypoint(s.x, s.y, s.title); showCard(null); } }, S.waypoint && Math.hypot(S.waypoint.x - s.x, S.waypoint.y - s.y) < 1 ? '目的地に設定中' : '目的地にする'),
-      el('button', { onclick: () => flyTo(s.x, s.y, Math.max(cam.tsc, minSc() * 8)) }, 'ここを拡大'))].filter(Boolean) as Node[]);
+      el('button', { onclick: () => flyTo(s.x, s.y, Math.max(cam.tsc, minSc() * 8)) }, 'ここを拡大')),
+    s.mk ? el('div', { class: 'mc-btns' }, el('button', { class: 'danger', onclick: () => { if (s.mk!.t === 'p') removePin(s.mk!.i); else removeStamp(s.mk!.i); showCard(null); renderList(); } }, 'このマークを消す'))
+      : markPalette(s.x, s.y)].filter(Boolean) as Node[]);
   card.classList.remove('hide');
+}
+/** ゼルダのように、この場所にピン（色ごとに1本）かスタンプ（100個まで）を付ける */
+function markPalette(x: number, y: number) {
+  const done = () => { showCard(null); renderList(); };
+  return el('div', { class: 'mc-marks' },
+    el('small', {}, 'ピンを立てる（各色1本・着くと消える）'),
+    el('div', { class: 'mc-pins' }, ...PIN_COLORS.map((c, i) => el('button', { class: 'mpin', title: pinName(i), style: `--pc:${c}`, onclick: () => { setPin(i, x, y); done(); } }, marks.p[i] ? '↻' : ''))),
+    el('small', {}, `スタンプを押す（${marks.s.length}/${MAX_STAMPS}）`),
+    el('div', { class: 'mc-stamps' }, ...STAMPS.map((st, k) => el('button', { title: stampName(k), onclick: () => { if (!addStamp(k, x, y)) { alert(`スタンプは${MAX_STAMPS}個までです。いらない物を消してください`); return; } done(); } }, st[0]))));
 }
 /** 画面の点に一番近い物（拠点・ダンジョン・保管箱）。なければその地点 */
 function pickAt(px: number, py: number): Sel {
   const [x, y] = S2W(px, py); let best: Sel = null, bd = (22 / cam.sc) ** 2;
+  // 自分のマークがいちばん優先（すぐ消せるように）
+  if (filters.marks) {
+    let mb: Sel = null, md = (18 / cam.sc) ** 2;
+    marks.p.forEach((pp, i) => { if (!pp) return; const q = (pp[0] - x) ** 2 + (pp[1] - 20 / cam.sc - y) ** 2; if (q < md) { md = q; mb = { x: pp[0], y: pp[1], title: pinName(i), sub: 'あなたが立てたピン。その場所に着くと消えます', color: PIN_COLORS[i], kind: 'mark', mk: { t: 'p', i } }; } });
+    marks.s.forEach(([k, sx, sy], i) => { const q = (sx - x) ** 2 + (sy - y) ** 2; if (q < md) { md = q; mb = { x: sx, y: sy, title: `スタンプ ${stampName(k)}`, sub: 'あなたが押したスタンプ', color: '#ffd36a', kind: 'mark', mk: { t: 's', i } }; } });
+    if (mb) return mb;
+  }
   if (filters.station) for (const s of STATIONS) { const q = (s.x - x) ** 2 + (s.y - y) ** 2; if (q < bd) { bd = q; best = { x: s.x, y: s.y, title: s.name, sub: 'セーフティエリア。ドック・倉庫・アウトフィッター・ファブリケーター・トレーディングポスト・コロシアムがある', color: '#5be37d', kind: 'station' }; } }
   if (filters.box) for (const [id, bx, by, n, left] of S.prof.boxes ?? []) { const q = (bx - x) ** 2 + (by - y) ** 2; if (q < bd) { bd = q; best = { x: bx, y: by, title: `保管箱 #${id}`, sub: `自分の保管箱（${n}/15マス）。ほかの人には残骸に見える`, extra: left >= 0 ? `⚠ 攻撃されて偽装が解けた。あと${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}でだれでも開けられる` : undefined, color: left >= 0 ? '#ff5d5d' : '#ffb547', kind: 'box' }; } }
   if (filters.dungeon) for (const d of DUNGEONS) { const f = S.found.get(d.id); if (!f || (!filters.cleared && f.c)) continue; const q = (d.x - x) ** 2 + (d.y - y) ** 2; if (q < bd) { bd = q; best = { x: d.x, y: d.y, title: `${DUNGEON_LABEL[d.kind]} Lv${d.level}`, sub: (clearedText(d.id) ? `✓ ${clearedText(d.id)}。` : '') + (f.c ? `自分の攻略 ${f.c}回` : f.e ? '入ったことがある' : '発見済み（まだ入っていない）'), color: KIND_COLOR[d.kind], kind: d.kind }; } }
@@ -225,6 +261,10 @@ function renderList() {
   box.append(el('p', { class: 'note' }, `発見 ${S.found.size} / ${DUNGEONS.length}か所`), kinds);
   const item = (title: string, sub: string, color: string, x: number, y: number, s: Sel) => el('button', { class: 'item', onclick: () => { flyTo(x, y, Math.max(cam.tsc, minSc() * 6)); showCard(s); } },
     el('span', {}, el('i', { class: 'dotk', style: `background:${color}` }), title), el('small', {}, sub));
+  { const L = S.you?.lost, left = lostLeft();
+    if (L && left !== null) box.append(item(`ロストボックス　${left < 0 ? 'ダンジョンのリセットまで' : `あと ${minSec(left)}`}`, `${coord(L[0], L[1])}　${Math.round(Math.hypot(L[0] - m.x, L[1] - m.y) / 100)}`, '#ff5d5d', L[0], L[1], { x: L[0], y: L[1], title: 'ロストボックス', sub: '撃墜された時に落とした戦利品。時間が来ると消えます', color: '#ff5d5d', kind: 'point' } as Sel)); }
+  marks.p.forEach((pp, i) => { if (pp) box.append(item(pinName(i), `${coord(pp[0], pp[1])}　${Math.round(Math.hypot(pp[0] - m.x, pp[1] - m.y) / 100)}`, PIN_COLORS[i], pp[0], pp[1], { x: pp[0], y: pp[1], title: pinName(i), sub: 'あなたが立てたピン', color: PIN_COLORS[i], kind: 'mark', mk: { t: 'p', i } })); });
+  if (marks.s.length) box.append(el('p', { class: 'note' }, `スタンプ ${marks.s.length}/${MAX_STAMPS}　（地図で押すと消せます）`));
   for (const [id, bx, by, n, left] of S.prof.boxes ?? []) box.append(item(`保管箱 #${id}（${n}/15）${left >= 0 ? ' ⚠' : ''}`, `${coord(bx, by)}　${Math.round(Math.hypot(bx - m.x, by - m.y) / 100)}`, left >= 0 ? '#ff5d5d' : '#ffb547', bx, by, pickAtWorld(bx, by)));
   for (const s of STATIONS) box.append(item(s.name, `${coord(s.x, s.y)}　${Math.round(Math.hypot(s.x - m.x, s.y - m.y) / 100)}`, '#5be37d', s.x, s.y, pickAtWorld(s.x, s.y)));
   if (!found.length) box.append(el('p', { class: 'note' }, 'まだ発見したダンジョンはありません。ハザードエリアを飛ぶと、近くのダンジョンが記録されます。'));

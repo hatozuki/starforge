@@ -10,10 +10,12 @@ import { DUNGEONS, DUNGEON_LABEL, FACILITIES, FAC_COLOR, FAC_DESC, FAC_LABEL, PC
 import { DIR_SLOT, baseOf, item, itemName, kg, shipStats, weaponGroups } from '../shared/defs';
 import type { Ent, GameEvent, SSnap, ServerMsg } from '../shared/protocol';
 import { appSize, viewSize } from './viewport';
-import { $, COLOR_HEX as HEX, S, clearedLeftMin, clearedText, el } from './state';
+import { drawPin as _dp, loadMarks, marks, pinName, reachPins } from './marks';
+import { PIN_COLORS, STAMPS } from '../shared/constants';
+import { $, COLOR_HEX as HEX, S, clearedLeftMin, clearedText, el, lostLeft, minSec } from './state';
 import { ensureTracer, killFx, makeSkinFx, skinGlow, skinKey, skinKeyShiny, warpFx, type SkinFxInst } from './skins';
 import { hasTracer } from '../shared/progress';
-import { COLOR_HEX, KIND_COLOR, closeMap, coord, drawMap, mapOpen, openMap, setupMap } from './map';
+import { COLOR_HEX, KIND_COLOR, closeMap, coord, drawMap, mapOpen, openMap, setWaypoint, setupMap } from './map';
 import { closeMenu, closeSheet, feed, hasUnread, menuOpen, openChat, openMenu, renderMenu, renderNews, setupChat } from './ui';
 import { icon } from './icons';
 import { makeEnemyTextures } from './enemyArt';
@@ -197,6 +199,7 @@ function onMsg(m: ServerMsg) {
       scene?.buildRoom(); closeMenu();
       break;
     case 'prof': {
+      loadMarks(m.marks);   // 地図のピン・スタンプ（PCとスマホで同じ）
       const eq = JSON.stringify(m.equip); if (lastEquip && eq !== lastEquip) sfx('equip'); lastEquip = eq;
       S.prof = m; renderMenu(); renderInv(); renderChest(); drawMap(); refreshGrowth(); break;
     }
@@ -271,7 +274,7 @@ function onSnap(s: SSnap) {
   lastFac = y.fac;
   if (chestIsBox() && !y.near.startsWith('box:')) closeChest();
   if (chestIsDrop() && y.near !== `drop:${S.drop?.id}`) closeChest();                           // ドロップ品から離れたら閉じる                              // 保管箱から離れたら閉じる
-  Object.assign(me, { x: y.x, y: y.y, vx: y.vx, vy: y.vy, en: y.en, fuel: y.fuel, a: y.a });
+  Object.assign(me, { x: y.x, y: y.y, vx: y.vx, vy: y.vy, en: y.en, fuel: y.fuel, a: y.a, bp: y.bp ?? 0 });
   while (pending.length && pending[0].s <= s.ack) pending.shift();
   if (y.alive) { const env = moveEnv(); for (const i of pending) stepShip(me, i, DT, env); }
   if (havePred && y.alive && prevAlive) {
@@ -331,6 +334,7 @@ addEventListener('keydown', e => {
   if (c === K.rank) { if (rankOpen()) closeRank(); else openRank(); }
   if (c === K.autoFire) toggleAutoFire();
   if (c === K.lootAll) lootAll();
+  for (const [k, kind] of [['useHeal', 'heal'], ['useFuel', 'fuel'], ['useShield', 'shield'], ['useEnergy', 'energy']] as const) if (c === K[k]) useKind(kind);
   if (e.code === 'Escape') { if (!$('#sheet').classList.contains('hide')) closeSheet(); else { closeMap(); closeMenu(); closeInv(); closeChest(); if (rankOpen()) closeRank(); if (onlineOpen()) closeOnline(); } }
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
@@ -348,6 +352,34 @@ function toggleAutoFire() {
   feed(C.autoFire === 'off' ? '自動射撃: 切' : `自動射撃: 入（${C.autoFire === 'sight' ? '正面に敵が入ったら撃つ' : '止まると近くの敵を撃つ'}）`, 'ok');
 }
 /** 近くのドロップ品と宝箱を、開かずにまとめて回収 */
+/** 使うアイテムの種類ごとに、持っている物を使う（修理キットは小さい方から） */
+const USE_KINDS = { heal: ['repair_kit', 'repair_kit_l'], fuel: ['fuel_can'], shield: ['shield_cell'], energy: ['energy_cell'] } as const;
+const haveUse = (d: string) => { const y = S.you; return y ? (y.safeHold[d] ?? 0) + (y.cargo[d] ?? 0) + (y.ammo[d] ?? 0) : 0; };
+function useKind(kind: keyof typeof USE_KINDS) {
+  const d = USE_KINDS[kind].find(x => haveUse(x) > 0);
+  if (!d) { feed(`${itemName(USE_KINDS[kind][0])}を持っていません`, 'bad'); return; }
+  S.send({ t: 'act', k: 'use', def: d });
+}
+/** 画面下の使うアイテムの列（持っている物だけ） */
+let useKey = '';
+function renderUseBar() {
+  const bar = $('#useBar'), K = settings.keys, list = (Object.keys(USE_KINDS) as (keyof typeof USE_KINDS)[]).map(k => [k, USE_KINDS[k].reduce((a, d) => a + haveUse(d), 0)] as const).filter(([, n]) => n > 0);
+  const key = list.map(([k, n]) => k + n).join(',') + (S.you?.alive ? '' : 'x');
+  if (key === useKey) return; useKey = key;
+  bar.classList.toggle('hide', !list.length || !S.you?.alive);
+  const KEY = { heal: K.useHeal, fuel: K.useFuel, shield: K.useShield, energy: K.useEnergy }, JA = { heal: '修理', fuel: '燃料', shield: 'シールド', energy: 'エネルギー' };
+  bar.replaceChildren(...list.map(([k, n]) => { const d = USE_KINDS[k][0]; return el('button', { onclick: () => useKind(k), title: itemName(d) }, el('img', { src: icon(d, itemName(d)), alt: '' }), el('b', {}, String(n)), el('span', {}, JA[k]), TOUCH ? null : el('kbd', {}, keyName(KEY[k]))); }));
+}
+/** 撃墜ログ: 右上に流れる表示（最新5件）と、参加者一覧で見返せる記録（最新50件） */
+function killFeed(e: Extract<GameEvent, { k: 'kf' }>) {
+  S.kills.unshift({ at: Date.now(), ...e }); if (S.kills.length > 50) S.kills.pop();
+  const box = $('#killFeed'), me = S.name;
+  const row = el('div', { class: 'kfr' + (e.a === me || e.v === me ? ' mine' : '') },
+    el('span', { class: e.ap ? 'kp' : 'ke' }, `${e.al ? `Lv${e.al} ` : ''}${e.a}`), el('i', {}, ' ⟶ '), el('span', { class: 'kv' }, `Lv${e.vl} ${e.v}`), el('small', {}, e.w));
+  box.prepend(row); while (box.children.length > 5) box.lastElementChild!.remove();
+  setTimeout(() => { row.style.opacity = '0'; setTimeout(() => row.remove(), 600); }, 8000);
+  if (onlineOpen()) renderOnline();
+}
 function lootAll() { if (S.you?.alive) { S.send({ t: 'act', k: 'lootAll' }); sfx('ui_ok'); } }
 function interact() {
   const n = S.you?.near ?? ''; if (!n) return;
@@ -368,7 +400,7 @@ function toggleFacility() {
 function toggleInv() { if (invOpen()) { closeInv(); sfx('ui_close'); } else { closeMenu(); openInv(); sfx('ui_open'); } }
 $('#menuClose').onclick = closeMenu; $('#invClose').onclick = closeInv; $('#chestClose').onclick = closeChest;
 $('#gearBtn').onclick = () => openSettings();
-$('#invBtn').onclick = toggleInv; $('#facBtn').onclick = toggleFacility; $('#mapBtn').onclick = () => openMap(mapMe, toApp);
+$('#invBtn').onclick = toggleInv; $('#lostInfo').onclick = () => { const L = S.you?.lost; if (!L) return; setWaypoint(L[0], L[1], 'ロストボックス'); openMap(mapMe, toApp); }; $('#facBtn').onclick = toggleFacility; $('#mapBtn').onclick = () => openMap(mapMe, toApp);
 /** 星図に渡す自分の位置（開いている間ずっと最新を描く） */
 function mapMe() { return { x: me.x, y: me.y, a: me.a }; }
 setupMap(); $('#actBtn').onclick = interact; $('#lootBtn').onclick = lootAll;
@@ -495,11 +527,16 @@ function makeInput() {
       let shot: Sfx | null = null;
       for (const slot of g.slots) {
         const st = item(S.prof.equip[slot] ?? g.def)?.stats; if (st?.kind !== 'bullet') continue;
-        if ((localCd[slot] ?? 0) > 0) continue; localCd[slot] = st.cd ?? 0.14;
+        if ((localCd[slot] ?? 0) > 0) continue; localCd[slot] = (st.cd ?? 0.14) * (moveEnv().st.rofMul || 1);
         const side = slot === 'atkL' ? -1 : slot === 'atkR' ? 1 : 0, c = Math.cos(me.a), sn = Math.sin(me.a);
         const ox = me.x + c * (side ? 14 : 26) - sn * side * 22, oy = me.y + sn * (side ? 14 : 26) + c * side * 22;
-        const aa = (st.aim ? t : me.a) + (Math.random() - 0.5) * 2 * (st.spread ?? 0), sp = st.speed ?? 900;
-        localBullets.push({ x: ox + Math.cos(aa) * 6, y: oy + Math.sin(aa) * 6, vx: Math.cos(aa) * sp + me.vx * 0.3, vy: Math.sin(aa) * sp + me.vy * 0.3, life: st.life ?? 0.9, big: (st.dmg ?? 8) >= 20 });
+        const base = st.aim ? t : me.a, n = Math.max(1, st.pellets ?? 1), sp = st.speed ?? 900;
+        for (let k = 0; k < n; k++) {   // サーバーと同じ並べ方（扇形・平行）
+          const off = n > 1 ? k - (n - 1) / 2 : 0, fan = n > 1 && !st.twin;
+          const aa = base + (fan ? off * ((st.spread ?? 0.2) * 2 / (n - 1)) : 0) + (Math.random() - 0.5) * 2 * (fan ? 0.03 : st.spread ?? 0);
+          const px = st.twin ? -Math.sin(base) * off * 9 : 0, py = st.twin ? Math.cos(base) * off * 9 : 0;
+          localBullets.push({ x: ox + Math.cos(aa) * 6 + px, y: oy + Math.sin(aa) * 6 + py, vx: Math.cos(aa) * sp + me.vx * 0.3, vy: Math.sin(aa) * sp + me.vy * 0.3, life: st.life ?? 0.9, big: (st.dmg ?? 8) >= 20 || !!st.aoe });
+        }
         shot = (st.dmg ?? 8) >= 20 ? 'shot_heavy' : 'shot_laser';
       }
       if (shot) sfx(shot, { rate: 0.94 + Math.random() * 0.12, vol: 0.8 });
@@ -862,6 +899,12 @@ class Space extends Phaser.Scene {
       for (let k = 0; k < 4; k++) { const an = k * Math.PI / 2 + Math.PI / 4; this.aimG.beginPath(); this.aimG.arc(tx, ty, rr, an - 0.38, an + 0.38, false); this.aimG.strokePath(); }
       this.aimG.lineStyle(1.5, c, 0.6).strokeCircle(tx, ty, 6);
     }
+    // 自分のピン: 機体のまわりに、その方向を色の矢印で出す（遠い物だけ）
+    if (alive && S.layout.kind === 'space') marks.p.forEach((pp, i) => {
+      if (!pp) return; const dx = pp[0] - mx, dy = pp[1] - my, d = Math.hypot(dx, dy); if (d < 700) return;
+      const an = Math.atan2(dy, dx), cx = mx + Math.cos(an) * 70, cy = my + Math.sin(an) * 70, col = Phaser.Display.Color.HexStringToColor(PIN_COLORS[i]).color;
+      this.aimG.fillStyle(col, 0.85).fillTriangle(cx + Math.cos(an) * 9, cy + Math.sin(an) * 9, cx + Math.cos(an + 2.4) * 7, cy + Math.sin(an + 2.4) * 7, cx + Math.cos(an - 2.4) * 7, cy + Math.sin(an - 2.4) * 7);
+    });
     // タップ移動の目的地
     if (alive && TOUCH && touch.goal) { const g = touch.goal, p = 0.5 + 0.5 * Math.sin(performance.now() / 160); this.aimG.lineStyle(2, 0x7fd4ff, 0.8).strokeCircle(g.x, g.y, 14 + p * 6).lineStyle(1.5, 0x7fd4ff, 0.25).lineBetween(mx, my, g.x, g.y); }
     // ツインスティックで狙っている向き
@@ -970,8 +1013,19 @@ class Space extends Phaser.Scene {
       else if (e.k === 'warp') { warpFx(this, e.x, e.y, e.sk); sfx('discover', { x: e.x, y: e.y, rate: 1.4, vol: 0.6 }); }
       else if (e.k === 'hit') { this.fx.boom(e.x, e.y, 0.3, near); for (const lb of localBullets) if (Math.hypot(lb.x - e.x, lb.y - e.y) < 50) lb.life = 0; }
       else if (e.k === 'emp') { const c = this.add.circle(e.x, e.y, 20).setStrokeStyle(6, 0x7fd4ff, 0.9).setDepth(8); this.tweens.add({ targets: c, radius: e.r, alpha: 0, duration: 500, onComplete: () => c.destroy() }); }
+      else if (e.k === 'zap') {   // テスラコイルの連鎖・迎撃レーザー: ぎざぎざの電撃
+        const g = this.add.graphics().setDepth(8).setBlendMode(Phaser.BlendModes.ADD), o = { k: 0 };
+        const pts: [number, number][] = []; const n = 6;
+        for (let i = 0; i <= n; i++) { const t = i / n, j = i && i < n ? 14 : 0; pts.push([e.x + (e.x2 - e.x) * t + (Math.random() - 0.5) * j, e.y + (e.y2 - e.y) * t + (Math.random() - 0.5) * j]); }
+        this.tweens.add({ targets: o, k: 1, duration: 220, onUpdate: () => { g.clear(); for (const [w, c, al] of [[6, 0x4fb3ff, 0.35], [2, 0xffffff, 0.95]] as const) { g.lineStyle(w, c, al * (1 - o.k)); g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (const p of pts.slice(1)) g.lineTo(p[0], p[1]); g.strokePath(); } }, onComplete: () => g.destroy() });
+        sfx('emp', { x: e.x, y: e.y, rate: 2.2, vol: 0.35 });
+      }
+      else if (e.k === 'heal') {   // 修理キット: 緑の輪
+        const c = this.add.circle(e.x, e.y, 24).setStrokeStyle(4, 0x5be37d, 0.9).setDepth(8); this.tweens.add({ targets: c, radius: 70, alpha: 0, duration: 600, onComplete: () => c.destroy() });
+        sfx('ui_ok', { x: e.x, y: e.y });
+      }
       else if (e.k === 'flare') { for (let i = 0; i < 8; i++) { const s = this.add.circle(e.x, e.y, 6, 0xffe08a).setDepth(8); const an = i * Math.PI / 4; this.tweens.add({ targets: s, x: e.x + Math.cos(an) * 140, y: e.y + Math.sin(an) * 140, alpha: 0, duration: 700, onComplete: () => s.destroy() }); } }
-      if (e.k === 'kill') feed(`${e.a} → ${e.v} 撃墜`);
+      if (e.k === 'kf') killFeed(e);
       if (e.k === 'msg') feed(e.m);
       if (e.k === 'lvup') {   // レベルアップ: 金色の輪と大きな文字
         const g = this.add.graphics().setDepth(8).setBlendMode(Phaser.BlendModes.ADD), o = { r: 20, a: 1 };
@@ -979,7 +1033,7 @@ class Space extends Phaser.Scene {
         if (e.id === S.myId) { sfx('ui_ok', { rate: 0.8 }); banner(`LEVEL UP!`, `レベル ${e.lv}`); vibrate([40, 40, 80]); }
       }
       if (e.k === 'ach') { sfx('ui_ok', { rate: 1.3 }); banner('実績達成', `${e.name}（${e.desc}）`); }
-      if (e.k === 'chat') feed(`${e.n}: ${e.m}`, 'chat');
+      if (e.k === 'chat') feed(`${e.lv ? `Lv${e.lv} ` : ''}${e.n}: ${e.m}`, 'chat');
     }
   }
 }
@@ -1059,6 +1113,16 @@ setInterval(() => {
   }
   $('#afkBadge').classList.toggle('hide', !y.afk || !y.alive);
   if (!(menuOpen() || mapOpen() || invOpen() || chestOpen() || settingsOpen() || document.querySelector('.ovl:not(.hide)'))) $('#hitWarn').classList.add('hide');   // 画面を閉じたら警告も消す   // 1分動いていないと放置中（無敵）
+  renderUseBar();
+  if (S.layout.kind === 'space' && y.alive) for (const i of reachPins(me.x, me.y)) feed(`${pinName(i)}に到着`, 'ok');   // ゼルダと同じく、着いたピンは消える
+  // ロストボックス（撃墜されて落とした戦利品）の残り時間。押すと地図でその場所を見る
+  { const li = $('#lostInfo'), L = y.lost, left = lostLeft();
+    li.classList.toggle('hide', !L);
+    if (L && left !== null) {
+      const dist = Math.round(Math.hypot(L[0] - me.x, L[1] - me.y) / 100), tx = `ロストボックス　${left < 0 ? 'ダンジョンのリセットまで残る' : `あと ${minSec(left)} で消える`}${L[3] ? '（ダンジョンの中）' : `　距離 ${dist}`}`;
+      if (li.textContent !== tx) li.textContent = tx;
+      li.classList.toggle('urgent', left >= 0 && left < 60);
+    } }
   // 近くの「調べる」
   const n = y.near, ab = $('#actBtn');
   if (!layoutEditing()) ab.classList.toggle('hide', !n);
@@ -1137,6 +1201,26 @@ setInterval(() => {
       const [x, yy] = pt(hist[0][0], hist[0][1]); if (!inR(x, yy)) continue;
       rc.fillStyle = col; rc.beginPath(); rc.moveTo(x, yy - 5); rc.lineTo(x + 4.5, yy); rc.lineTo(x, yy + 5); rc.lineTo(x - 4.5, yy); rc.closePath(); rc.fill();
       rc.strokeStyle = '#000'; rc.lineWidth = 1; rc.stroke();
+    }
+    // 自分のマーク: スタンプは範囲内だけ、ピンは範囲外なら端に色の矢印
+    rc.font = 'bold 10px sans-serif'; rc.textAlign = 'center'; rc.textBaseline = 'middle';
+    for (const [k, sx, sy] of marks.s) { const [x, yy] = pt(sx, sy); if (!inR(x, yy)) continue; rc.fillStyle = 'rgba(10,18,36,.85)'; rc.beginPath(); rc.arc(x, yy, 6, 0, 7); rc.fill(); rc.fillStyle = '#ffe7a8'; rc.fillText(STAMPS[k][0], x, yy + 0.5); }
+    rc.textBaseline = 'alphabetic';
+    marks.p.forEach((pp, i) => {
+      if (!pp) return;
+      let [x, yy] = pt(pp[0], pp[1]); const out = !inR(x, yy), ang = Math.atan2(yy - R, x - R);
+      if (out) { x = R + Math.cos(ang) * (R - 12); yy = R + Math.sin(ang) * (R - 12); rc.save(); rc.translate(x, yy); rc.rotate(ang); rc.fillStyle = PIN_COLORS[i]; rc.beginPath(); rc.moveTo(8, 0); rc.lineTo(-5, -6); rc.lineTo(-5, 6); rc.closePath(); rc.fill(); rc.strokeStyle = '#000'; rc.lineWidth = 1; rc.stroke(); rc.restore(); }
+      else _dp(rc, x, yy, PIN_COLORS[i], 0.55);
+    });
+    // ロストボックス: 範囲内なら赤い箱、範囲外なら端に赤い矢印
+    const L = S.you?.lost;
+    if (L) {
+      let [x, yy] = pt(L[0], L[1]); const out = !inR(x, yy), ang = Math.atan2(yy - R, x - R), blink = 0.55 + 0.45 * Math.sin(performance.now() / 180);
+      if (out) { x = R + Math.cos(ang) * (R - 12); yy = R + Math.sin(ang) * (R - 12); }
+      rc.save(); rc.translate(x, yy); rc.globalAlpha = blink;
+      if (out) { rc.rotate(ang); rc.fillStyle = '#ff5d5d'; rc.beginPath(); rc.moveTo(9, 0); rc.lineTo(-5, -7); rc.lineTo(-2, 0); rc.lineTo(-5, 7); rc.closePath(); rc.fill(); }
+      else { rc.fillStyle = '#ff5d5d'; rc.fillRect(-5, -5, 10, 10); rc.strokeStyle = '#2a0808'; rc.lineWidth = 1.5; rc.strokeRect(-5, -5, 10, 10); rc.beginPath(); rc.moveTo(-5, -5); rc.lineTo(5, 5); rc.moveTo(5, -5); rc.lineTo(-5, 5); rc.stroke(); }
+      rc.restore();
     }
     // ランキング1位: 範囲内なら王冠、範囲外ならミニマップの端に方向を出す（1秒ごとに最新の位置）
     if (S.top && S.top.acc !== S.myAcc && S.top.place !== 'dungeon') {

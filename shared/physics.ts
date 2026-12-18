@@ -1,7 +1,9 @@
 import { SHIP } from './constants';
 import type { ShipStats } from './defs';
 
-export interface ShipState { x: number; y: number; vx: number; vy: number; a: number; en: number; bst: number; fuel: number; }
+export interface ShipState { x: number; y: number; vx: number; vy: number; a: number; en: number; bst: number; fuel: number; /** ブーストを押していたか（ブリンクは押した瞬間だけ） */ bp?: number; }
+/** ブリンクドライブで1回飛び出すのに使うエネルギー */
+export const DASH_COST = 40;
 /** w = 押している武器ボタン（1つ目=1, 2つ目=2, 3つ目=4） */
 /** a = 機首を向ける方向（移動の向き＋少しのオートエイム）、t = 手動照準砲で狙う方向（マウス・右スティック） */
 export interface Input { s: number; mx: number; my: number; a: number; w: number; b: 0 | 1; t?: number; }
@@ -35,12 +37,19 @@ export function stepShip(s: ShipState, i: Input, dt: number, env: MoveEnv): void
   const len = Math.hypot(mx, my);
   if (len > 1) { mx /= len; my /= len; }
   const moving = len > 0.05;
-  const boosting = !!i.b && s.en > 0 && moving && !env.stunned && s.fuel > 0;
-  s.en = clamp(s.en + (boosting ? -env.st.drain : SHIP.energyRegen) * dt, 0, SHIP.energy);
+  const dash = env.st.dash ?? 0;
+  const boosting = !dash && !!i.b && s.en > 0 && moving && !env.stunned && s.fuel > 0;
+  s.en = clamp(s.en + (boosting ? -env.st.drain : SHIP.energyRegen * (env.st.enRegen ?? 1)) * dt, 0, SHIP.energy);
   s.bst = boosting ? 1 : 0;
+  // ブリンクドライブ: 押した瞬間だけ、進んでいる方向へ一気に飛び出す（あとは普通に減速する）
+  let dashed = false;
+  if (dash) {
+    const press = !!i.b && !s.bp; s.bp = i.b ? 1 : 0;
+    if (press && moving && !env.stunned && s.fuel > 0 && s.en >= DASH_COST) { const l = Math.max(len, 1e-6); s.vx = (mx / l) * dash; s.vy = (my / l) * dash; s.en -= DASH_COST; s.bst = 1; dashed = true; }
+  }
   if (env.burnFuel && moving) s.fuel = clamp(s.fuel - (boosting ? 0.64 : 0.16) * dt / (env.st.fuelEff ?? 1), 0, 100);   // 移動で約10分・ブーストで約2分半もつ
   const max = (boosting ? env.st.boostSpeed : env.st.speed) * (s.fuel > 0 ? 1 : 0.5);
-  const k = Math.min(1, (moving ? SHIP.accel : SHIP.drag) * dt);
+  const k = dashed ? 0 : Math.min(1, (moving ? SHIP.accel : SHIP.drag) * (env.st.accel ?? 1) * dt);
   s.vx += (mx * max - s.vx) * k;
   s.vy += (my * max - s.vy) * k;
   s.x += s.vx * dt; s.y += s.vy * dt;

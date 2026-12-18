@@ -6,7 +6,7 @@ import { SPACE } from '../shared/rooms';
 
 export const S = {
   myId: 0, name: '', color: 'blue',
-  prof: { lv: 1, xp: 0, next: 100, skins: [] as number[], skinInfo: [] as [number, number, number][], skin: -1, stats: {} as Record<string, number>, ach: [] as string[], credits: 0, storage: {} as Cargo, equip: {} as Equip, wins: 0, losses: 0, queued: '', fuelLoad: 100, boxes: [] as [number, number, number, number, number][], shopDay: 0, sets: [] as { i: number; name: string; equip: Equip }[], activeSet: 0 },
+  prof: { lv: 1, xp: 0, next: 100, skins: [] as number[], skinInfo: [] as [number, number, number][], skin: -1, stats: {} as Record<string, number>, ach: [] as string[], credits: 0, storage: {} as Cargo, boxItems: {} as Cargo, equip: {} as Equip, wins: 0, losses: 0, queued: '', fuelLoad: 100, boxes: [] as [number, number, number, number, number][], shopDay: 0, sets: [] as { i: number; name: string; equip: Equip }[], activeSet: 0 },
   /** 開いているドロップ品 */ drop: null as null | { id: number; items: Cargo },
   /** 開いている保管箱 */ box: null as null | { id: number; items: Cargo; mine: boolean },
   /** 発見したダンジョン: id → [入った回数>0?, 攻略した回数] */
@@ -21,6 +21,7 @@ export const S = {
   code: null as { code: string; exp: number } | null,
   /** 自分の口座番号・ほかのプレイヤーの最近の位置（1分ごと）・ランキング1位の今の位置・ランキング */
   online: [] as SOnline['list'],
+  /** 撃墜ログ（最新50件） */ kills: [] as { at: number; a: string; al: number; ap: number; v: string; vl: number; w: string }[],
   myAcc: 0, pings: [] as SPings['list'], pingsAt: 0, top: null as STop['p'], rank: null as SRank | null,
   send: (_m: object) => {},
 };
@@ -49,3 +50,14 @@ export const COLOR_CSS: Record<string, string> = Object.fromEntries(Object.entri
 export const act = (k: string, extra: object = {}) => S.send({ t: 'act', k, ...extra });
 export const stn = (k: string, extra: object = {}) => S.send({ t: 'st', k, ...extra });
 export const moveItem = (def: string, from: string, to: string, n: number) => act('move', { def, from, to, n });
+
+/** ロストボックスの残り秒（なければ null、ダンジョンの中でリセットまで残る物は -1）。サーバーから1秒ごとに届く値を、その間もなめらかに減らす */
+let lostSeen = -2, lostT = 0;
+export function lostLeft(): number | null {
+  const L = S.you?.lost; if (!L) return null;
+  if (L[2] < 0) return -1;
+  if (L[2] !== lostSeen) { lostSeen = L[2]; lostT = performance.now(); }
+  return Math.max(0, L[2] - (performance.now() - lostT) / 1000);
+}
+/** 秒 → 「4分32秒」 */
+export const minSec = (sec: number) => `${Math.floor(sec / 60)}分${String(Math.floor(sec % 60)).padStart(2, '0')}秒`;

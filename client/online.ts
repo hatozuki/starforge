@@ -15,10 +15,15 @@ export function renderOnline() {
   if (!onlineOpen()) return;
   $('#onlineSub').textContent = `いま ${S.online.length}人が参加中（強さの順）`;
   const b = $('#onlineBody'); b.textContent = '';
-  for (const [acc, name, color, place, rating] of S.online) {
+  for (const [acc, name, color, place, rating, lv] of S.online) {
     const [pj, pc] = PLACE[place] ?? ['—', '#8a909a'];
     b.append(el('div', { class: 'orow' + (acc === S.myAcc ? ' me' : '') }, el('i', { style: `background:${HEX[color] ?? '#7fd4ff'}` }),
-      el('span', { class: 'on' }, name + (acc === S.myAcc ? '（あなた）' : '') + (S.top?.acc === acc ? ' 👑' : '')),
+      el('span', { class: 'on' }, el('b', { class: 'lvb' }, `Lv${lv ?? 1}`), name + (acc === S.myAcc ? '（あなた）' : '') + (S.top?.acc === acc ? ' 👑' : '')),
       el('span', { class: 'op', style: `color:${pc};border-color:${pc}` }, pj), el('span', { class: 'orp' }, `${rating}pt`)));
   }
+  // 撃墜ログ（だれがだれを撃墜したか。参加してから見た分）
+  b.append(el('h3', { class: 'okh' }, '撃墜ログ'));
+  if (!S.kills.length) b.append(el('p', { class: 'note' }, 'まだありません。'));
+  for (const k of S.kills) b.append(el('div', { class: 'okr' }, el('time', {}, new Date(k.at).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit', second: '2-digit' })),
+    el('span', { style: `color:${k.ap ? '#ffb547' : '#ff8a8a'}` }, `${k.al ? `Lv${k.al} ` : ''}${k.a}`), ' ⟶ ', el('b', {}, `Lv${k.vl} ${k.v}`), el('small', {}, k.w)));
 }

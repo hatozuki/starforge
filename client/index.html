@@ -60,6 +60,24 @@ html.rot body{position:fixed;top:0;left:0;transform-origin:0 0}
 #hudB{left:50%;transform:translateX(-50%);bottom:calc(12px + var(--sab));display:flex;gap:8px;pointer-events:auto;z-index:7}
 #hudB button{background:rgba(23,48,77,.9);font-weight:700}
 #actBtn{background:var(--acc)!important;color:#201300;border:0}
+#lostInfo{left:50%;transform:translateX(-50%);top:calc(44px + var(--sat));pointer-events:auto;z-index:7;padding:5px 12px;border-radius:999px;background:rgba(60,10,14,.88);border:1px solid #ff5d5d;color:#ffd6d6;font-size:12px;font-weight:700;white-space:nowrap}
+#lostInfo.urgent{animation:lostBlink .8s ease-in-out infinite}@keyframes lostBlink{50%{background:rgba(140,20,28,.95)}}
+body.touch #lostInfo{top:calc(70px + var(--sat))}body.phone #lostInfo{font-size:10.5px;padding:3px 9px}
+#newsBody .nnews{margin:6px 0 10px;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(127,212,255,.15)}#newsBody .nhead{display:flex;gap:8px;align-items:baseline}#newsBody .nnews ul{margin:4px 0 0;padding-left:18px;font-size:12.5px;line-height:1.55}
+#newsBody time{flex:none;color:#ffd36a;font-size:11px;font-weight:700;margin-right:8px;font-variant-numeric:tabular-nums}#newsBody .nrow{display:flex;align-items:baseline}
+b.lvb{display:inline-block;margin-right:6px;padding:0 5px;border-radius:5px;background:rgba(255,211,106,.15);border:1px solid rgba(255,211,106,.5);color:#ffd36a;font-size:.82em;font-weight:800;line-height:1.5}
+#killFeed{right:calc(8px + var(--sar));top:calc(min(150px,calc(var(--vw) * 28)) + 20px + var(--sat));display:flex;flex-direction:column;align-items:flex-end;gap:3px;max-width:min(420px,calc(var(--vw) * 45))}
+#killFeed .kfr{display:flex;gap:4px;align-items:baseline;padding:3px 9px;border-radius:6px;background:rgba(6,10,22,.78);border-left:3px solid #ff5d5d;font-size:12px;color:#e6eef8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .6s}
+#killFeed .kfr.mine{border-left-color:#ffd36a;background:rgba(40,30,6,.85)}#killFeed .kp{color:#ffb547;font-weight:700}#killFeed .ke{color:#ff8a8a}#killFeed .kv{color:#cfe3ff;font-weight:700}#killFeed i{color:#8fa3bd;font-style:normal}#killFeed small{color:#8fa3bd;font-size:10px;margin-left:4px}
+body.phone #killFeed .kfr{font-size:10px;padding:2px 6px}
+#onlineBody .okh{margin:14px 0 4px;font-size:13px;color:#ff8a8a}#onlineBody .okr{display:flex;gap:6px;align-items:baseline;padding:3px 0;font-size:12px;border-bottom:1px solid rgba(255,255,255,.05)}#onlineBody .okr time{color:#8fa3bd;font-size:10.5px;font-variant-numeric:tabular-nums}#onlineBody .okr small{color:#8fa3bd;margin-left:auto}
+#mapCard .mc-marks{display:flex;flex-direction:column;gap:4px;margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,.1)}#mapCard .mc-marks small{color:#8fa3bd;font-size:11px}
+#mapCard .mc-pins,#mapCard .mc-stamps{display:flex;flex-wrap:wrap;gap:5px}#mapCard .mpin{width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--pc);border:2px solid rgba(0,0,0,.6);color:#fff;font-weight:900;padding:0}
+#mapCard .mc-stamps button{width:32px;height:32px;border-radius:50%;background:rgba(10,18,36,.9);border:1.5px solid #ffd36a;color:#ffe7a8;font-size:15px;padding:0}#mapCard button.danger{background:rgba(255,93,93,.15);border-color:#ff5d5d;color:#ffb3b3}
+#useBar{left:50%;transform:translateX(-50%);bottom:calc(64px + var(--sab));display:flex;gap:6px;pointer-events:auto;z-index:7}
+#useBar button{position:relative;display:flex;flex-direction:column;align-items:center;width:52px;padding:3px 2px 2px;border-radius:10px;background:rgba(8,14,30,.85);border:1px solid rgba(127,212,255,.35);color:#e6eef8;font-size:10px;line-height:1.1}
+#useBar button img{width:30px;height:30px}#useBar button b{position:absolute;right:3px;top:1px;font-size:11px;color:#ffd36a}#useBar button kbd{font-size:9px;color:#8fa3bd}#useBar button.cd{opacity:.45}
+body.touch #useBar{bottom:auto;top:calc(8px + var(--sat))}body.phone #useBar button{width:44px}body.phone #useBar button img{width:24px;height:24px}
 #hudB #lootBtn{background:linear-gradient(180deg,#ffe28a,#ffb547);color:#241500;border-color:#ffd36a;font-weight:800}
 #netmsg{left:50%;transform:translateX(-50%);bottom:calc(64px + var(--sab));color:var(--acc);font-size:13px}
 #chat{position:fixed;left:calc(8px + var(--sal));bottom:calc(64px + var(--sab));z-index:9;width:min(360px,calc(var(--vw) * 60))}
@@ -380,6 +398,9 @@ body.phone .diag .slotw .cell.eq{width:8.75cqw;height:8.75cqw}
 <div id="arena" class="hud hide"></div>
 <div id="center" class="hud hide"><div><div class="big" id="cBig"></div><div class="sm" id="cSm"></div></div></div>
 <div id="netmsg" class="hud"></div>
+<div id="useBar" class="hud hide"></div>
+<div id="killFeed" class="hud"></div>
+<button id="lostInfo" class="hud hide"></button>
 <div id="hudB" class="hud hide">
   <button id="lootBtn" class="hide prompt">まとめて回収</button>
   <button id="actBtn" class="hide prompt">調べる</button>
@@ -426,7 +447,7 @@ body.phone .diag .slotw .cell.eq{width:8.75cqw;height:8.75cqw}
   <div class="mhead"><b class="ttl">星図</b><span id="mapCoord" class="note"></span><button id="wpClear">目的地を消す</button><button id="mapListBtn">一覧</button><button id="mapClose" class="pri">閉じる</button></div>
   <div class="mapgrid">
     <div class="mapwrap"><canvas id="mapCanvas"></canvas>
-      <div class="mfilters"><button data-mf="station">拠点</button><button data-mf="dungeon">ダンジョン</button><button data-mf="cleared">攻略済み</button><button data-mf="box">保管箱</button><button data-mf="players">プレイヤー</button></div>
+      <div class="mfilters"><button data-mf="station">拠点</button><button data-mf="dungeon">ダンジョン</button><button data-mf="cleared">攻略済み</button><button data-mf="box">保管箱</button><button data-mf="players">プレイヤー</button><button data-mf="marks">マーク</button></div>
       <div class="mzoom"><button id="mapZoomIn" aria-label="拡大">＋</button><button id="mapZoomOut" aria-label="縮小">－</button><button id="mapAll" aria-label="全体">全体</button><button id="mapFollow" aria-label="現在地">◎</button></div>
       <div class="mlegend"><span><i class="lg c"></i>惑星</span><span><i class="lg s"></i>ステーション</span><span><i class="lg t"></i>軍事</span><span><i class="lg d"></i>採掘</span><span><i class="lg h"></i>研究</span><span><i class="lg x"></i>廃棄</span><span>○入った ✓攻略</span></div>
       <div id="mapCard" class="hide"></div>

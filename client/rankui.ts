@@ -29,7 +29,7 @@ function rowEl(r: RankRow, rank: number) {
   const mine = r.acc === S.myAcc;
   return el('div', { class: 'rrow' + (mine ? ' me' : '') + (rank <= 3 ? ` m${rank}` : '') },
     el('span', { class: 'rk' }, rank <= 3 ? ['', '🥇', '🥈', '🥉'][rank] : String(rank)),
-    el('span', { class: 'rn' }, el('i', { style: `background:${HEX[r.color] ?? '#7fd4ff'}` }), r.name, rank === 1 ? el('em', {}, '位置公開中') : null),
+    el('span', { class: 'rn' }, el('i', { style: `background:${HEX[r.color] ?? '#7fd4ff'}` }), el('b', { class: 'lvb' }, `Lv${r.lv ?? 1}`), r.name, rank === 1 ? el('em', {}, '位置公開中') : null),
     el('b', { class: 'rp' }, String(Math.round(r.rating))), el('span', {}, String(r.kills)), el('span', {}, String(r.deaths)), el('span', { class: 'rkd' }, kd(r)), el('span', { class: 'rd' }, String(Math.round(r.dmg))));
 }
 const head = () => el('div', { class: 'rrow rhd' }, el('span', { class: 'rk' }, '順位'), el('span', { class: 'rn' }, 'パイロット'), el('b', { class: 'rp' }, '強さ'), el('span', {}, 'キル'), el('span', {}, 'デス'), el('span', { class: 'rkd' }, 'K/D'), el('span', { class: 'rd' }, '与ダメージ'));

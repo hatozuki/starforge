@@ -208,6 +208,106 @@ function skinData(g: G) {
   g.fillStyle = '#ffd36a'; g.fillRect(14, 50, 36, 3);
   g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1; for (const y of [20, 24, 40]) { g.beginPath(); g.moveTo(15, y); g.lineTo(28, y); g.stroke(); }
 }
+// ---------- 追加の部品・使うアイテム ----------
+/** 色を変えたエンジン（本体の色・噴射の色） */
+function engineC(g: G, body: string, flame: string, light = false) {
+  g.beginPath(); g.roundRect(12, light ? 22 : 18, 28, light ? 20 : 28, 6); g.fillStyle = grad(g, 18, 46, body, '#2c3440'); g.fill(); outline(g);
+  poly(g, [[40, 22], [54, 16], [54, 48], [40, 42]]); g.fillStyle = '#4a5462'; g.fill(); outline(g);
+  glow(g, 57, 32, 11, flame);
+  g.strokeStyle = 'rgba(0,0,0,.4)'; g.lineWidth = 2; for (const y of [27, 32, 37]) { g.beginPath(); g.moveTo(16, y); g.lineTo(36, y); g.stroke(); }
+}
+function boosterC(g: G, c1: string, c2: string, long = 28) {
+  const fl = g.createLinearGradient(30, 0, 30 + long + 6, 0); fl.addColorStop(0, '#ffffff'); fl.addColorStop(0.4, c1); fl.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = fl; poly(g, [[34, 23], [34 + long, 32], [34, 41]]); g.fill();
+  g.beginPath(); g.roundRect(8, 20, 28, 24, 6); g.fillStyle = grad(g, 20, 44, '#9aa7b8', '#3a4654'); g.fill(); outline(g);
+  g.fillStyle = c2; g.fillRect(12, 28, 20, 8);
+}
+/** カスタム部品の箱（色・中の記号） */
+function modBox(g: G, top: string, bottom: string, draw: (g: G) => void) {
+  g.beginPath(); g.roundRect(12, 12, 40, 40, 8); g.fillStyle = grad(g, 12, 52, top, bottom); g.fill(); outline(g);
+  g.save(); draw(g); g.restore();
+}
+function shieldC(g: G, c1: string, c2: string, glowC: string, mark?: (g: G) => void) {
+  glow(g, 32, 32, 28, glowC); poly(g, [[32, 8], [52, 16], [50, 36], [32, 56], [14, 36], [12, 16]]); g.fillStyle = grad(g, 8, 56, c1, c2); g.fill(); outline(g);
+  if (mark) mark(g); else { g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = 2; g.beginPath(); g.moveTo(32, 14); g.lineTo(32, 48); g.stroke(); }
+}
+function shotgun(g: G) {
+  g.beginPath(); g.roundRect(8, 26, 26, 18, 4); g.fillStyle = grad(g, 26, 44, '#c98a5a', '#3a2c22'); g.fill(); outline(g);
+  poly(g, [[32, 28], [50, 22], [50, 48], [32, 42]]); g.fillStyle = grad(g, 22, 48, '#c9d3dc', '#5a6270'); g.fill(); outline(g);
+  g.fillStyle = '#ffb547'; for (const [x, y] of [[56, 22], [59, 30], [59, 38], [56, 46], [53, 34]]) { g.beginPath(); g.arc(x, y, 2.6, 0, 7); g.fill(); }
+  g.fillStyle = '#20252e'; g.fillRect(14, 42, 8, 10);
+}
+function railgun(g: G) {
+  glow(g, 54, 32, 12, 'rgba(120,200,255,.8)');
+  g.beginPath(); g.roundRect(6, 28, 20, 16, 4); g.fillStyle = grad(g, 28, 44, '#6a7a90', '#262c36'); g.fill(); outline(g);
+  for (const y of [24, 40]) { g.beginPath(); g.roundRect(20, y, 38, 5, 2); g.fillStyle = grad(g, y, y + 5, '#e4ebf2', '#7d8a96'); g.fill(); outline(g, 1.5); }
+  g.strokeStyle = '#7fd4ff'; g.lineWidth = 2; g.beginPath(); g.moveTo(22, 34); g.lineTo(60, 34); g.stroke();
+  g.fillStyle = '#4fb3ff'; for (const x of [28, 36, 44]) g.fillRect(x, 31, 3, 6);
+}
+function flakGun(g: G) {
+  cannon(g);
+  g.save(); g.translate(52, 16); g.fillStyle = '#ffd36a'; poly(g, [[0, -9], [3, -3], [9, 0], [3, 3], [0, 9], [-3, 3], [-9, 0], [-3, -3]]); g.fill(); g.restore();
+  g.fillStyle = '#ff8a4a'; for (const [x, y] of [[42, 10], [60, 8], [61, 24], [44, 24]]) { g.beginPath(); g.arc(x, y, 2, 0, 7); g.fill(); }
+}
+function plasmaGun(g: G) {
+  cannon(g); glow(g, 54, 22, 14, 'rgba(91,227,125,.9)');
+  g.beginPath(); g.arc(54, 22, 7, 0, 7); g.fillStyle = grad(g, 15, 29, '#e8ffe8', '#2ea85a'); g.fill(); outline(g, 1.5);
+}
+function ionGun(g: G) {
+  gun(g, 1, '#7aa8d8', '#7fd4ff');
+  g.strokeStyle = '#7fd4ff'; g.lineWidth = 2.5; for (const r of [6, 11]) { g.beginPath(); g.arc(50, 16, r, 0, 7); g.stroke(); }
+}
+function teslaCoil(g: G) {
+  g.beginPath(); g.roundRect(18, 40, 28, 14, 4); g.fillStyle = grad(g, 40, 54, '#6a7a90', '#262c36'); g.fill(); outline(g);
+  g.fillStyle = '#c46a3a'; for (let i = 0; i < 5; i++) { g.beginPath(); g.roundRect(22, 34 - i * 5, 20, 4, 2); g.fill(); }
+  g.beginPath(); g.arc(32, 12, 8, 0, 7); g.fillStyle = grad(g, 4, 20, '#e4ebf2', '#6d7a88'); g.fill(); outline(g, 1.5);
+  glow(g, 32, 12, 18, 'rgba(120,200,255,.7)');
+  g.strokeStyle = '#bfe9ff'; g.lineWidth = 2; g.beginPath(); g.moveTo(40, 10); g.lineTo(48, 6); g.lineTo(46, 12); g.lineTo(56, 9); g.stroke();
+  g.beginPath(); g.moveTo(24, 10); g.lineTo(16, 5); g.lineTo(18, 12); g.lineTo(8, 9); g.stroke();
+}
+function pulseGun(g: G) {
+  gun(g, 1, '#a88fd8', '#c77dff');
+  g.strokeStyle = '#e8c9ff'; g.lineWidth = 3; g.setLineDash([5, 3]); g.beginPath(); g.moveTo(40, 16); g.lineTo(62, 16); g.stroke(); g.setLineDash([]);
+}
+function flamer(g: G) {
+  const fl = g.createRadialGradient(50, 32, 2, 50, 32, 16); fl.addColorStop(0, '#fff6d0'); fl.addColorStop(0.45, '#ff9a3c'); fl.addColorStop(1, 'rgba(255,60,30,0)');
+  g.fillStyle = fl; g.beginPath(); g.ellipse(50, 32, 14, 11, 0, 0, 7); g.fill();
+  g.beginPath(); g.roundRect(6, 24, 22, 22, 5); g.fillStyle = grad(g, 24, 46, '#d8584a', '#5a1f1a'); g.fill(); outline(g);
+  g.beginPath(); g.roundRect(26, 29, 14, 10, 3); g.fillStyle = '#9aa7b8'; g.fill(); outline(g, 1.5);
+}
+function torpedoArt(g: G, big = true) {
+  g.save(); g.translate(32, 32); g.rotate(-Math.PI / 4); const s = big ? 1 : 0.8; g.scale(s, s);
+  g.beginPath(); g.roundRect(-8, -26, 16, 46, 8); g.fillStyle = grad(g, -26, 20, '#ffe08a', '#8a5a1a'); g.fill(); outline(g);
+  g.fillStyle = '#ff5d5d'; g.fillRect(-8, -14, 16, 4);
+  g.fillStyle = '#55606c'; poly(g, [[-8, 12], [-15, 24], [-8, 20]]); g.fill(); poly(g, [[8, 12], [15, 24], [8, 20]]); g.fill();
+  g.restore();
+}
+function pdLaser(g: G) {
+  g.beginPath(); g.arc(28, 40, 14, Math.PI, 0); g.lineTo(42, 48); g.lineTo(14, 48); g.closePath(); g.fillStyle = grad(g, 26, 48, '#9aa7b8', '#3a4654'); g.fill(); outline(g);
+  g.save(); g.translate(28, 36); g.rotate(-0.7); g.beginPath(); g.roundRect(0, -3, 22, 6, 2); g.fillStyle = '#e4ebf2'; g.fill(); outline(g, 1.5); g.restore();
+  g.strokeStyle = '#ff5d5d'; g.lineWidth = 2; g.beginPath(); g.arc(50, 14, 7, 0, 7); g.moveTo(50, 4); g.lineTo(50, 24); g.moveTo(40, 14); g.lineTo(60, 14); g.stroke();
+}
+function hullPlate(g: G) {
+  titanPlate(g);
+  g.fillStyle = '#5be37d'; g.fillRect(41, 6, 6, 18); g.fillRect(35, 12, 18, 6); g.strokeStyle = '#0a2010'; g.lineWidth = 1.5; g.strokeRect(41, 6, 6, 18); g.strokeRect(35, 12, 18, 6);
+}
+function medkit(g: G, big: boolean) {
+  g.beginPath(); g.roundRect(big ? 8 : 12, big ? 16 : 20, big ? 48 : 40, big ? 36 : 30, 6); g.fillStyle = grad(g, 16, 52, '#ffffff', '#b8c4d4'); g.fill(); outline(g);
+  g.fillStyle = '#5a6270'; g.fillRect(26, big ? 10 : 14, 12, 6);
+  const cx = 32, cy = big ? 34 : 35, w = big ? 7 : 5, l = big ? 22 : 16;
+  g.fillStyle = big ? '#ffb547' : '#ff5d5d'; g.fillRect(cx - w / 2, cy - l / 2, w, l); g.fillRect(cx - l / 2, cy - w / 2, l, w);
+}
+function fuelCan(g: G) {
+  poly(g, [[16, 14], [40, 14], [50, 24], [50, 54], [16, 54]]); g.fillStyle = grad(g, 14, 54, '#ff8a4a', '#8a2a10'); g.fill(); outline(g);
+  g.beginPath(); g.roundRect(42, 8, 10, 8, 2); g.fillStyle = '#3a4250'; g.fill(); outline(g, 1.5);
+  g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 3; g.beginPath(); g.moveTo(22, 24); g.lineTo(44, 46); g.moveTo(44, 24); g.lineTo(22, 46); g.stroke();
+}
+function cell(g: G, c1: string, c2: string, mark: string) {
+  glow(g, 32, 34, 24, c1 + '88');
+  g.beginPath(); g.roundRect(18, 14, 28, 40, 6); g.fillStyle = grad(g, 14, 54, c1, c2); g.fill(); outline(g);
+  g.beginPath(); g.roundRect(26, 8, 12, 7, 2); g.fillStyle = '#c9d3dc'; g.fill(); outline(g, 1.5);
+  g.fillStyle = '#fff'; g.font = 'bold 20px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(mark, 32, 35);
+}
 function frame(g: G) { g.strokeStyle = 'rgba(255,255,255,.08)'; g.lineWidth = 1; g.strokeRect(0.5, 0.5, 63, 63); }
 
 const DRAW: Record<string, (g: G) => void> = {
@@ -239,6 +339,29 @@ const DRAW: Record<string, (g: G) => void> = {
   ore_copper: copperOre, ore_titan: titanOre, bio_tissue: bioTissue, plasma_gel: plasmaGel,
   copper_wire: copperWire, titan_plate: titanPlate, power_cell: powerCell, bio_polymer: bioPolymer,
   servo, focus_lens: focusLens, quantum_proc: quantumProc, shield_emitter: shieldEmitter,
+  shotgun, twin_laser: g => gun(g, 2, '#8fd0b0', '#5be37d'), railgun, flak: flakGun, plasma_cannon: plasmaGun, ion_blaster: ionGun, tesla: teslaCoil,
+  pulse_beam: pulseGun, flamethrower: flamer, swarm: g => missile(g, 3), torpedo: g => { torpedoArt(g); glow(g, 52, 50, 9, 'rgba(255,120,60,.8)'); }, ammo_torpedo: g => torpedoArt(g, false),
+  barrier_hi: g => shieldC(g, '#fff0c0', '#b07a1a', 'rgba(255,200,90,.5)', g => { g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 3; poly(g, [[32, 16], [44, 21], [43, 34], [32, 46], [21, 34], [20, 21]]); g.stroke(); }),
+  reflect_shield: g => shieldC(g, '#ffffff', '#6d7a88', 'rgba(220,230,255,.5)', g => { g.strokeStyle = '#4fb3ff'; g.lineWidth = 3; g.beginPath(); g.moveTo(20, 40); g.lineTo(32, 24); g.lineTo(44, 40); g.stroke(); poly(g, [[38, 20], [46, 18], [44, 26]]); g.fillStyle = '#4fb3ff'; g.fill(); }),
+  absorb_shield: g => shieldC(g, '#e8c9ff', '#5a2a8a', 'rgba(199,125,255,.5)', g => { g.strokeStyle = '#fff'; g.lineWidth = 2.5; g.beginPath(); g.arc(32, 32, 9, 0.3, 5.6); g.stroke(); g.beginPath(); g.arc(32, 32, 3, 0, 7); g.fillStyle = '#fff'; g.fill(); }),
+  armor_plate: g => { titanPlate(g); g.strokeStyle = 'rgba(255,255,255,.45)'; g.lineWidth = 2; for (const x of [22, 32, 42]) { g.beginPath(); g.arc(x, 24, 2.5, 0, 7); g.stroke(); } },
+  pd_laser: pdLaser, hull_plate: hullPlate,
+  engine_light: g => engineC(g, '#e4ebf2', 'rgba(140,220,255,.85)', true), engine_eco: g => engineC(g, '#9fe8b4', 'rgba(91,227,125,.8)'),
+  engine_vector: g => { engineC(g, '#c9a8ff', 'rgba(199,125,255,.85)'); g.strokeStyle = '#c9a8ff'; g.lineWidth = 3; g.beginPath(); g.arc(26, 12, 7, 3.6, 6.8); g.stroke(); },
+  engine_accel: g => { engineC(g, '#ffd36a', 'rgba(255,180,60,.9)'); g.fillStyle = '#ffd36a'; poly(g, [[8, 10], [22, 10], [18, 6], [26, 12], [18, 18], [22, 14], [8, 14]]); g.fill(); },
+  engine_ion: g => engineC(g, '#7fd4ff', 'rgba(79,179,255,1)'),
+  booster_eco: g => boosterC(g, '#5be37d', '#5be37d', 20), booster_long: g => boosterC(g, '#ffd36a', '#ffd36a', 26), booster_after: g => boosterC(g, '#ff5d3c', '#ff8a4a', 30),
+  booster_blink: g => { boosterC(g, '#c77dff', '#c77dff', 10); g.strokeStyle = '#e8c9ff'; g.lineWidth = 2; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(44, 32); g.lineTo(62, 32); g.stroke(); g.setLineDash([]); },
+  cus_turret: g => modBox(g, '#5a4a2a', '#1e1a12', g => { g.beginPath(); g.arc(30, 36, 9, 0, 7); g.fillStyle = '#c9d3dc'; g.fill(); outline(g, 1.5); g.fillStyle = '#e4ebf2'; g.fillRect(30, 22, 4, 14); g.strokeStyle = '#ffb547'; g.lineWidth = 2; g.beginPath(); g.arc(44, 20, 5, 0, 7); g.stroke(); }),
+  cus_regen: g => modBox(g, '#2a5a3a', '#122218', g => { g.fillStyle = '#5be37d'; g.fillRect(28, 20, 8, 24); g.fillRect(20, 28, 24, 8); for (const [x, y] of [[18, 18], [46, 46], [46, 18]]) { g.beginPath(); g.arc(x, y, 2, 0, 7); g.fill(); } }),
+  cus_magnet: g => modBox(g, '#5a2a2a', '#221212', g => { g.strokeStyle = '#ff5d5d'; g.lineWidth = 7; g.beginPath(); g.arc(32, 30, 10, Math.PI, 0); g.stroke(); g.fillStyle = '#e4ebf2'; g.fillRect(18, 30, 8, 10); g.fillRect(38, 30, 8, 10); }),
+  cus_amp: g => modBox(g, '#5a2a1a', '#22120a', g => { g.fillStyle = '#ff8a4a'; poly(g, [[32, 16], [44, 34], [36, 34], [36, 48], [28, 48], [28, 34], [20, 34]]); g.fill(); }),
+  cus_overclock: g => modBox(g, '#2a3a5a', '#121a22', g => { g.strokeStyle = '#7fd4ff'; g.lineWidth = 3; g.beginPath(); g.arc(32, 34, 12, 0, 7); g.stroke(); g.beginPath(); g.moveTo(32, 34); g.lineTo(40, 26); g.stroke(); g.fillStyle = '#7fd4ff'; g.fillRect(29, 16, 6, 5); }),
+  cus_energy: g => modBox(g, '#1a3a5a', '#0a1a22', bolt),
+  cus_jammer: g => modBox(g, '#3a3a3a', '#141414', g => { g.strokeStyle = '#c9d3dc'; g.lineWidth = 2.5; for (const r of [6, 11, 16]) { g.beginPath(); g.arc(32, 38, r, -2.4, -0.7); g.stroke(); } g.strokeStyle = '#ff5d5d'; g.lineWidth = 3; g.beginPath(); g.moveTo(18, 18); g.lineTo(46, 46); g.stroke(); }),
+  cus_salvage: g => modBox(g, '#4a3a5a', '#1a1222', g => { g.strokeStyle = '#ffd36a'; g.lineWidth = 3; g.beginPath(); g.arc(29, 29, 9, 0, 7); g.stroke(); g.beginPath(); g.moveTo(36, 36); g.lineTo(46, 46); g.stroke(); g.fillStyle = '#c77dff'; g.beginPath(); g.arc(29, 29, 3.5, 0, 7); g.fill(); }),
+  repair_kit: g => medkit(g, false), repair_kit_l: g => medkit(g, true), fuel_can: fuelCan,
+  shield_cell: g => cell(g, '#7fd4ff', '#1f5a8a', '◆'), energy_cell: g => cell(g, '#ffd36a', '#8a5a1a', '⚡'),
 };
 
 /** アイテムのアイコン（data URL）。知らないアイテムは頭文字で描く */
