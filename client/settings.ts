@@ -8,7 +8,7 @@ export interface Settings {
   keys: Record<Action, string>;
   touch: { layout: Record<Ctl, Place>; opacity: number; autoAim: boolean; stickFloat: boolean; /** 統合ボタン（武器の組み合わせ。bit0=武器1…、0=使わない） */ combos: number[]; /** 統合した武器の元のボタンを隠す */ hideMerged: boolean };
   /** trim: 画面の端の補正（px）。iPhone のホーム画面アプリで端が見切れる時に、縦持ちの下端＝横画面の右端を内側へ寄せる */
-  hud: { scale: number; radar: number; ping: boolean; coords: boolean; feed: boolean; trim: number };
+  hud: { scale: number; radar: number; ping: boolean; coords: boolean; feed: boolean; trim: number; /** スマホでも PC版の見た目（文字の大きさ・画面の並び）で表示する（操作はタッチのまま） */ pcui: boolean };
   /**
    * 操作のしかた（似たゲーム10本を参考に、好きな物を選べる）
    * PC  move: tank 戦車式（Nova Drift・Cosmoteer）/ dir 方向式 / steer マウス操作（Starsector・Starblast）
@@ -51,7 +51,7 @@ function defaults(): Settings {
     snd: { master: 80, bgm: 60, sfx: 80, ui: 60, mute: false, bgPause: true, music: true, vibrate: true },
     keys: { ...DEFAULT_KEYS },
     touch: { layout: JSON.parse(JSON.stringify(DEFAULT_LAYOUT)), opacity: 0.9, autoAim: true, stickFloat: true, combos: [0, 0], hideMerged: true },
-    hud: { scale: 100, radar: 100, ping: true, coords: true, feed: true, trim: 0 },
+    hud: { scale: 100, radar: 100, ping: true, coords: true, feed: true, trim: 0, pcui: false },
     ctl: { move: 'tank', touchMove: 'smart', autoFire: 'off', autoLast: 'sight', fire: { ...DEFAULT_FIRE } },
   };
 }

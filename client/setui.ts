@@ -226,6 +226,7 @@ function render(dir = 0) {
         row('座標を表示', null, toggle(() => H.coords, v => { H.coords = v; })),
         row('撃墜・お知らせの流れる表示', '右上に流れる文字', toggle(() => H.feed, v => { H.feed = v; })),
         ...(matchMedia('(pointer: coarse)').matches ? [
+          row('PC版の見た目で表示', '文字の大きさや画面の並びを PC版と同じにします（操作はタッチのまま）。小さい画面では文字が小さくなります', toggle(() => H.pcui, v => { H.pcui = v; })),
           row('画面の端の補正', 'iPhone のホーム画面アプリで右端（縦持ちの下端）が切れる時は、切れなくなるまで増やす', slider(0, 100, 1, () => H.trim, v => { H.trim = v; }, 'px')),
           el('p', { class: 'note diag' }, '画面の診断: ', diagText()),
         ] : []),

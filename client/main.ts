@@ -77,13 +77,14 @@ function applyOrientation() {
   else if (TOUCH) { b.width = W + 'px'; b.height = H + 'px'; b.transform = ''; }   // 横持ちでも、端の補正（trim）の分を反映する
   else { b.width = b.height = b.transform = ''; }
   document.documentElement.style.setProperty('--vw', W / 100 + 'px'); document.documentElement.style.setProperty('--vh', H / 100 + 'px');
-  document.body.classList.toggle('phone', TOUCH && H <= 520);
+  document.body.classList.toggle('phone', TOUCH && H <= 520 && !settings.hud.pcui);   // 小さい画面はスマホ用の見た目（設定で PC版の見た目にもできる）
+  document.body.classList.toggle('pcui', TOUCH && settings.hud.pcui);
   RES = renderRes();
   if (game) { game.scale.setZoom(1 / RES); game.scale.resize(Math.round(W * RES), Math.round(H * RES)); scene?.fitZoom(); }
 }
 onSettings(() => { if (renderRes() !== RES) applyOrientation(); });
 addEventListener('resize', () => applyOrientation());
-{ let trim = settings.hud.trim; onSettings(() => { if (settings.hud.trim !== trim) { trim = settings.hud.trim; applyOrientation(); dispatchEvent(new Event('resize')); } }); }   // 端の補正を変えたらすぐ反映
+{ let trim = settings.hud.trim, pcui = settings.hud.pcui; onSettings(() => { if (settings.hud.trim !== trim || settings.hud.pcui !== pcui) { trim = settings.hud.trim; pcui = settings.hud.pcui; applyOrientation(); dispatchEvent(new Event('resize')); } }); }   // 端の補正を変えたらすぐ反映
 addEventListener('orientationchange', () => setTimeout(applyOrientation, 200));
 applyOrientation();
 /** Android などで使える: 全画面にして横向きにロック（できなければ何もしない） */
