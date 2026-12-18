@@ -11,11 +11,11 @@ export interface CAcct { t: 'acct'; k: 'status' | 'register' | 'passwd' | 'logou
 export interface CInput { t: 'in'; s: number; mx: number; my: number; a: number; w: number; b: 0 | 1; }
 /** その場での行動: ダンジョンに入る/出る、宝箱を開ける、積荷を安全保持欄へ出し入れ */
 /** その場での行動。equip/unequip/move/drop は持ち物欄の操作（どこでも。倉庫が関わる move は拠点の中だけ） */
-export interface CAct { t: 'act'; k: 'enter' | 'exit' | 'open' | 'protect' | 'unprotect' | 'equip' | 'unequip' | 'move' | 'drop' | 'placeBox' | 'openBox' | 'packBox' | 'openDrop' | 'takeAll' | 'lootAll' | 'use' | 'marks' | 'skin' | 'pet' | 'petName' | 'rename'; id?: number; /** petName: ペットの名前 */ name?: string; marks?: Marks; def?: string; slot?: string; from?: string; to?: string; n?: number; }
+export interface CAct { t: 'act'; k: 'enter' | 'exit' | 'open' | 'protect' | 'unprotect' | 'equip' | 'unequip' | 'move' | 'drop' | 'placeBox' | 'openBox' | 'packBox' | 'openDrop' | 'takeAll' | 'lootAll' | 'use' | 'marks' | 'skin' | 'pet' | 'petName' | 'petDeco' | 'rename'; /** petDeco: 飾り */ deco?: unknown; id?: number; /** petName: ペットの名前 */ name?: string; marks?: Marks; def?: string; slot?: string; from?: string; to?: string; n?: number; }
 /** 拠点での操作（入庫できる場所にいるときだけ） */
 export interface CStation {
   t: 'st'; k: 'equip' | 'unequip' | 'craft' | 'sell' | 'buy' | 'list' | 'buyl' | 'cancel' | 'market' | 'queue' | 'unqueue' | 'code' | 'move' | 'fuel' | 'depositAll' | 'restock' | 'loadSet' | 'nameSet' | 'buyCos';
-  def?: string; slot?: string; n?: number; price?: number; id?: number; mode?: '1v1' | '2v2'; from?: string; to?: string; name?: string; /** buyCos: スキンかペットか */ cos?: 'skin' | 'pet';
+  def?: string; slot?: string; n?: number; price?: number; id?: number; mode?: '1v1' | '2v2'; from?: string; to?: string; name?: string; /** buyCos: スキン・ペット・アクセサリー */ cos?: 'skin' | 'pet' | 'acc';
 }
 export interface CChat { t: 'chat'; m: string; }
 export interface CPing { t: 'ping'; c: number; lag?: number }
@@ -29,7 +29,7 @@ export interface SWelcome { t: 'welcome'; id: number; token: string; name: strin
 export interface SRoom { t: 'room'; layout: RoomLayout; dungeon?: number; team?: number; }
 /** 持ち物と装備（変わったときに送る） */
 /** boxes = 自分の保管箱 [id, x, y, 中身の数, 偽装が解けていれば回収可能になるまでの秒(なければ-1)] */
-export interface SProf { t: 'prof'; credits: number; storage: Cargo; /** 自分の保管箱の中身の合計（製作に使える） */ boxItems: Cargo; /** 地図のピンとスタンプ */ marks?: Marks; equip: Equip; wins: number; losses: number; queued: string; fuelLoad: number; boxes: [number, number, number, number, number][]; shopDay: number; /** アウトフィッターの機体のセット（部品ごとしまってある。今乗っているセットは activeSet） */ sets: { i: number; name: string; equip: Equip }[]; activeSet: number;  /** レベルと、今のレベル内の経験値・次までに必要な量 */ lv: number; xp: number; next: number; /** 持っているスキン・選んでいるスキン(-1=標準) */ skins: number[]; /** [スキン, 輝く個体(0/1), 通し番号] */ pets: number[]; /** ペットにつけた名前 */ petNames: Record<number, string>; pet: number; skinInfo: [number, number, number][]; skin: number; /** 実績の数と達成済み */ stats: Record<string, number>; ach: string[]; }
+export interface SProf { t: 'prof'; credits: number; storage: Cargo; /** 自分の保管箱の中身の合計（製作に使える） */ boxItems: Cargo; /** 地図のピンとスタンプ */ marks?: Marks; equip: Equip; wins: number; losses: number; queued: string; fuelLoad: number; boxes: [number, number, number, number, number][]; shopDay: number; /** アウトフィッターの機体のセット（部品ごとしまってある。今乗っているセットは activeSet） */ sets: { i: number; name: string; equip: Equip }[]; activeSet: number;  /** レベルと、今のレベル内の経験値・次までに必要な量 */ lv: number; xp: number; next: number; /** 持っているスキン・選んでいるスキン(-1=標準) */ skins: number[]; /** [スキン, 輝く個体(0/1), 通し番号] */ pets: number[]; /** ペットにつけた名前 */ petNames: Record<number, string>; /** 持っているアクセサリー・ペットに付けた飾り */ accs: number[]; petDecos: Record<number, unknown>; pet: number; skinInfo: [number, number, number][]; skin: number; /** 実績の数と達成済み */ stats: Record<string, number>; ach: string[]; }
 /** 開いている保管箱の中身（id=0 で閉じた） */
 /** 開いているドロップ品（残骸）の中身。id=0 で閉じる */
 export interface SDrop { t: 'drop'; id: number; items: Cargo; }

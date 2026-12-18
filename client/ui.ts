@@ -5,7 +5,7 @@ import { clearPick, paint, setupPick } from './pick';
 import { S, el, stn as st } from './state';
 import { icon } from './icons';
 import { shipPanel } from './inv';
-import { cosShopPage, petTyping, petsPage, setFacGetter, skinsPage } from './growth';
+import { accsPage, cosShopPage, petTyping, petsPage, setFacGetter, skinsPage } from './growth';
 
 const $ = (s: string) => document.querySelector(s) as HTMLElement;
 let tab = 'ship';
@@ -16,6 +16,12 @@ export const menuOpen = () => !$('#menu').classList.contains('hide');
  * 運営からのお知らせ（新しい順）。更新のたびに一番上へ足す。d = 日付
  */
 const NEWS: { d: string; t: string; m: string[] }[] = [
+  { d: '2026-12-19', t: 'ペットのアクセサリーを追加', m: [
+    'ペットにアクセサリーを付けられるようになりました（100種: リボン・王冠・シルクハット・魔法使いの帽子・ネコ耳・天使の輪・蝶ネクタイ・マフラー・サングラス・ゴーグル・天使の羽・風船・ヘッドホン など25デザイン×4色）',
+    'アウトフィッターの「ペット」で「アクセサリーを付ける」を押すと、大きく表示したペットの上でアクセサリーを指・マウスで好きな場所へ動かせます。大きさ・回転・左右反転・ペットの前か後ろかも変えられ、保存するとペットごとに残ります（1匹に4つまで）',
+    '手に入れ方: コモンはレベル報酬（Lv2〜98、すでにそのレベルなら自動でもらえます）、レア・エピックはトレーディングポストの日替わり（毎日6つ）、レジェンダリーは実績の報酬です。集めた物はアウトフィッターの「アクセサリー」で見られます',
+    'アクセサリーを付けたペットは、ほかのプレイヤーにもそのまま見えます',
+  ] },
   { d: '2026-12-19', t: 'チャットの連続送信を修正', m: [
     '公開チャット・個人チャットで、続けてすぐに送ると2回目以降が消えて送られない不具合を直しました。続けて送った分は1秒ずつ間を空けて、順番に必ず送られます',
   ] },
@@ -344,9 +350,9 @@ import { itemInfo, placeOf } from './iteminfo';
 export { itemInfo, placeOf };
 
 /* ---------- 格納庫と拠点メニュー ---------- */
-const TABS: [string, string][] = [['ship', 'アウトフィッター'], ['skin', 'スキン'], ['pet', 'ペット'], ['craft', 'ファブリケーター'], ['shop', 'ショップ'], ['cos', 'スキン・ペット'], ['sell', '売る'], ['market', '取引所'], ['arena', 'コロシアム']];
+const TABS: [string, string][] = [['ship', 'アウトフィッター'], ['skin', 'スキン'], ['pet', 'ペット'], ['acc', 'アクセサリー'], ['craft', 'ファブリケーター'], ['shop', 'ショップ'], ['cos', 'スキン・ペット'], ['sell', '売る'], ['market', '取引所'], ['arena', 'コロシアム']];
 /** 施設ごとに開けるタブ */
-const FAC_TABS: Record<string, string[]> = { outfit: ['ship', 'skin', 'pet'], fab: ['craft'], trade: ['shop', 'cos', 'sell', 'market'], arena: ['arena'] };
+const FAC_TABS: Record<string, string[]> = { outfit: ['ship', 'skin', 'pet', 'acc'], fab: ['craft'], trade: ['shop', 'cos', 'sell', 'market'], arena: ['arena'] };
 let facNow = '';
 setFacGetter(() => (menuOpen() ? facNow : ''));
 export function openMenu(fac: string, t?: string) {
@@ -370,6 +376,7 @@ export function renderMenu() {
   if (tab === 'ship') return renderShipTab(body);
   if (tab === 'skin') return skinsPage(body, id => S.send({ t: 'act', k: 'skin', id }));
   if (tab === 'pet') return petsPage(body, id => S.send({ t: 'act', k: 'pet', id }));   // 連れて歩くペット（見た目だけ）
+  if (tab === 'acc') return accsPage(body);   // ペットのアクセサリー（集めた物と手に入れ方）
   if (tab === 'cos') return cosShopPage(body);   // 機体の見た目（スキン）はアウトフィッターで変える
   const P = S.prof;
   if (tab === 'craft') {

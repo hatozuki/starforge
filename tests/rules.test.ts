@@ -544,6 +544,26 @@ assert.equal((await import('../server/rules.json', { with: { type: 'json' } })).
     A.renameT = 0; w.act(A, { t: 'act', k: 'petName', id: notP, name: 'よそのこ' } as any); assert.equal(store.petNick(A.acc, notP), '');
     A.renameT = 0; w.act(A, { t: 'act', k: 'petName', id: pet, name: 'とてもながいなまえのペットです' } as any); assert.equal(store.petNick(A.acc, pet).length, 10);
     ok('持っているペットに10文字までの名前をつけられる（使えない言葉は不可）');
+    // ペットのアクセサリー
+    { const P2 = await import('../shared/progress');
+      assert.equal(P2.ACCS.length, 100); assert.equal(P2.LEVEL_ACCS.length, 25); assert.equal(P2.SHOP_ACCS.length, 50); assert.equal(ACHIEVEMENTS.filter(a => a.acc !== undefined).length, 25);
+      ok('アクセサリーは100種（レベル報酬25・ショップ50・実績25）');
+      const lvA = levelOf(store.xpOf(A.acc)).lv; g.syncRewards(A);
+      for (let l = 2; l <= lvA; l++) for (const k of P2.levelAccsAt(l)) assert.ok(store.accsOf(A.acc).includes(k), `Lv${l}のアクセサリー`);
+      for (const x of ACHIEVEMENTS) if (x.acc !== undefined && store.achievedOf(A.acc).includes(x.id)) assert.ok(store.accsOf(A.acc).includes(x.acc));
+      ok('届いているレベル・実績のアクセサリーは自動でもらえる');
+      store.addAcc(A.acc, 1); store.addAcc(A.acc, 5);
+      A.renameT = 0; w.act(A, { t: 'act', k: 'petDeco', id: pet, deco: [[1, 0, -40, 100, 10, 0], [5, 500, -500, 9999, 0, 2], [99, 0, 0, 100, 0, 0], 'x', [5, 1, 2, 3, 4, 5]] } as any);
+      const dd = store.petDeco(A.acc, pet) as number[][];
+      assert.equal(dd.length, 3); assert.deepEqual(dd[0], [1, 0, -40, 100, 10, 0]); assert.deepEqual(dd[1], [5, 90, -90, 220, 0, 2]); assert.equal(dd[2][3], 30);
+      assert.deepEqual(A.petDeco, dd); ok('ペットにアクセサリーを付けて保存できる（持っていない物は付かず、位置・大きさは決まりの範囲に直す）');
+      w.act(A, { t: 'act', k: 'petDeco', id: notP, deco: [[1, 0, 0, 100, 0, 0]] } as any); assert.deepEqual(store.petDeco(A.acc, notP), []);
+      w.act(A, { t: 'act', k: 'petDeco', id: pet, deco: [[1, 0, 0, 100, 0, 0], [1, 1, 1, 100, 0, 0], [1, 2, 2, 100, 0, 0], [1, 3, 3, 100, 0, 0], [1, 4, 4, 100, 0, 0]] } as any); assert.equal((store.petDeco(A.acc, pet) as unknown[]).length, 4);
+      ok('持っていないペットには付けられず、1匹に4つまで');
+      const ta = P2.dailyCos().accs; assert.equal(ta.length, 6); const buyA = ta.find(i => !store.accsOf(A.acc).includes(i))!;
+      store.addCredits(A.acc, 10000); A.fac = 'trade'; const c1 = store.account(A.acc).credits as number;
+      w.station(A, { t: 'st', k: 'buyCos', cos: 'acc', id: buyA } as any); assert.ok(store.accsOf(A.acc).includes(buyA)); assert.equal(store.account(A.acc).credits, c1 - P2.accPrice(buyA)); A.fac = '';
+      ok('アクセサリーは日替わりで6つ並び、トレーディングポストで買える'); }
     const { dailyCos, petPrice } = await import('../shared/progress'); const today = dailyCos();
     assert.equal(today.pets.length, 6); assert.equal(today.skins.length, 6); assert.notDeepEqual(dailyCos(1).pets.concat(dailyCos(1).skins), dailyCos(2).pets.concat(dailyCos(2).skins));
     const shopPet = today.pets.find(id => !store.petsOf(A.acc).includes(id))!, cost = petPrice(shopPet), offDay = PETS.find(p => p.src === 'shop' && !today.pets.includes(p.id))!.id;

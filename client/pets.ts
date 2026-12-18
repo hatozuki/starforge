@@ -8,6 +8,8 @@
 import Phaser from 'phaser';
 import { petDef, type PetDef, type PetShape } from '../shared/progress';
 import { settings } from './settings';
+import { ACC_UNIT, accCanvas, accKey } from './accs';
+import type { Deco } from '../shared/progress';
 
 const css = (h: number, s: number, l: number, a = 1) => `hsla(${((h % 360) + 360) % 360},${Math.max(0, Math.min(100, s))}%,${Math.max(0, Math.min(100, l))}%,${a})`;
 function hslNum(h: number, s: number, l: number) {
@@ -793,8 +795,24 @@ export class PetSim {
   }
 }
 
+/**
+ * アクセサリー1つの置き場所。cx,cy = ペットの真ん中、sx,sy = ペットの絵の大きさ（左右の向きは sx の符号）、r = ペットの傾き
+ * 戻り値の sx,sy はアクセサリーの絵（96px）の大きさ
+ */
+export function decoAt(d: Deco, cx: number, cy: number, sx: number, sy: number, r: number) {
+  const lx = d[1] * sx, ly = d[2] * sy, c = Math.cos(r), s = Math.sin(r), k = (d[3] / 100) * ACC_UNIT, face = sx < 0 ? -1 : 1, flip = (d[5] & 1 ? -1 : 1) * face;
+  return { x: cx + lx * c - ly * s, y: cy + lx * s + ly * c, sx: Math.abs(sx) * k * flip, sy: Math.abs(sy) * k, rot: r + (d[4] * Math.PI / 180) * face };
+}
+/** キャンバスにアクセサリーを描く（前か後ろか: back=true で後ろの物だけ） */
+export function drawDecos(g: CanvasRenderingContext2D, deco: Deco[], cx: number, cy: number, sx: number, sy: number, r: number, back: boolean) {
+  for (const d of deco) {
+    if (!!(d[5] & 2) !== back) continue;
+    const t = decoAt(d, cx, cy, sx, sy, r);
+    g.save(); g.translate(t.x, t.y); g.rotate(t.rot); g.scale(t.sx, t.sy); g.drawImage(accCanvas(d[0]), -48, -48); g.restore();
+  }
+}
 /** Phaser 用: ペット1匹（絵・影・光・粒・気持ちのマーク）。owner が消えたら destroy */
-export interface PetInst { id: number; update(dt: number, x: number, y: number, rot: number, moving: boolean, alpha: number): void; destroy(): void; /** 名前（空なら出さない） */ setName(n: string): void }
+export interface PetInst { id: number; update(dt: number, x: number, y: number, rot: number, moving: boolean, alpha: number): void; destroy(): void; /** 名前（空なら出さない） */ setName(n: string): void; /** 付けているアクセサリー */ setDeco(d: Deco[]): void }
 const PET_SCALE = 0.34;   // 128px の絵を約44px で表示
 export function makePet(scene: Phaser.Scene, id: number): PetInst | null {
   const d = petDef(id); if (!d) return null;
@@ -805,9 +823,14 @@ export function makePet(scene: Phaser.Scene, id: number): PetInst | null {
   const img = scene.add.image(0, 0, kOpen).setDepth(3.9).setScale(PET_SCALE);
   const g = scene.add.graphics().setDepth(3.85).setBlendMode(Phaser.BlendModes.ADD);
   const emos: Phaser.GameObjects.Image[] = [];
-  let label: Phaser.GameObjects.Text | null = null, nm = '';
+  let label: Phaser.GameObjects.Text | null = null, nm = '', decoKey = '', decoImgs: { d: Deco; img: Phaser.GameObjects.Image }[] = [];
   return {
     id,
+    setDeco(d: Deco[]) {
+      const k = JSON.stringify(d); if (k === decoKey) return; decoKey = k;
+      for (const o of decoImgs) o.img.destroy();
+      decoImgs = d.map(x => ({ d: x, img: scene.add.image(0, 0, accKey(scene, x[0])).setDepth(x[5] & 2 ? 3.88 : 3.92) }));
+    },
     setName(n: string) {
       if (n === nm) return; nm = n; label?.destroy(); label = null;
       if (n) label = scene.add.text(0, 0, n, { fontSize: '11px', color: '#e8f4ff', fontFamily: 'sans-serif', stroke: '#000', strokeThickness: 3, resolution: Math.min(3, devicePixelRatio || 1) }).setOrigin(0.5, 0).setDepth(6.9);
@@ -816,22 +839,24 @@ export function makePet(scene: Phaser.Scene, id: number): PetInst | null {
       sim.update(dt, x, y, rot);
       const v = scene.cameras.main.worldView, on = sim.x > v.x - 200 && sim.x < v.right + 200 && sim.y > v.y - 200 && sim.y < v.bottom + 200 && alpha > 0.02;
       img.setVisible(on); shadow.setVisible(on); g.clear(); glow?.setVisible(on); label?.setVisible(on && settings.gfx.names);
+      for (const o of decoImgs) o.img.setVisible(on);
       for (const e of emos) e.setVisible(false);
       if (!on) return;
       const sx = PET_SCALE * sim.sx * sim.face, sy = PET_SCALE * sim.sy, r = sim.tilt + sim.spin;
       img.setTexture(sim.blink ? kBlink : kOpen).setPosition(sim.x + sim.jx, sim.y + sim.jy).setScale(sx, sy).setRotation(r).setAlpha(alpha);
       shadow.setTexture(img.texture.key).setPosition(sim.x + 3, sim.y + 7).setScale(sx, sy).setRotation(r).setAlpha(0.3 * alpha);
       label?.setPosition(sim.x, sim.y + 22).setAlpha(alpha);
+      for (const o of decoImgs) { const t = decoAt(o.d, sim.x + sim.jx, sim.y + sim.jy, sx, sy, r); o.img.setPosition(t.x, t.y).setScale(t.sx, t.sy).setRotation(t.rot).setAlpha(alpha); }
       glow?.setPosition(sim.x, sim.y).setScale(1.3 + 0.12 * Math.sin(sim.t * 3)).setAlpha(0.32 * alpha);
       for (const q of sim.pts) { const k = q.life / q.max; g.fillStyle(q.c, k * alpha); g.fillCircle(q.x, q.y, q.r * (0.4 + 0.6 * k)); }
       sim.emos.forEach((q, i) => { const o = emos[i] ?? (emos[i] = scene.add.image(0, 0, emoKey(scene, q.e)).setDepth(7)); const k = q.life / q.max; o.setTexture(emoKey(scene, q.e)).setVisible(true).setPosition(q.x, q.y).setAlpha(Math.min(1, k * 2) * alpha).setScale(0.7 + 0.3 * (1 - k)); });
     },
-    destroy() { sim.dispose(); label?.destroy(); img.destroy(); shadow.destroy(); g.destroy(); glow?.destroy(); for (const e of emos) e.destroy(); },
+    destroy() { sim.dispose(); label?.destroy(); for (const o of decoImgs) o.img.destroy(); img.destroy(); shadow.destroy(); g.destroy(); glow?.destroy(); for (const e of emos) e.destroy(); },
   };
 }
 
 /** キャンバスのプレビュー（ペット画面）。機体が飛んだり止まったりする周りでペットが動く。止める関数を返す */
-export function startPetPreview(cv: HTMLCanvasElement, id: number, ship: HTMLCanvasElement | HTMLImageElement | null, buddyId = -1): () => void {
+export function startPetPreview(cv: HTMLCanvasElement, id: number, ship: HTMLCanvasElement | HTMLImageElement | null, buddyId = -1, deco: () => Deco[] = () => []): () => void {
   const g = cv.getContext('2d')!, sim = new PetSim(id, 1), W = cv.width, H = cv.height;
   const buddy = buddyId >= 0 ? new PetSim(buddyId, 1) : null, bx0 = W * 0.82, by0 = H * 0.42;   // 止まると、近くにいるほかのペットと性格どおりに遊ぶ
   let last = performance.now(), raf = 0, alive = true, tt = 0, x = W / 2, y = H / 2, rot = 0;
@@ -846,8 +871,10 @@ export function startPetPreview(cv: HTMLCanvasElement, id: number, ship: HTMLCan
     if (sim.def.tier >= 3) { const r = 34, q = g.createRadialGradient(sim.x, sim.y, 0, sim.x, sim.y, r), c = sim.glow; q.addColorStop(0, `rgba(${(c >> 16) & 255},${(c >> 8) & 255},${c & 255},.35)`); q.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = q; g.beginPath(); g.arc(sim.x, sim.y, r, 0, 7); g.fill(); }
     g.restore();
     for (const P0 of buddy ? [buddy, sim] : [sim]) {
-      const im = paintPet(P0.def.id, 128, P0.blink);
-      g.save(); g.globalAlpha = P0 === buddy ? 0.85 : 1; g.translate(P0.x + P0.jx, P0.y + P0.jy); g.rotate(P0.tilt + P0.spin); g.scale(P0.face * P0.sx * 0.46, P0.sy * 0.46); g.drawImage(im, -64, -64); g.restore();
+      const im = paintPet(P0.def.id, 128, P0.blink), dk = P0 === sim ? deco() : [], psx = P0.face * P0.sx * 0.46, psy = P0.sy * 0.46, pr = P0.tilt + P0.spin;
+      if (dk.length) drawDecos(g, dk, P0.x + P0.jx, P0.y + P0.jy, psx, psy, pr, true);
+      g.save(); g.globalAlpha = P0 === buddy ? 0.85 : 1; g.translate(P0.x + P0.jx, P0.y + P0.jy); g.rotate(pr); g.scale(psx, psy); g.drawImage(im, -64, -64); g.restore();
+      if (dk.length) drawDecos(g, dk, P0.x + P0.jx, P0.y + P0.jy, psx, psy, pr, false);
     }
     for (const q of [...sim.emos, ...(buddy?.emos ?? [])]) { const k = q.life / q.max; g.globalAlpha = Math.min(1, k * 2); g.drawImage(emoCanvas(q.e), q.x - 12, q.y - 12, 24, 24); g.globalAlpha = 1; }
     raf = requestAnimationFrame(frame);

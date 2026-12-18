@@ -15,7 +15,7 @@ import { PIN_COLORS, STAMPS } from '../shared/constants';
 import { $, COLOR_HEX as HEX, S, clearedLeftMin, clearedText, el, lostLeft, minSec } from './state';
 import { makePet, type PetInst } from './pets';
 import { killFx, makeSkinFx, skinGlow, skinKey, skinKeyShiny, warpFx, type SkinFxInst } from './skins';
-import { hasTracer } from '../shared/progress';
+import { hasTracer, cleanDeco, decoFromStr, type Deco } from '../shared/progress';
 import { COLOR_HEX, KIND_COLOR, shape as dgShape, closeMap, coord, drawMap, mapOpen, openMap, setWaypoint, setupMap } from './map';
 import { addChatLine, addDm, chatOnline, setChatLog, setDmLog, closeMenu, closeSheet, feed, markUnread, menuOpen, openChat, openMenu, renderMenu, renderNews, setupChat } from './ui';
 import { icon } from './icons';
@@ -256,9 +256,12 @@ const snaps: { time: number; ents: Map<number, Ent> }[] = [];
 /** サーバーの時計の推定。早く届いた更新に合わせ、遅れて届いた分のばらつき（ジッター）を測る */
 let clockOff = NaN, jitter = 0.03, interpDelay = 0.13, rtS = NaN;
 const events: GameEvent[] = [];
-const pmeta = new Map<number, { color: string; name: string; skin: number; lv: number; shiny: boolean; dev: string; pet: number; petNick?: string }>();
+const pmeta = new Map<number, { color: string; name: string; skin: number; lv: number; shiny: boolean; dev: string; pet: number; petNick?: string; petDeco?: Deco[] }>();
 /** ほかの人が最後に撃った時刻（同時に出た弾の演出を1回にまとめる） */
 const lastShot = new Map<number, number>();
+/** 自分が連れているペットの飾り（変わった時だけ作り直す） */
+let myDecoK = '', myDecoV: Deco[] = [];
+const myDeco = () => { const raw = S.prof.petDecos?.[S.prof.pet ?? -1] ?? [], k = JSON.stringify(raw); if (k !== myDecoK) { myDecoK = k; myDecoV = cleanDeco(raw); } return myDecoV; };
 const bullets = new Map<number, { o?: number; x: number; y: number; vx: number; vy: number; t0: number; own: boolean; color: string; sk?: number; look?: ShotSkin; spr?: Phaser.GameObjects.Image; fx?: number; seed?: number; /** 曲がる速さ・加速・残りの寿命 */ w?: number; ac?: number; life?: number }>();
 const clearBullets = () => { for (const b of bullets.values()) b.spr?.destroy(); bullets.clear(); };
 
@@ -328,7 +331,7 @@ function onSnap(s: SSnap) {
         } else if (o !== S.myId) sfx(o ? 'shot_laser' : 'shot_enemy', { x: e[2] as number, y: e[3] as number, vol: o ? 0.6 : 0.7, rate: 0.9 + Math.random() * 0.15 });
       }
     } else {
-      if (e[1] === 1 && e.length > 9) { const raw = Number(e[12] ?? -1); pmeta.set(id, { color: String(e[10]), name: String(e[11]), skin: raw >= 1000 ? raw - 1000 : raw, shiny: raw >= 1000, lv: Number(e[13] ?? 1), dev: e[14] === 1 ? 'MO' : 'PC', pet: Number(e[15] ?? -1), petNick: String(e[16] ?? '') }); }
+      if (e[1] === 1 && e.length > 9) { const raw = Number(e[12] ?? -1); pmeta.set(id, { color: String(e[10]), name: String(e[11]), skin: raw >= 1000 ? raw - 1000 : raw, shiny: raw >= 1000, lv: Number(e[13] ?? 1), dev: e[14] === 1 ? 'MO' : 'PC', pet: Number(e[15] ?? -1), petNick: String(e[16] ?? ''), petDeco: decoFromStr(String(e[17] ?? '')) }); }
       entState.set(id, e);
     }
   }
@@ -963,7 +966,7 @@ class Space extends Phaser.Scene {
     this.meFx?.update(mx, my, me.a, Math.hypot(me.vx, me.vy) > 40, dt, this.meSpr, y?.stg ?? 1);
     // 自分のペット（見た目だけ）
     if ((this.mePet?.id ?? -1) !== (S.prof.pet ?? -1)) { this.mePet?.destroy(); this.mePet = (S.prof.pet ?? -1) >= 0 ? makePet(this, S.prof.pet) : null; }
-    this.mePet?.setName(S.prof.petNames?.[S.prof.pet] ?? '');
+    this.mePet?.setName(S.prof.petNames?.[S.prof.pet] ?? ''); this.mePet?.setDeco(myDeco());
     this.mePet?.update(dt, mx, my, me.a, Math.hypot(me.vx, me.vy) > 40, alive ? (y?.ck === 0 ? 0.8 : 1) : 0);   // 点滅中・透明化中でもペットははっきり（自分だけ少し薄く）
     drawBarrier(this.meRing, mx, my, me.a, alive && !y?.sh?.[2] ? myBarrier() : 0);   // 割れている間は出さない
     this.meFlame.setVisible(alive && Math.hypot(me.vx, me.vy) > 40).setTexture(me.bst ? 'flameB' : 'flame').setPosition(mx - Math.cos(me.a) * 22, my - Math.sin(me.a) * 22).setRotation(me.a);
@@ -1050,7 +1053,7 @@ class Space extends Phaser.Scene {
         v.spr.setAlpha(idle ? 0.55 : 1); v.label!.setAlpha(vis); v.ring!.setAlpha(vis); v.bar?.setAlpha(vis);
         { const pm = pmeta.get(id); v.label!.setText(`${pm?.dev ?? 'PC'}｜Lv${pm?.lv ?? 1} ${pm?.name ?? ''}` + (idle ? '  [放置中・無敵]' : '')); if (pm) { const tk = pm.shiny && pm.skin >= 0 ? skinKeyShiny(this, pm.skin) : skinKey(this, pm.skin, pm.color); if (v.spr.texture.key !== tk) v.spr.setTexture(tk); const fk = pm.skin + (pm.shiny ? 1000 : 0); if (v.fxSkin !== fk) { v.fx?.destroy(); v.fx = makeSkinFx(this, pm.skin, pm.shiny); v.fxSkin = fk; v.spr.clearTint(); } if (vis >= 0.5) v.fx?.update(x, yy, v.spr.rotation, mv, dt, v.spr, stage);
           if ((v.pet?.id ?? -1) !== pm.pet) { v.pet?.destroy(); v.pet = pm.pet >= 0 ? makePet(this, pm.pet) : null; }
-          v.pet?.setName(pm.petNick ?? '');
+          v.pet?.setName(pm.petNick ?? ''); v.pet?.setDeco(pm.petDeco ?? []);
           v.pet?.update(dt, x, yy, v.spr.rotation, mv, vis * (idle ? 0.55 : 1)); } }
         if (vis < 1) v.spr.setAlpha(v.spr.alpha * vis);   // 透明化中: 拠点の中心から離れるとだんだん見えなくなる
         v.flame!.setVisible(mv && vis > 0.3).setTexture(boost ? 'flameB' : 'flame').setPosition(x - Math.cos(v.spr.rotation) * 22, yy - Math.sin(v.spr.rotation) * 22).setRotation(v.spr.rotation);

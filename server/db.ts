@@ -109,6 +109,8 @@ export class Store {
       CREATE TABLE IF NOT EXISTS achieved(account_id INTEGER NOT NULL, ach TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(account_id, ach));
       CREATE TABLE IF NOT EXISTS pets(account_id INTEGER NOT NULL, pet INTEGER NOT NULL, got_at INTEGER NOT NULL, PRIMARY KEY(account_id, pet));`);
     try { this.db.exec('ALTER TABLE pets ADD COLUMN nick TEXT'); } catch { /* 追加済み */ }
+    try { this.db.exec('ALTER TABLE pets ADD COLUMN deco TEXT'); } catch { /* 追加済み */ }
+    this.db.exec('CREATE TABLE IF NOT EXISTS accs(account_id INTEGER NOT NULL, acc INTEGER NOT NULL, got_at INTEGER NOT NULL, PRIMARY KEY(account_id, acc))');
     try { this.db.exec('ALTER TABLE accounts ADD COLUMN pet INTEGER NOT NULL DEFAULT -1'); } catch { /* 追加済み */ }
     this.db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS accounts_login ON accounts(login_id) WHERE login_id IS NOT NULL;
       CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY, account_id INTEGER NOT NULL, created_at INTEGER NOT NULL, last_seen INTEGER NOT NULL);
@@ -320,19 +322,27 @@ export class Store {
   setSkin(acc: number, skin: number) { this.db.prepare('UPDATE accounts SET skin=? WHERE id=?').run(skin, acc); }
   // ---- ペット（見た目だけ） ----
   /** スキン・ペットを買う（クレジットを引いてから持たせる）。持っていれば断る */
-  buyCos(acc: number, kind: 'skin' | 'pet', id: number, price: number) {
+  buyCos(acc: number, kind: 'skin' | 'pet' | 'acc', id: number, price: number) {
     let ok = false;
     this.tx(() => {
-      if (kind === 'skin' ? this.db.prepare('SELECT 1 FROM skins WHERE account_id=? AND skin=?').get(acc, id) : this.db.prepare('SELECT 1 FROM pets WHERE account_id=? AND pet=?').get(acc, id)) throw new Refuse('もう持っています');
+      if (kind === 'skin' ? this.db.prepare('SELECT 1 FROM skins WHERE account_id=? AND skin=?').get(acc, id) : kind === 'acc' ? this.db.prepare('SELECT 1 FROM accs WHERE account_id=? AND acc=?').get(acc, id) : this.db.prepare('SELECT 1 FROM pets WHERE account_id=? AND pet=?').get(acc, id)) throw new Refuse('もう持っています');
       if ((this.account(acc).credits as number) < price) throw new Refuse('クレジットが足りません');
       this.db.prepare('UPDATE accounts SET credits=credits-? WHERE id=?').run(price, acc);
-      ok = kind === 'skin' ? this.addSkin(acc, id) : this.addPet(acc, id);
+      ok = kind === 'skin' ? this.addSkin(acc, id) : kind === 'acc' ? this.addAcc(acc, id) : this.addPet(acc, id);
     });
     return ok;
   }
   petsOf(acc: number): number[] { return (this.db.prepare('SELECT pet FROM pets WHERE account_id=? ORDER BY got_at').all(acc) as any[]).map(r => r.pet); }
   /** 持っていなかったペットなら true */
   addPet(acc: number, pet: number) { return this.db.prepare('INSERT OR IGNORE INTO pets(account_id, pet, got_at) VALUES(?,?,?)').run(acc, pet, Date.now()).changes > 0; }
+  // ---- ペットのアクセサリー ----
+  accsOf(acc: number): number[] { return (this.db.prepare('SELECT acc FROM accs WHERE account_id=? ORDER BY got_at').all(acc) as any[]).map(r => r.acc); }
+  /** 持っていなかったアクセサリーなら true */
+  addAcc(acc: number, id: number) { return this.db.prepare('INSERT OR IGNORE INTO accs(account_id, acc, got_at) VALUES(?,?,?)').run(acc, id, Date.now()).changes > 0; }
+  /** ペットに付けた飾り（ペットの番号 → 飾りの並び） */
+  petDecos(acc: number): Record<number, unknown> { const o: Record<number, unknown> = {}; for (const r of this.db.prepare("SELECT pet, deco FROM pets WHERE account_id=? AND deco IS NOT NULL AND deco<>'[]'").all(acc) as any[]) { try { o[r.pet] = JSON.parse(r.deco); } catch { /* 壊れていたら無視 */ } } return o; }
+  petDeco(acc: number, pet: number): unknown { if (pet < 0) return []; const r = this.db.prepare('SELECT deco FROM pets WHERE account_id=? AND pet=?').get(acc, pet) as any; try { return r?.deco ? JSON.parse(r.deco) : []; } catch { return []; } }
+  setPetDeco(acc: number, pet: number, deco: unknown[]) { return this.db.prepare('UPDATE pets SET deco=? WHERE account_id=? AND pet=?').run(deco.length ? JSON.stringify(deco) : null, acc, pet).changes > 0; }
   /** ペットにつけた名前（ペットの番号 → 名前） */
   petNicks(acc: number): Record<number, string> { const o: Record<number, string> = {}; for (const r of this.db.prepare("SELECT pet, nick FROM pets WHERE account_id=? AND nick IS NOT NULL AND nick<>''").all(acc) as any[]) o[r.pet] = r.nick; return o; }
   petNick(acc: number, pet: number): string { return pet < 0 ? '' : ((this.db.prepare('SELECT nick FROM pets WHERE account_id=? AND pet=?').get(acc, pet) as any)?.nick ?? ''); }

@@ -173,7 +173,7 @@ export const skinOfItem = (def: string) => Number(def.slice(5));
 /** 実績で数えるもの */
 export type StatKey = 'kills' | 'pvp' | 'clears' | 'bosses' | 'crafts' | 'chests' | 'drops' | 'sold' | 'epic' | 'legend' | 'top1' | 'top10' | 'skins' | 'lv' | 'pets'
   | 'clear_planet' | 'clear_mining' | 'clear_station' | 'clear_military' | 'clear_research' | 'clear_derelict';
-export interface Achievement { id: string; name: string; desc: string; stat: StatKey; need: number; skin: number; /** ペットももらえる実績 */ pet?: number }
+export interface Achievement { id: string; name: string; desc: string; stat: StatKey; need: number; skin: number; /** ペットももらえる実績 */ pet?: number; /** ペットのアクセサリーももらえる実績 */ acc?: number }
 const ACH_RAW: [string, string, StatKey, number][] = [
   ['初撃墜', '敵を1体倒す', 'kills', 1], ['ハンター', '敵を50体倒す', 'kills', 50], ['エース', '敵を300体倒す', 'kills', 300],
   ['掃討者', '敵を1000体倒す', 'kills', 1000], ['殲滅者', '敵を3000体倒す', 'kills', 3000], ['伝説の撃墜王', '敵を10000体倒す', 'kills', 10000],
@@ -368,11 +368,101 @@ export function petHow(id: number): string {
   return `トレーディングポストの「スキン・ペット」で ${petPrice(id).toLocaleString()} クレジット（日替わりの品ぞろえに並んだ日だけ）`;
 }
 
+// ---------------- ペットのアクセサリー ----------------
+/**
+ * ペットに付けるアクセサリー（見た目だけ）。25のデザイン×4色＝100種。
+ * id = デザインの番号×4 + 色の番号。色の番号がそのままレア度（0コモン〜3レジェンダリー）。
+ * 手に入れ方: コモン=レベル報酬25・レア/エピック=ショップ50・レジェンダリー=実績25
+ */
+export type AccSpot = '頭' | '顔' | '首' | '背中' | 'そば';
+export interface AccBase { id: string; name: string; spot: AccSpot; hue: number; desc: string }
+export const ACC_BASES: AccBase[] = [
+  { id: 'ribbon', name: 'リボン', spot: '頭', hue: 340, desc: 'ちょうちょ結びの大きなリボン' },
+  { id: 'crown', name: '王冠', spot: '頭', hue: 45, desc: '宝石をはめた小さな王冠' },
+  { id: 'tophat', name: 'シルクハット', spot: '頭', hue: 230, desc: '帯のついた紳士の帽子' },
+  { id: 'wizard', name: '魔法使いの帽子', spot: '頭', hue: 270, desc: '星の模様のとんがり帽子' },
+  { id: 'cap', name: 'キャップ', spot: '頭', hue: 210, desc: 'つばのある野球帽' },
+  { id: 'beanie', name: 'ニット帽', spot: '頭', hue: 10, desc: 'ぽんぽん付きのあったか帽子' },
+  { id: 'catears', name: 'ネコ耳', spot: '頭', hue: 20, desc: 'ネコの耳のカチューシャ' },
+  { id: 'flower', name: '花かざり', spot: '頭', hue: 320, desc: '5枚の花びらの髪かざり' },
+  { id: 'halo', name: '天使の輪', spot: '頭', hue: 50, desc: '頭の上に浮かぶ光の輪' },
+  { id: 'horns', name: '小悪魔の角', spot: '頭', hue: 0, desc: '2本の小さな角' },
+  { id: 'bowtie', name: '蝶ネクタイ', spot: '首', hue: 0, desc: 'きちんとした蝶ネクタイ' },
+  { id: 'scarf', name: 'マフラー', spot: '首', hue: 200, desc: 'しま模様の長いマフラー' },
+  { id: 'necklace', name: '真珠のネックレス', spot: '首', hue: 300, desc: 'まんまるの真珠をつないだ首かざり' },
+  { id: 'bell', name: '鈴の首輪', spot: '首', hue: 50, desc: 'ちりんと鳴る鈴の首輪' },
+  { id: 'roundglasses', name: '丸めがね', spot: '顔', hue: 30, desc: 'まるいレンズのめがね' },
+  { id: 'sunglasses', name: 'サングラス', spot: '顔', hue: 200, desc: 'かっこいい黒いサングラス' },
+  { id: 'monocle', name: '片めがね', spot: '顔', hue: 45, desc: '鎖のついた片めがね' },
+  { id: 'goggles', name: 'パイロットゴーグル', spot: '顔', hue: 25, desc: 'ベルトのついた飛行用ゴーグル' },
+  { id: 'heartant', name: 'ハートのアンテナ', spot: '頭', hue: 340, desc: 'ハートがゆれるカチューシャ' },
+  { id: 'propcap', name: 'プロペラ帽', spot: '頭', hue: 120, desc: 'てっぺんでプロペラが回る帽子' },
+  { id: 'angelwings', name: '天使の羽', spot: '背中', hue: 200, desc: 'ふわふわの白い羽' },
+  { id: 'batwings', name: 'こうもりの羽', spot: '背中', hue: 280, desc: 'とがった小さな羽' },
+  { id: 'balloon', name: '風船', spot: 'そば', hue: 0, desc: 'ひもでつないだハートの風船' },
+  { id: 'starpin', name: '星のピン', spot: '頭', hue: 50, desc: 'きらきら光る星のピン' },
+  { id: 'headphones', name: 'ヘッドホン', spot: '頭', hue: 190, desc: '大きなヘッドホン' },
+];
+export const ACC_VARIANTS = [
+  { name: 'ベーシック', h: -1, s: 70, l: 55 },
+  { name: 'ミント', h: 160, s: 70, l: 58 },
+  { name: 'ラベンダー', h: 270, s: 75, l: 64 },
+  { name: 'ゴールド', h: 44, s: 95, l: 58 },
+] as const;
+export interface AccDef { id: number; base: string; name: string; baseName: string; spot: AccSpot; v: number; tier: number; src: 'level' | 'ach' | 'shop'; hue: number; s: number; l: number; desc: string }
+export const ACCS: AccDef[] = ACC_BASES.flatMap((b, bi) => ACC_VARIANTS.map((v, vi) => ({
+  id: bi * 4 + vi, base: b.id, name: `${b.name}「${v.name}」`, baseName: b.name, spot: b.spot, v: vi, tier: vi,
+  src: (vi === 0 ? 'level' : vi === 3 ? 'ach' : 'shop') as AccDef['src'], hue: v.h < 0 ? b.hue : v.h, s: v.s, l: v.l, desc: b.desc,
+})));
+export const accDef = (id: number) => (Number.isInteger(id) && id >= 0 && id < ACCS.length ? ACCS[id] : undefined);
+/** レベル報酬のアクセサリー（25個）。Lv2 から Lv98 の間に */
+export const LEVEL_ACCS = ACCS.filter(a => a.src === 'level').map(a => a.id);
+export const levelOfAcc = (i: number) => 2 + Math.floor((i * 96) / 24);
+export const levelAccsAt = (lv: number) => LEVEL_ACCS.filter((_, i) => levelOfAcc(i) === lv);
+export const ACC_PRICE = [0, 900, 2800, 0] as const;
+export const SHOP_ACCS = ACCS.filter(a => a.src === 'shop').map(a => a.id);
+export const accPrice = (id: number) => { const a = accDef(id); return a && a.src === 'shop' ? ACC_PRICE[a.tier] : 0; };
+/** 実績でもらえるアクセサリー（25個）: 80個の実績に、簡単な方からまんべんなく割り当てる */
+{
+  const accs = ACCS.filter(a => a.src === 'ach').map(a => a.id);
+  const order = [...ACHIEVEMENTS].sort((a, b) => a.need / Math.max(...ACHIEVEMENTS.filter(x => x.stat === a.stat).map(x => x.need)) - b.need / Math.max(...ACHIEVEMENTS.filter(x => x.stat === b.stat).map(x => x.need)) || a.id.localeCompare(b.id));
+  for (let k = 0; k < accs.length; k++) order[1 + Math.round((k * (order.length - 2)) / (accs.length - 1))].acc = accs[k];
+}
+export function accHow(id: number): string {
+  const a = accDef(id); if (!a) return '';
+  if (a.src === 'level') return `レベル${levelOfAcc(LEVEL_ACCS.indexOf(id))}の報酬（すでにそのレベルなら自動でもらえます）`;
+  if (a.src === 'ach') { const x = ACHIEVEMENTS.find(q => q.acc === id); return x ? `実績「${x.name}」（${x.desc}）` : '実績'; }
+  return `トレーディングポストの「スキン・ペット」で ${accPrice(id).toLocaleString()} クレジット（日替わりの品ぞろえに並んだ日だけ）`;
+}
+/**
+ * ペットに付けたアクセサリー1つ: [アクセサリー, x, y, 大きさ×100, 回転(度), 印]
+ * x,y はペットの絵（128×128、真ん中が0）の中の位置。印: 1=左右反転 2=ペットの後ろ
+ */
+export type Deco = [number, number, number, number, number, number];
+export const DECO_MAX = 4;
+/** 受け取った飾りを、決まりの範囲に直す（おかしな値は捨てる） */
+export function cleanDeco(raw: unknown, owned?: Set<number>): Deco[] {
+  if (!Array.isArray(raw)) return [];
+  const out: Deco[] = [];
+  for (const r of raw.slice(0, 16)) {
+    if (out.length >= DECO_MAX) break;
+    if (!Array.isArray(r)) continue;
+    const id = Math.floor(Number(r[0])); if (!accDef(id) || (owned && !owned.has(id))) continue;
+    const n = (v: unknown, lo: number, hi: number, d: number) => { const x = Math.round(Number(v)); return Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : d; };
+    out.push([id, n(r[1], -90, 90, 0), n(r[2], -90, 90, -40), n(r[3], 30, 220, 100), n(r[4], -180, 180, 0), n(r[5], 0, 3, 0)]);
+  }
+  return out;
+}
+/** 通信用の短い文字列から飾りに戻す（"id,x,y,s,r,f;..."） */
+export const decoFromStr = (t: string): Deco[] => cleanDeco(String(t || '').split(';').filter(Boolean).map(x => x.split(',').map(Number)));
+/** アクセサリーを初めて付ける時の置き場所（場所の種類ごと） */
+export const ACC_SPOT_POS: Record<AccSpot, [number, number]> = { '頭': [0, -42], '顔': [0, -8], '首': [0, 22], '背中': [-6, 0], 'そば': [44, -30] };
+
 // ---------------- 日替わりのスキン・ペット ----------------
 /** 日本時間の0時で入れ替わる日の番号（defs.ts の shopDay と同じ） */
 const cosDay = (now = Date.now()) => Math.floor((now + 9 * 3600_000) / 86400_000);
 /** 今日トレーディングポストで売っているスキン6種・ペット6匹（日ごとにランダム。ミシックは少し出にくい） */
-export function dailyCos(day = cosDay()): { skins: number[]; pets: number[] } {
+export function dailyCos(day = cosDay()): { skins: number[]; pets: number[]; accs: number[] } {
   let s = (day * 2246822519) >>> 0;
   const next = () => { s = (s * 1103515245 + 12345) >>> 0; return s; };
   const pick = (pool: number[], tierOf: (id: number) => number, n: number) => {
@@ -384,7 +474,8 @@ export function dailyCos(day = cosDay()): { skins: number[]; pets: number[] } {
     }
     return out.sort((a, b) => tierOf(a) - tierOf(b) || a - b);
   };
-  return { skins: pick(SHOP_SKINS, id => skinDef(id)?.tier ?? 0, DAILY_COS_N), pets: pick(SHOP_PETS, id => petDef(id)?.tier ?? 0, DAILY_COS_N) };
+  const out = { skins: pick(SHOP_SKINS, id => skinDef(id)?.tier ?? 0, DAILY_COS_N), pets: pick(SHOP_PETS, id => petDef(id)?.tier ?? 0, DAILY_COS_N) };
+  return { ...out, accs: pick(SHOP_ACCS, id => accDef(id)?.tier ?? 0, DAILY_COS_N) };   // アクセサリーは後から足したので、前の品ぞろえを変えないよう最後に選ぶ
 }
 export const COS_DAY = cosDay;
 /** 日替わりで並ぶ数（スキン・ペットそれぞれ） */

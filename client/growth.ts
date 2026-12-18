@@ -2,11 +2,12 @@
  * 設定画面の「スキン」「レベル・実績」ページ。
  * スキンは柄ごとにまとめて並べ、持っている物は選べる。持っていない物は手に入れ方を出す。
  */
-import { TRAIT_DESC, TRAIT_JA, dailyCos, PETS, PET_KINDS, PET_TIER_PERKS, petDef, petHow, petPrice, skinPrice, levelSkinsAt, levelPetsAt, EVOLVE_AT, SHINY_RATE, TIER_COLOR, TIER_JA, TIER_PERKS, FX_JA, seriesOf, ACHIEVEMENTS, COLORWAYS, RARITY_LV, SERIES, SKINS, SKIN_DROP, XP, lvCredits, lvFuel, lvHp, skinDef, skinHow, xpToNext } from '../shared/progress';
+import { TRAIT_DESC, TRAIT_JA, ACCS, ACC_BASES, ACC_SPOT_POS, DECO_MAX, accDef, accHow, accPrice, cleanDeco, type Deco, dailyCos, PETS, PET_KINDS, PET_TIER_PERKS, petDef, petHow, petPrice, skinPrice, levelSkinsAt, levelPetsAt, EVOLVE_AT, SHINY_RATE, TIER_COLOR, TIER_JA, TIER_PERKS, FX_JA, seriesOf, ACHIEVEMENTS, COLORWAYS, RARITY_LV, SERIES, SKINS, SKIN_DROP, XP, lvCredits, lvFuel, lvHp, skinDef, skinHow, xpToNext } from '../shared/progress';
 import { RARITY, RARITY_COLOR } from '../shared/defs';
 import { S, el } from './state';
 import { skinUrl, startPreview } from './skins';
-import { petUrl, startPetPreview } from './pets';
+import { decoAt, drawDecos, paintPet, petUrl, startPetPreview } from './pets';
+import { accUrl } from './accs';
 
 const SRC = { level: 'レベル報酬', drop: 'ドロップ', ach: '実績', shop: 'ショップ' } as const;
 let filter: 'all' | 'own' | 'lock' = 'all';
@@ -100,8 +101,8 @@ export function skinsPage(body: HTMLElement, send: (id: number) => void) {
 }
 
 /** 買うボタン（トレーディングポストにいる時だけ押せる） */
-function buyBtn(cos: 'skin' | 'pet', id: number, price: number) {
-  const today = dailyCos(S.prof.shopDay || undefined); if (!(cos === 'pet' ? today.pets : today.skins).includes(id)) return el('small', { class: 'note' }, '今日は売っていません（日替わり）');
+function buyBtn(cos: 'skin' | 'pet' | 'acc', id: number, price: number) {
+  const today = dailyCos(S.prof.shopDay || undefined); if (!(cos === 'pet' ? today.pets : cos === 'acc' ? today.accs : today.skins).includes(id)) return el('small', { class: 'note' }, '今日は売っていません（日替わり）');
   const here = facHere() === 'trade', short = (S.prof.credits ?? 0) < price;
   const b = el('button', { class: 'skuse buy', onclick: () => { if (!here) return; S.send({ t: 'st', k: 'buyCos', cos, id }); } }, here ? `${price.toLocaleString()} クレジットで買う` : `トレーディングポストで ${price.toLocaleString()} cr`) as HTMLButtonElement;
   b.disabled = !here || short; if (here && short) b.textContent = `クレジットが足りません（${price.toLocaleString()} cr）`;
@@ -156,13 +157,13 @@ export function petsPage(body: HTMLElement, send: (id: number) => void) {
     const cv = el('canvas', { class: 'skcanvas', width: '440', height: '260' }) as HTMLCanvasElement;
     const shipImg = new Image(); shipImg.src = `assets/ships/frame_${S.color}_128.png`;
     const buddy = (id * 7 + 41) % PETS.length === id ? (id + 1) % PETS.length : (id * 7 + 41) % PETS.length;
-    stopPet = startPetPreview(cv, id, shipImg, buddy);
+    stopPet = startPetPreview(cv, id, shipImg, buddy, () => cleanDeco(S.prof.petDecos?.[id] ?? []));
     side.append(el('div', { class: 'skstage', style: `--tc:${tc}` }, cv),
       el('div', { class: 'skmeta' }, el('span', { class: 'tierbadge', style: `background:${tc}` }, TIER_JA[p.tier]), el('small', {}, `${SRC[p.src]}・${k.cat}`)),
       el('h2', { class: 'skname', style: `color:${tc}` }, S.prof.petNames?.[id] ? `${S.prof.petNames[id]}（${p.kindName}）` : p.kindName, el('span', {}, `「${p.name.replace(/^.*「|」$/g, '')}」`)),
       el('p', { class: 'skdesc' }, k.desc),
       el('p', { class: 'skdesc' }, el('b', {}, `性格: ${TRAIT_JA[k.trait]}`), `　${TRAIT_DESC[k.trait]}`),
-      ...(has ? [petNameBox(id)] : []),
+      ...(has ? [petNameBox(id), el('button', { class: 'skuse deco', onclick: () => openDecoEditor(id) }, `🎀 アクセサリーを付ける（${cleanDeco(S.prof.petDecos?.[id] ?? []).length}/${DECO_MAX}）`)] : []),
       has ? (sel === id ? el('div', { class: 'skuse on' }, '✓ 連れている') : el('button', { class: 'skuse', onclick: () => send(id) }, 'このペットを連れて歩く'))
         : el('div', { class: 'skhow' }, el('b', {}, '🔒 手に入れ方'), el('span', {}, petHow(id)), petPrice(id) ? buyBtn('pet', id, petPrice(id)) : null),
       el('div', { class: 'skperk' }, el('b', {}, 'このレア度の見た目'), el('ul', {}, ...PET_TIER_PERKS.slice(0, p.tier + 1).map(t => el('li', {}, t.replace(/^＋/, ''))))),
@@ -222,7 +223,138 @@ export function cosShopPage(body: HTMLElement) {
   body.append(gp, el('h3', {}, 'スキン'));
   const gs = el('div', { class: 'sellgrid' });
   for (const k of today.skins.map(id => skinDef(id)!)) gs.append(card(thumb(k.id, 'sicon'), k.name, '機体の見た目', k.tier, skinPrice(k.id), ownS.has(k.id), () => S.send({ t: 'st', k: 'buyCos', cos: 'skin', id: k.id })));
-  body.append(gs);
+  body.append(gs, el('h3', {}, 'ペットのアクセサリー'));
+  const ownA = new Set(S.prof.accs ?? []), ga = el('div', { class: 'sellgrid' });
+  for (const a of today.accs.map(id => accDef(id)!)) ga.append(card(el('img', { class: 'sicon', src: accUrl(a.id), alt: '' }), a.name, `${a.spot}に付ける`, a.tier, accPrice(a.id), ownA.has(a.id), () => S.send({ t: 'st', k: 'buyCos', cos: 'acc', id: a.id })));
+  body.append(ga);
+}
+
+let aShown = 0, aFilter: 'all' | 'own' | 'lock' = 'all', aTop = 0;
+/** アクセサリー画面（アウトフィッター）: 集めたアクセサリーの一覧と手に入れ方。付けるのはペット画面で */
+export function accsPage(body: HTMLElement) {
+  const own = new Set(S.prof.accs ?? []);
+  stopPet?.(); stopPet = null; stopPv?.(); stopPv = null;
+  body.textContent = ''; body.classList.add('skpage');
+  const rerender = () => { aTop = list.scrollTop; accsPage(body); };
+  const list = el('div', { class: 'sklist' });
+  list.append(el('div', { class: 'sktop' }, el('div', { class: 'skbar' },
+    el('div', { class: 'skcount' }, el('b', {}, `${own.size}`), el('span', {}, ` / ${ACCS.length}`)),
+    el('div', { class: 'segs' }, ...(['all', 'own', 'lock'] as const).map(f => el('button', { class: aFilter === f ? 'on' : '', onclick: () => { aFilter = f; rerender(); } }, { all: 'すべて', own: '持っている', lock: 'まだ' }[f]))))));
+  list.append(el('p', { class: 'note' }, 'ペットに付けるアクセサリーです（見た目だけ）。付ける・位置を動かすのは「ペット」の画面の「アクセサリーを付ける」から。1匹に4つまで付けられ、ペットごとに保存されます。'));
+  for (const b of ACC_BASES) {
+    const items = ACCS.filter(a => a.base === b.id && (aFilter === 'all' || (aFilter === 'own') === own.has(a.id)));
+    if (!items.length) continue;
+    list.append(el('h3', { class: 'skser' }, el('span', {}, b.name, el('small', { class: 'tn' }, b.spot)), el('small', {}, `${ACCS.filter(a => a.base === b.id && own.has(a.id)).length}/4`)));
+    list.append(el('div', { class: 'skgrid' }, ...items.map(a => {
+      const has = own.has(a.id), c = el('button', { class: 'skcard' + (has ? '' : ' lock') + (aShown === a.id ? ' cur' : ''), style: `--tc:${TIER_COLOR[a.tier]}`, onclick: () => { aShown = a.id; rerender(); } },
+        el('img', { class: 'skthumb', alt: '', src: accUrl(a.id) }), el('b', {}, a.name.replace(/^.*「|」$/g, '')), el('small', {}, has ? TIER_JA[a.tier] : '未入手'));
+      if (!has) c.append(el('span', { class: 'locktag' }, '🔒'));
+      return c;
+    })));
+  }
+  const a = accDef(aShown)!, has = own.has(a.id), tc = TIER_COLOR[a.tier];
+  const side = el('div', { class: 'skside' },
+    el('div', { class: 'skstage', style: `--tc:${tc}` }, el('img', { class: 'accbig', src: accUrl(a.id), alt: '' })),
+    el('div', { class: 'skmeta' }, el('span', { class: 'tierbadge', style: `background:${tc}` }, TIER_JA[a.tier]), el('small', {}, `${{ level: 'レベル報酬', ach: '実績', shop: 'ショップ' }[a.src]}・${a.spot}に付ける`)),
+    el('h2', { class: 'skname', style: `color:${tc}` }, a.baseName, el('span', {}, `「${a.name.replace(/^.*「|」$/g, '')}」`)),
+    el('p', { class: 'skdesc' }, a.desc),
+    has ? el('div', { class: 'skuse on' }, '✓ 持っている（ペットの画面で付けられます）') : el('div', { class: 'skhow' }, el('b', {}, '🔒 手に入れ方'), el('span', {}, accHow(a.id)), accPrice(a.id) ? buyBtn('acc', a.id, accPrice(a.id)) : null),
+    el('p', { class: 'skfoot' }, 'アクセサリーは見た目だけです。付けたペットは、ほかのプレイヤーにも見えます。'));
+  body.append(list, side);
+  requestAnimationFrame(() => { list.scrollTop = aTop; });
+  list.addEventListener('scroll', () => { aTop = list.scrollTop; }, { passive: true });
+}
+
+// ---------------- アクセサリーを付ける画面 ----------------
+/**
+ * ペットにアクセサリーを付ける（リヴリーのように、場所・大きさ・向きを自分で決める）
+ * 大きく描いたペットの上でアクセサリーを指・マウスで動かし、下のつまみで大きさと回転を変える。保存するとペットごとに残る
+ */
+export function openDecoEditor(petId: number) {
+  document.getElementById('decoEd')?.remove();
+  let deco: Deco[] = cleanDeco(S.prof.petDecos?.[petId] ?? []), cur = deco.length ? 0 : -1, dirty = false;
+  const own = new Set(S.prof.accs ?? []);
+  const W = 320, K = 2.1, CX = W / 2, CY = W / 2 + 10;   // ペットは2.1倍で描く
+  const cv = el('canvas', { class: 'decocv', width: String(W), height: String(W) }) as HTMLCanvasElement, g = cv.getContext('2d')!;
+  const draw = () => {
+    g.clearRect(0, 0, W, W);
+    g.strokeStyle = 'rgba(127,212,255,.08)'; g.lineWidth = 1; for (let i = 20; i < W; i += 20) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, W); g.moveTo(0, i); g.lineTo(W, i); g.stroke(); }
+    drawDecos(g, deco, CX, CY, K, K, 0, true);
+    g.drawImage(paintPet(petId, 128), CX - 64 * K, CY - 64 * K, 128 * K, 128 * K);
+    drawDecos(g, deco, CX, CY, K, K, 0, false);
+    if (cur >= 0 && deco[cur]) { const d = deco[cur], t = decoAt(d, CX, CY, K, K, 0), r = 48 * Math.abs(t.sx); g.save(); g.translate(t.x, t.y); g.rotate(t.rot); g.setLineDash([5, 4]); g.strokeStyle = '#7fffb0'; g.lineWidth = 2; g.strokeRect(-r, -r, r * 2, r * 2); g.restore(); }
+  };
+  const ctl = el('div', { class: 'decoctl' });
+  const save = () => { S.send({ t: 'act', k: 'petDeco', id: petId, deco }); dirty = false; close(true); };
+  const close = (force = false) => { if (dirty && !force && !confirm('保存していない変更があります。閉じますか？')) return; wrap.remove(); removeEventListener('keydown', key, true); };
+  const set = (i: number, k: number, v: number) => { if (!deco[i]) return; deco[i][k] = v; dirty = true; draw(); };
+  const renderCtl = () => {
+    ctl.textContent = '';
+    ctl.append(el('div', { class: 'decochips' }, el('b', {}, `付けている物 ${deco.length}/${DECO_MAX}`), ...deco.map((d, i) => {
+      const b = el('button', { class: 'decochip' + (i === cur ? ' on' : ''), onclick: () => { cur = i; renderCtl(); draw(); } }, el('img', { src: accUrl(d[0]), alt: '' }));
+      b.title = accDef(d[0])?.name ?? ''; return b;
+    })));
+    const d = deco[cur];
+    if (d) {
+      const slider = (label: string, k: number, min: number, max: number, fmt: (v: number) => string) => {
+        const out = el('span', {}, fmt(d[k])), r = el('input', { type: 'range', min, max, step: 1, value: d[k] }) as HTMLInputElement;
+        r.oninput = () => { set(cur, k, Number(r.value)); out.textContent = fmt(Number(r.value)); };
+        return el('label', { class: 'decorow' }, el('small', {}, label), r, out);
+      };
+      ctl.append(el('div', { class: 'decosel' }, el('b', {}, accDef(d[0])?.name ?? ''),
+        slider('大きさ', 3, 30, 220, v => `${v}%`), slider('回転', 4, -180, 180, v => `${v}°`),
+        el('div', { class: 'decobtns' },
+          el('button', { onclick: () => { set(cur, 5, d[5] ^ 1); } }, '↔ 左右反転'),
+          el('button', { onclick: () => { set(cur, 5, d[5] ^ 2); renderCtl(); } }, d[5] & 2 ? 'ペットの後ろ → 前へ' : 'ペットの前 → 後ろへ'),
+          el('button', { onclick: () => { if (cur > 0) { [deco[cur - 1], deco[cur]] = [deco[cur], deco[cur - 1]]; cur--; dirty = true; renderCtl(); draw(); } } }, '奥へ'),
+          el('button', { class: 'danger', onclick: () => { deco.splice(cur, 1); cur = Math.min(cur, deco.length - 1); dirty = true; renderCtl(); draw(); } }, '外す')),
+        el('small', { class: 'note' }, 'ペットの上で引っぱると動かせます。矢印キーで少しずつ動かせます。')));
+    } else ctl.append(el('p', { class: 'note' }, '下の一覧からアクセサリーを選んで付けてください。'));
+    const ownList = ACCS.filter(a => own.has(a.id));
+    ctl.append(el('h4', {}, `持っているアクセサリー（${ownList.length}/${ACCS.length}）`));
+    if (!ownList.length) ctl.append(el('p', { class: 'note' }, 'まだ持っていません。レベルアップ・実績の報酬や、トレーディングポストの日替わりで手に入ります。'));
+    ctl.append(el('div', { class: 'decolist' }, ...ownList.map(a => {
+      const b = el('button', { class: 'decoadd', style: `--tc:${TIER_COLOR[a.tier]}`, onclick: () => {
+        if (deco.length >= DECO_MAX) { (b as HTMLButtonElement).blur(); alert(`1匹に付けられるのは${DECO_MAX}つまでです`); return; }
+        const [x, y] = ACC_SPOT_POS[a.spot]; deco.push([a.id, x, y, 100, 0, a.spot === '背中' ? 2 : 0]); cur = deco.length - 1; dirty = true; renderCtl(); draw();
+      } }, el('img', { src: accUrl(a.id), alt: '' }));
+      b.title = `${a.name}（${a.spot}）`; return b;
+    })));
+  };
+  // ペットの上で引っぱって動かす（押した所にあるアクセサリーを選ぶ）
+  let dragI = -1, ox = 0, oy = 0;
+  const local = (e: PointerEvent) => { const r = cv.getBoundingClientRect(); return { x: ((e.clientX - r.left) * (W / r.width) - CX) / K, y: ((e.clientY - r.top) * (W / r.height) - CY) / K }; };
+  cv.onpointerdown = e => {
+    const p = local(e); let hit = -1;
+    for (let i = deco.length - 1; i >= 0; i--) { const d = deco[i], rr = 24 * d[3] / 100; if (Math.abs(p.x - d[1]) < rr && Math.abs(p.y - d[2]) < rr && !(d[5] & 2 && hit >= 0)) { hit = i; if (!(d[5] & 2)) break; } }
+    if (hit < 0 && cur >= 0) hit = cur;   // 何もない所: 選んでいる物をそこへ動かす
+    if (hit < 0) return;
+    if (hit !== cur) { cur = hit; renderCtl(); }
+    dragI = hit; ox = deco[hit][1] - p.x; oy = deco[hit][2] - p.y;
+    if (ox * ox + oy * oy > 30 * 30) { ox = 0; oy = 0; }
+    cv.setPointerCapture(e.pointerId); e.preventDefault(); onmove(e);
+  };
+  const onmove = (e: PointerEvent) => { if (dragI < 0) return; const p = local(e); set(dragI, 1, Math.max(-90, Math.min(90, Math.round(p.x + ox)))); set(dragI, 2, Math.max(-90, Math.min(90, Math.round(p.y + oy)))); };
+  cv.onpointermove = onmove;
+  cv.onpointerup = () => { dragI = -1; };
+  cv.onwheel = e => { if (cur < 0) return; e.preventDefault(); set(cur, 3, Math.max(30, Math.min(220, deco[cur][3] - Math.sign(e.deltaY) * 6))); renderCtl(); };
+  const key = (e: KeyboardEvent) => {
+    if ((e.target as HTMLElement)?.tagName === 'INPUT' && (e.target as HTMLInputElement).type !== 'range') return;
+    if (e.key === 'Escape') { e.stopPropagation(); close(); return; }
+    const mv: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    if (mv[e.key] && cur >= 0) { e.preventDefault(); e.stopPropagation(); const st = e.shiftKey ? 5 : 1; set(cur, 1, Math.max(-90, Math.min(90, deco[cur][1] + mv[e.key][0] * st))); set(cur, 2, Math.max(-90, Math.min(90, deco[cur][2] + mv[e.key][1] * st))); }
+  };
+  addEventListener('keydown', key, true);
+  const p = petDef(petId)!;
+  const wrap = el('div', { id: 'decoEd', role: 'dialog', 'aria-label': 'アクセサリーを付ける' },
+    el('div', { class: 'decobox' },
+      el('div', { class: 'decohead' }, el('b', {}, `${S.prof.petNames?.[petId] || p.kindName} のアクセサリー`), el('button', { onclick: () => close(), 'aria-label': '閉じる' }, '✕')),
+      el('div', { class: 'decomain' }, el('div', { class: 'decostage' }, cv), ctl),
+      el('div', { class: 'decofoot' },
+        el('button', { class: 'ghost', onclick: () => { deco = []; cur = -1; dirty = true; renderCtl(); draw(); } }, '全部外す'),
+        el('button', { class: 'ghost', onclick: () => close() }, 'やめる'),
+        el('button', { class: 'pri', onclick: save }, '保存する'))));
+  document.body.append(wrap); renderCtl(); draw();
 }
 
 export function growthPage(body: HTMLElement) {

@@ -89,6 +89,22 @@ body.touch #useBar{bottom:auto;top:calc(8px + var(--sat))}body.phone #useBar but
 #chat .chh{align-items:center}#chat .chtab{display:flex;gap:0;border:1px solid #2a6a9a;border-radius:6px;overflow:hidden;flex:none}#chat .chtab button{border:0;border-radius:0;background:transparent;color:#9fb6cf;padding:4px 12px;font-weight:700}#chat .chtab button.on{background:#1d5f8f;color:#fff}#chat .chh small{line-height:1.3}#chDmBar select{width:100%}#chDmBar.hide{display:none}#chatLog .cn.lk{cursor:pointer;text-decoration:underline dotted}#chatLog .dm .cn{color:#ff9ad6}#chatLog .dm.me .cn{color:#7fd4ff}#chatN.dmn{background:#d24bd0}#chat input:disabled{opacity:.5}
 .petnamebox{display:flex;gap:6px;align-items:center;margin:6px 0}.petnamebox b{font-size:12px;color:var(--mut);flex:none}.petnamebox input{flex:1;min-width:0}.petnamebox button{flex:none;min-height:0;padding:6px 12px}
 .dragghost{position:fixed;z-index:200;width:54px;height:54px;margin:-27px 0 0 -27px;pointer-events:none;border-radius:10px;background:rgba(10,24,44,.85);border:2px solid #7fd4ff;box-shadow:0 6px 18px rgba(0,0,0,.6),0 0 14px rgba(127,212,255,.6);display:grid;place-items:center;transform:scale(1.08)}.dragghost img{width:44px;height:44px}.dragover{outline:3px solid #7fffb0!important;outline-offset:-2px;background-color:rgba(127,255,176,.12)!important}.cell.full.armed{transform:scale(1.08);box-shadow:0 0 12px rgba(127,212,255,.8)}.cell.full{-webkit-user-drag:none;user-select:none}
+#decoEd{position:fixed;inset:0;z-index:120;background:rgba(2,6,14,.72);display:flex;align-items:center;justify-content:center;padding:10px}
+.decobox{background:#0b1424;border:1px solid #2a6a9a;border-radius:12px;width:min(760px,100%);max-height:100%;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 10px 40px rgba(0,0,0,.6)}
+.decohead{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid rgba(127,212,255,.15)}.decohead button{min-height:0;padding:4px 10px}
+.decomain{display:flex;gap:12px;padding:12px;overflow:auto;min-height:0}.decostage{flex:none;background:radial-gradient(circle at 50% 45%,#16304e,#08101c);border-radius:10px;border:1px solid rgba(127,212,255,.2)}
+.decocv{display:block;width:min(320px,82vw);height:auto;touch-action:none;cursor:grab}
+.decoctl{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}.decoctl h4{margin:6px 0 0;font-size:13px;color:#9fc7e8}
+.decochips{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.decochips b{font-size:12px;color:#9fb6cf;margin-right:4px}
+.decochip,.decoadd{min-height:0;padding:3px;width:48px;height:48px;border-radius:8px;display:grid;place-items:center}.decochip img,.decoadd img{width:40px;height:40px}.decochip.on{outline:2px solid #7fffb0}
+.decoadd{border:1px solid var(--tc,#4fb3ff);background:rgba(255,255,255,.04)}
+.decolist{display:grid;grid-template-columns:repeat(auto-fill,minmax(50px,1fr));gap:5px;max-height:200px;overflow:auto;padding:2px}
+.decosel{display:flex;flex-direction:column;gap:6px;padding:8px;border:1px solid rgba(127,255,176,.25);border-radius:8px;background:rgba(127,255,176,.04)}
+.decorow{display:grid;grid-template-columns:44px 1fr 44px;gap:8px;align-items:center}.decorow small{color:#9fb6cf}.decorow span{font-size:12px;text-align:right}
+.decobtns{display:flex;gap:6px;flex-wrap:wrap}.decobtns button{min-height:0;padding:5px 9px;font-size:12px}.decobtns .danger{color:#ff9a9a}
+.decofoot{display:flex;gap:8px;justify-content:flex-end;padding:10px 14px;border-top:1px solid rgba(127,212,255,.15)}
+.accbig{width:180px;height:180px;object-fit:contain;margin:30px auto;display:block}.skuse.deco{margin-top:4px}
+body.phone .decomain{flex-direction:column;align-items:center}
 #chat .chin{display:flex;gap:6px}#chat input{flex:1;min-width:0}#chat .chin button{flex:none}
 body.phone #chatLog{height:calc(var(--vh) * 38)}
 
