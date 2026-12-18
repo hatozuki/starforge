@@ -694,7 +694,10 @@ assert.equal((await import('../server/rules.json', { with: { type: 'json' } })).
   ok('ワープドライブ: ブーストで2秒ためて、機首の向きへ瞬間移動'); }
 // --- チャット: 伏字と24時間の記録 ---
 { const { maskNg } = await import('../shared/ngwords');
-  assert.equal(maskNg('お前しね'), 'お前＊＊'); assert.equal(maskNg('よしねこ'), 'よしねこ'); assert.equal(maskNg('cockpit'), 'cockpit'); assert.ok(maskNg('f u c k').includes('＊'));
+  assert.equal(maskNg('お前しね'), 'お前＊＊');
+  // ふつうの言葉を巻き込まない（送りがな・ひらがなの言葉の一部）
+  for (const t of ['見えた', 'EMPに希望が見えた', '消えろ', 'あ、なるほど', 'しょうがいじゃない', '傍らに', 'びっちり', 'ちしょうかん', '知らんちっくび', 'ちかんじ']) assert.equal(maskNg(t), t, `伏せてしまった: ${t}`);
+  for (const t of ['えた', 'あなる', 'がいじ乙', 'まやく', '穢多', 'きえろ']) assert.ok(maskNg(t).includes('＊'), `通ってしまった: ${t}`); assert.equal(maskNg('よしねこ'), 'よしねこ'); assert.equal(maskNg('cockpit'), 'cockpit'); assert.ok(maskNg('f u c k').includes('＊'));
   store.addChat(1, 'てすと', 3, 'やあ'); store.addChat(1, 'てすと', 3, 'むかし', Date.now() - 25 * 3600_000); store.addChat(1, 'てすと', 3, 'またね');
   const log = store.chatLog(); assert.ok(log.some(r => r[3] === 'またね') && !log.some(r => r[3] === 'むかし'));
   ok('チャットは不適切な言葉だけ伏字にし、24時間分を残す'); }
