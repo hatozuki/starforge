@@ -11,6 +11,8 @@ const charging = new Map<number, { end: number; total: number; d: number }>();
 /** 誰かがためはじめた・やめた（t=0） */
 export function warpCharge(id: number, t: number, d = 1500) { if (t > 0) charging.set(id, { end: performance.now() + t * 1000, total: t, d }); else charging.delete(id); }
 export const warpDone = (id: number) => charging.delete(id);
+/** だれかがためているか（いなければ描かない） */
+export const warpActive = () => charging.size > 0;
 
 interface Ship { id: number; x: number; y: number; a: number; mine: boolean }
 /** 毎フレーム描く。ships = 画面にいる機体、left = 自分の残り秒（サーバーの値） */

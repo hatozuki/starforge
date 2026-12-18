@@ -509,6 +509,7 @@ export class Store {
   addChat(acc: number, name: string, lv: number, m: string, at = Date.now()) {
     this.db.prepare('INSERT INTO chat_log(at,account_id,name,lv,m) VALUES(?,?,?,?,?)').run(at, acc, name, lv, m);
     this.db.prepare('DELETE FROM chat_log WHERE at<?').run(at - CHAT_KEEP_MS);
+    this.db.prepare('DELETE FROM chat_log WHERE id<=(SELECT id FROM chat_log ORDER BY id DESC LIMIT 1 OFFSET 2000)').run();   // 荒らしで保存データが膨らまないよう、多くても2000件
   }
   /** 24時間分のチャット（古い順、多すぎる時は新しい物から） */
   chatLog(now = Date.now()): [number, string, number, string][] {

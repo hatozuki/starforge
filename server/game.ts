@@ -24,7 +24,7 @@ export interface Conn { send(m: ServerMsg): void; close(): void; busy?(): boolea
 const CLOAK_SEC = 60;
 const SLOW_YOU = ['ck', 'lost', 'stg', 'sh', 'afk', 'wcd', 'cargo', 'ammo', 'safeHold', 'near', 'fac', 'safe', 'docked', 'alive', 'rs', 'inv', 'cb', 'stun', 'ar', 'hp'];
 /** 敵の位置を覚えておくtick数（約0.5秒。ラグの補正はここまで） */
-const HIST = 16;
+const HIST = 24;   // 過去の位置を覚えるティック数（0.8秒。遅い回線でも巻き戻せる）
 /** 入力が途切れたとき、その機体の計算を待つ最大tick数（200ミリ秒） */
 const HOLD_TICKS = 15;
 export interface Player extends ShipState {
@@ -32,7 +32,7 @@ export interface Player extends ShipState {
   hp: number; inv: number; alive: boolean; rs: number; wcd: Record<string, number>; flareCd: number; stun: number;
   cargo: Cargo; ammo: Cargo; safe: Cargo; equip: Equip; st: ShipStats; home: number; docked: boolean; fac: FacKind | ''; openBox: number; fuelLoad: number;
   inputs: Input[]; last: Input; ack: number; combat: number; conn: Conn | null; dcAt: number; ev: GameEvent[];
-  knownB: Set<number>; knownP: Set<number>; team: number; saveT: number; chatT: number; warnT: number; lastHitBy: number; credit: number; starve: number; owed?: number; idle?: number; rttMs?: number; bp?: number; /** 撃墜された時に残ったロストボックス（ドロップ品） */ lost?: { room: Room; id: number; x: number; y: number; exp: number; d: number }; pdCd?: number; autoT?: number; magT?: number; useCd?: Record<string, number>; openDrop?: number; /** 直してもらう必要がある名前・ID（あれば遊べない） */ fix?: { name?: string; id?: string }; renameT?: number; /** レベル・選んだスキン（輝く個体か）・出撃してからの撃墜数（ミシックの進化） */ lvl?: number; skin?: number; shiny?: boolean; streak?: number; /** シールドの残り（undefined=満タン）・割れているか・最後に攻撃を受けた時刻 */ sh?: number; shBroke?: boolean; hitAt?: number; token?: string; lagMs?: number; /** セーフティに入った時刻・透明化しているか */ safeIn?: number; cloak?: boolean; /** ワープ: ためている残り秒・前にブーストを押していたか・次に使えるまで */ /** 戦闘中（攻撃した・受けた）の残り秒。この間は回復・燃料補給ができない */ fight?: number; warpT?: number; warpEnd?: number; wbp?: number; warpCd?: number;
+  knownB: Set<number>; knownP: Set<number>; team: number; saveT: number; chatT: number; warnT: number; lastHitBy: number; credit: number; starve: number; owed?: number; idle?: number; rttMs?: number; bp?: number; /** 撃墜された時に残ったロストボックス（ドロップ品） */ lost?: { room: Room; id: number; x: number; y: number; exp: number; d: number }; pdCd?: number; autoT?: number; magT?: number; useCd?: Record<string, number>; openDrop?: number; /** 直してもらう必要がある名前・ID（あれば遊べない） */ fix?: { name?: string; id?: string }; renameT?: number; /** レベル・選んだスキン（輝く個体か）・出撃してからの撃墜数（ミシックの進化） */ lvl?: number; skin?: number; shiny?: boolean; streak?: number; /** シールドの残り（undefined=満タン）・割れているか・最後に攻撃を受けた時刻 */ sh?: number; shBroke?: boolean; hitAt?: number; token?: string; lagMs?: number; /** セーフティに入った時刻・透明化しているか */ safeIn?: number; cloak?: boolean; /** ワープ: ためている残り秒・前にブーストを押していたか・次に使えるまで */ /** 戦闘中（攻撃した・受けた）の残り秒。この間は回復・燃料補給ができない */ fight?: number; /** 過去の位置（弾の当たり判定の巻き戻し用） */ tr?: Float32Array; warpT?: number; warpEnd?: number; wbp?: number; warpCd?: number;
   /** 前回その人に送った中身（変わっていない物は送らない） */ sentE?: Map<number, string>; sentY?: Record<string, string>; snapN?: number;
 }
 /** lag = 撃った人の画面の遅れ（tick）。敵には、その人の画面に見えていた位置でも当たる（ラグの補正） */
@@ -829,6 +829,7 @@ export class World {
       if (this.tick % 15 === 0) for (const e of room.enemies.values()) e.shielded = false;
       const hk = (this.tick % HIST) * 2;
       for (const e of room.enemies.values()) { this.stepEnemy(room, e); if (e.tr) { e.tr[hk] = e.x; e.tr[hk + 1] = e.y; } }   // 過去の位置を覚えておく（ラグの補正用）
+      for (const p of room.players) { const t = (p.tr ??= new Float32Array(HIST * 2)); t[hk] = p.x; t[hk + 1] = p.y; }   // プレイヤーも（撃った人の画面では少し前の位置に見えている）
       this.stepMissiles(room); this.stepMines(room); this.stepBullets(room);
       if (room.kind !== 'dungeon') for (const w of room.wrecks.values()) if (w.expire < now) { w.cargo = {}; this.dropChanged(room, w); }   // ダンジョンの落とし物はリセットまで残る
       if (room.match && (now > room.match.endAt || room.match.score.some(s => s >= room.match!.goal))) this.endMatch(room);
@@ -1280,7 +1281,7 @@ export class World {
   pings: ServerMsg | null = null; onlineDirty = false;
   /** 画面の遅れ（通信の片道＋表示の遅れ、ミリ秒）。弾が敵に当たったかの補正に使う */
   /** 弾の当たり判定の巻き戻し量（画面の申告）。サーバーで測った往復時間から考えられる値より大きくはしない（ずるで当てやすくできないように） */
-  setLag(p: Player, ms: unknown) { const v = Number(ms); if (Number.isFinite(v)) p.lagMs = Math.max(0, Math.min(500, p.rttMs ? p.rttMs / 2 + 280 : 500, v)); }
+  setLag(p: Player, ms: unknown) { const v = Number(ms); if (Number.isFinite(v)) p.lagMs = Math.max(0, Math.min(700, p.rttMs ? p.rttMs + 320 : 500, v)); }   // 往復の時間＋表示の遅れまで（測った往復時間より大きくはできない）
   setRtt(p: Player, ms: number) { p.rttMs = p.rttMs ? p.rttMs * 0.6 + ms * 0.4 : ms; }
   /** 参加者の一覧（入った・出た・5秒ごと）。ログアウトしたら位置の共有からも外す */
   private sendOnline() {
@@ -1362,6 +1363,21 @@ export class World {
     if (wid) { const d = room.dungeon; v.lost = { room, id: wid, x: d ? d.x : v.x, y: d ? d.y : v.y, exp: room.kind === 'dungeon' ? 0 : Date.now() + rules.playerDropSec * 1000, d: d?.id ?? 0 }; }
     v.ev.push({ k: 'msg', m: wid ? '撃墜された。戦利品はロストボックスとしてその場に残った（地図に場所と消えるまでの時間が出ます。メモリーバンクは無事）' : '撃墜された（メモリーバンクは無事）' });
   }
+  /**
+   * 弾の当たり判定: 弾がこの一歩で通った線分と、目標の丸が重なるか（点で調べると、かすった弾がすり抜ける）。
+   * lag があれば、撃った人の画面に見えていた少し前の位置（とその前後1コマ）でも調べる
+   */
+  private hitTest(x0: number, y0: number, x1: number, y1: number, o: { x: number; y: number; tr?: Float32Array }, R: number, lag = 0) {
+    const R2 = R * R, dx = x1 - x0, dy = y1 - y0, L = dx * dx + dy * dy;
+    const seg = (cx: number, cy: number) => { let t = L ? ((cx - x0) * dx + (cy - y0) * dy) / L : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; const ex = x0 + dx * t - cx, ey = y0 + dy * t - cy; return ex * ex + ey * ey <= R2; };
+    if (seg(o.x, o.y)) return true;
+    if (!lag || !o.tr) return false;
+    for (let d = Math.max(1, lag - 2); d <= Math.min(HIST - 1, lag + 2); d++) {   // 回線のゆれの分、前後2ティックも見る
+      const k = (((this.tick - d) % HIST) + HIST) % HIST * 2, hx = o.tr[k], hy = o.tr[k + 1];
+      if ((hx || hy) && seg(hx, hy)) return true;
+    }
+    return false;
+  }
   private stepBullets(room: Room) {
     for (let n = room.bullets.length - 1; n >= 0; n--) {
       const b = room.bullets[n];
@@ -1370,6 +1386,7 @@ export class World {
       b.life -= DT;
       let dead = false;
       for (let si = 0; si < subs && !dead; si++) {
+      const x0 = b.x, y0 = b.y;
       b.x += b.vx * DT / subs; b.y += b.vy * DT / subs;
       dead = (b.life <= 0 && si === subs - 1) || b.x < 0 || b.y < 0 || b.x > room.layout.w || b.y > room.layout.h || (room.layout.walls.length > 0 && inWall(room.layout.walls, b.x, b.y));
       if (!dead && room === this.space) {
@@ -1382,7 +1399,7 @@ export class World {
       if (!dead) for (const e of room.grid.near(b.x, b.y, 60 + (b.lag ?? 0) * 14)) {
         if (e.id === b.owner) continue;
         if (e.kind === 1) {
-          if (!e.alive || d2(b, e) > (SHIP.radius + BULLET_RADIUS) ** 2) continue;
+          if (!e.alive || !this.hitTest(x0, y0, b.x, b.y, e, SHIP.radius + BULLET_RADIUS, b.fromPlayer ? b.lag : 0)) continue;
           if (b.hit?.includes(e.id)) continue;
           if (b.fromPlayer) { const a = this.players.get(b.owner); if (!a || !this.canHurt(room, a, e)) continue; this.hurtPlayer(room, e, b.dmg, a, { x: b.x - b.vx, y: b.y - b.vy }); }
           else this.hurtPlayer(room, e, b.dmg, room.enemies.get(b.owner) ?? null, { x: b.x - b.vx, y: b.y - b.vy });
@@ -1390,13 +1407,7 @@ export class World {
           if (this.bulletHit(room, b, e)) { dead = true; break; } continue;
         }
         if (e.kind === 3 && b.fromPlayer) {
-          const R2 = (ENEMY_TYPES[e.t].r + BULLET_RADIUS) ** 2;
-          let hit = d2(b, e) <= R2;
-          if (!hit && b.lag && e.tr) {      // 撃った人の画面では、敵はまだ少し前の位置にいた → そこでも当たりにする
-            const k = (((this.tick - b.lag) % HIST) + HIST) % HIST * 2, hx = e.tr[k], hy = e.tr[k + 1];
-            if (hx || hy) hit = (b.x - hx) ** 2 + (b.y - hy) ** 2 <= R2;
-          }
-          if (!hit) continue;
+          if (!this.hitTest(x0, y0, b.x, b.y, e, ENEMY_TYPES[e.t].r + BULLET_RADIUS, b.lag)) continue;
           if (b.hit?.includes(e.id)) continue;
           this.hurtEnemy(room, e, b.dmg, b.fromPlayer ? this.players.get(b.owner) : undefined); this.near(room, b, { k: 'hit', x: Math.round(b.x), y: Math.round(b.y) });
           if (this.bulletHit(room, b, e)) { dead = true; break; } continue;

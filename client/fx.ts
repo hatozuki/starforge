@@ -216,7 +216,7 @@ export class Backdrop {
     }
     for (const { ts, f } of this.layers) ts.setTilePosition(cx * f * z, cy * f * z);
     this.haz += ((hazard ? 1 : 0) - this.haz) * Math.min(1, dt * 1.5);
-    this.nebW.setAlpha(this.haz * 0.95).setVisible(this.haz > 0.01 && !this.simple); this.nebC.setAlpha(0.95 - this.haz * 0.6);
+    this.nebW.setAlpha(this.haz * 0.95).setVisible(this.haz > 0.01 && !this.simple); this.nebC.setAlpha(0.95 - this.haz * 0.6).setVisible(!this.simple && this.haz < 0.995);   // ハザードの星雲で隠れている時は下の層を描かない（軽くする）
     if (this.simple) return;
     for (const b of this.bodies) {
       const x = W / 2 + (b.wx - cx) * b.f, y = H / 2 + (b.wy - cy) * b.f, r = 400 * b.s;
@@ -226,6 +226,18 @@ export class Backdrop {
   }
 }
 
+/** 撃った瞬間の銃口の光（使い回す小さな光の玉。作っては消すより軽い） */
+export class Muzzle {
+  private pool: Phaser.GameObjects.Image[] = []; private i = 0; private live: { img: Phaser.GameObjects.Image; t: number }[] = [];
+  constructor(scene: Phaser.Scene, n = 12) { for (let k = 0; k < n; k++) this.pool.push(scene.add.image(0, 0, 'glow').setBlendMode(Phaser.BlendModes.ADD).setDepth(6).setVisible(false)); }
+  flash(x: number, y: number, tint: number, s = 0.35) {
+    const img = this.pool[this.i++ % this.pool.length]; img.setPosition(x, y).setTint(tint).setScale(s).setAlpha(0.9).setVisible(true);
+    this.live = this.live.filter(l => l.img !== img); this.live.push({ img, t: 0.07 });
+  }
+  update(dt: number) {
+    for (let k = this.live.length - 1; k >= 0; k--) { const l = this.live[k]; l.t -= dt; if (l.t <= 0) { l.img.setVisible(false); this.live.splice(k, 1); } else l.img.setAlpha(l.t / 0.07 * 0.9); }
+  }
+}
 /** 爆発・火花・噴射の光 */
 export class Fx {
   sparks: Phaser.GameObjects.Particles.ParticleEmitter; smoke: Phaser.GameObjects.Particles.ParticleEmitter; shards: Phaser.GameObjects.Particles.ParticleEmitter;
