@@ -69,7 +69,7 @@ export type GameEvent =
   | { k: 'ach'; name: string; desc: string; skin: number }
   | { k: 'skin'; id: number }
   | { k: 'msg'; m: string }
-  | { k: 'chat'; n: string; lv?: number; m: string };
+  | { k: 'chat'; n: string; lv?: number; m: string; at?: number };
 /** you は前回から変わった所だけ（毎回あるのは位置など）。e も変わった実体だけで、x は見えなくなった実体 */
 export interface SSnap { t: 'snap'; k: number; ack: number; you: YouState; e: Ent[]; g?: number[]; x?: number[]; ev?: GameEvent[]; }
 export interface SMarket { t: 'market'; list: { id: number; name: string; def: string; qty: number; price: number; mine: boolean }[]; }
@@ -95,6 +95,8 @@ export interface SMade { t: 'made'; items: [string, number][]; dest: 'storage' |
 export interface SCode { t: 'code'; code: string; exp: number; }
 /** 発見済みのダンジョン一覧: [id, 入ったことがある(0/1), 攻略した回数] */
 export interface SMap { t: 'map'; found: [number, number, number][]; /** 攻略済みのダンジョン [id, リセットされる時刻(ms)] */ cl?: [number, number][]; }
+/** 24時間分のチャット [時刻, 名前, レベル, 本文] */
+export interface SChatLog { t: 'chatlog'; list: [number, string, number, string][] }
 export interface SPong { t: 'pong'; c: number; s: number; }
 export interface SErr { t: 'err'; m: string; }
-export type ServerMsg = SWelcome | SRoom | SProf | SBox | SDrop | SFix | SFixErr | SRenamed | SSnap | SMarket | SToast | SMade | SRank | SPings | STop | SOnline | SAcct | SCode | SMap | SPong | SErr;
+export type ServerMsg = SWelcome | SRoom | SProf | SBox | SDrop | SFix | SFixErr | SRenamed | SSnap | SMarket | SToast | SMade | SRank | SPings | STop | SOnline | SAcct | SCode | SMap | SPong | SChatLog | SErr;

@@ -685,4 +685,10 @@ assert.equal((await import('../server/rules.json', { with: { type: 'json' } })).
   T.warpEnd = Date.now() - 1; for (let k = 0; k < 3; k++) { hold(T, { b: 1, a: 0 }); w.step(); }
   const tp = inbox.t.flatMap((m: any) => m.ev ?? []).find((e: any) => e.k === 'tp'); assert.ok(tp && tp.x2 - tp.x > 300, `ワープしていない ${JSON.stringify(tp)}`); assert.ok(T.en < 60, 'エネルギーを使っていない');
   ok('ワープドライブ: ブーストで2秒ためて、機首の向きへ瞬間移動'); }
+// --- チャット: 伏字と24時間の記録 ---
+{ const { maskNg } = await import('../shared/ngwords');
+  assert.equal(maskNg('お前しね'), 'お前＊＊'); assert.equal(maskNg('よしねこ'), 'よしねこ'); assert.equal(maskNg('cockpit'), 'cockpit'); assert.ok(maskNg('f u c k').includes('＊'));
+  store.addChat(1, 'てすと', 3, 'やあ'); store.addChat(1, 'てすと', 3, 'むかし', Date.now() - 25 * 3600_000); store.addChat(1, 'てすと', 3, 'またね');
+  const log = store.chatLog(); assert.ok(log.some(r => r[3] === 'またね') && !log.some(r => r[3] === 'むかし'));
+  ok('チャットは不適切な言葉だけ伏字にし、24時間分を残す'); }
 store.close(); console.log('すべて合格');

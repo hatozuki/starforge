@@ -41,7 +41,7 @@ html.rot body{position:fixed;top:0;left:0;transform-origin:0 0}
 <style>
 .hud{position:fixed;z-index:5;pointer-events:none}
 .p{background:var(--pan);border:1px solid var(--line);border-radius:12px;padding:8px 10px;font-size:13px}
-#hudL{top:calc(8px + var(--sat));left:calc(8px + var(--sal));width:min(270px,calc(var(--vw) * 44))}
+#hudL{width:min(270px,calc(var(--vw) * 44))}
 .zone{display:inline-block;font-weight:800;padding:1px 8px;border-radius:6px;font-size:12px;max-width:170px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;vertical-align:middle}
 .zone.safe{background:rgba(91,227,125,.18);color:var(--safe)}.zone.haz{background:rgba(255,93,93,.18);color:var(--haz)}
 .bar{position:relative;height:8px;background:#0b1730;border-radius:4px;overflow:hidden;margin:4px 0}.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:4px}
@@ -50,7 +50,10 @@ html.rot body{position:fixed;top:0;left:0;transform-origin:0 0}
 #wpn,#spd{color:var(--mut);font-size:12px}
 #combat{color:var(--haz);font-size:12px}
 #radar{pointer-events:auto;cursor:pointer;top:calc(8px + var(--sat));right:calc(8px + var(--sar));width:min(150px,calc(var(--vw) * 28));aspect-ratio:1;border-radius:50%;background:rgba(8,14,30,.7);border:1px solid var(--line)}
-#feed{top:calc(8px + var(--sat));right:calc(min(150px,calc(var(--vw) * 28)) + 16px);display:flex;flex-direction:column;align-items:flex-end;gap:4px;max-width:calc(var(--vw) * 36)}
+#hudLeft{top:calc(8px + var(--sat));left:calc(8px + var(--sal));display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+#hudLeft>.hud{position:relative!important;top:auto!important;left:auto!important;right:auto!important;transform:none!important}
+#feed{display:flex;flex-direction:column;align-items:flex-start!important;gap:3px;max-width:min(380px,calc(var(--vw) * 40))!important}
+#feed:empty,#killFeed:empty{display:none}
 #feed div{background:var(--pan);border-radius:8px;padding:3px 10px;font-size:12px;transition:opacity .6s}
 #feed .ok{color:#bff5cf}#feed .bad{color:#ffb3b3}#feed .chat{color:#ffe7b0}
 #arena{top:calc(8px + var(--sat));left:50%;transform:translateX(-50%);background:var(--pan);border:1px solid #c77dff;border-radius:10px;padding:6px 14px;font-weight:800}
@@ -66,7 +69,7 @@ body.touch #lostInfo{top:calc(70px + var(--sat))}#lostInfo.mini{left:auto;transf
 #newsBody .nnews{margin:6px 0 10px;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(127,212,255,.15)}#newsBody .nhead{display:flex;gap:8px;align-items:baseline}#newsBody .nnews ul{margin:4px 0 0;padding-left:18px;font-size:12.5px;line-height:1.55}
 #newsBody time{flex:none;color:#ffd36a;font-size:11px;font-weight:700;margin-right:8px;font-variant-numeric:tabular-nums}#newsBody .nrow{display:flex;align-items:baseline}
 b.lvb{display:inline-block;margin-right:6px;padding:0 5px;border-radius:5px;background:rgba(255,211,106,.15);border:1px solid rgba(255,211,106,.5);color:#ffd36a;font-size:.82em;font-weight:800;line-height:1.5}
-#killFeed{right:calc(8px + var(--sar));top:calc(min(150px,calc(var(--vw) * 28)) + 20px + var(--sat));display:flex;flex-direction:column;align-items:flex-end;gap:3px;max-width:min(420px,calc(var(--vw) * 45))}
+#killFeed{display:flex;flex-direction:column;align-items:flex-start;gap:3px;max-width:min(420px,calc(var(--vw) * 45))}
 #killFeed .kfr{display:flex;gap:4px;align-items:baseline;padding:3px 9px;border-radius:6px;background:rgba(6,10,22,.78);border-left:3px solid #ff5d5d;font-size:12px;color:#e6eef8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .6s}
 #killFeed .kfr.mine{border-left-color:#ffd36a;background:rgba(40,30,6,.85)}#killFeed .kp{color:#ffb547;font-weight:700}#killFeed .ke{color:#ff8a8a}#killFeed .kv{color:#cfe3ff;font-weight:700}#killFeed i{color:#8fa3bd;font-style:normal}#killFeed small{color:#8fa3bd;font-size:10px;margin-left:4px}
 body.phone #killFeed .kfr{font-size:10px;padding:2px 6px}
@@ -80,8 +83,11 @@ body.phone #killFeed .kfr{font-size:10px;padding:2px 6px}
 body.touch #useBar{bottom:auto;top:calc(8px + var(--sat))}body.phone #useBar button{width:44px}body.phone #useBar button img{width:24px;height:24px}
 #hudB #lootBtn{background:linear-gradient(180deg,#ffe28a,#ffb547);color:#241500;border-color:#ffd36a;font-weight:800}
 #netmsg{left:50%;transform:translateX(-50%);bottom:calc(64px + var(--sab));color:var(--acc);font-size:13px}
-#chat{position:fixed;left:calc(8px + var(--sal));bottom:calc(64px + var(--sab));z-index:9;width:min(360px,calc(var(--vw) * 60))}
-#chat input{width:100%}
+#chat{position:fixed;left:calc(8px + var(--sal));bottom:calc(64px + var(--sab));z-index:9;width:min(420px,calc(var(--vw) * 60));display:flex;flex-direction:column;background:rgba(5,10,22,.92);border:1px solid var(--cy2,#2a6a9a);padding:6px 8px;gap:6px;pointer-events:auto}
+#chat.hide{display:none}#chat .chh{display:flex;align-items:baseline;gap:8px}#chat .chh small{color:var(--mut);font-size:11px;flex:1}#chat .chh button{min-height:0;padding:2px 8px}
+#chatLog{height:min(260px,calc(var(--vh) * 42));overflow-y:auto;font-size:12.5px;line-height:1.5;display:flex;flex-direction:column;gap:2px;user-select:text}#chatLog .cl{word-break:break-all}#chatLog time{color:#7f93ad;font-size:10.5px;margin-right:6px;font-variant-numeric:tabular-nums}#chatLog .cn{color:#ffd36a;font-weight:700;margin-right:4px}#chatLog .lvb{font-size:10px;margin-right:3px}#chatLog .cday{align-self:center;color:var(--mut);font-size:10.5px;margin:4px 0}#chatLog .me .cn{color:#7fd4ff}
+#chat .chin{display:flex;gap:6px}#chat input{flex:1;min-width:0}#chat .chin button{flex:none}
+body.phone #chatLog{height:calc(var(--vh) * 38)}
 
 
 
@@ -285,7 +291,7 @@ body.phone .mrow .desc{display:none}
 body.phone .mrow b{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 body.phone .cside .cbtns{position:sticky;bottom:0;background:#0a1024;padding-top:4px;z-index:2}
 body.phone #radar{width:96px}
-body.phone #feed{right:112px}
+body.phone #feed div,body.phone #killFeed .kfr{font-size:10px;padding:2px 7px}
 
 
 
@@ -295,7 +301,7 @@ body.phone #feed{right:112px}
 .mi svg{width:22px;height:22px;fill:#e6eef8}.mi small{position:absolute;bottom:-15px;left:50%;transform:translateX(-50%);font-size:9px;color:#c9d6ea;white-space:nowrap;text-shadow:0 1px 2px #000}
 .mi:active{transform:scale(.92)}
 body:not(.touch) .touchonly{display:none}
-#feed{right:auto!important;left:50%;transform:translateX(-50%);align-items:center!important;top:calc(76px + var(--sat))!important;max-width:min(520px,calc(var(--vw) * 50))!important}
+
 /* ===== プロンプト（調べる・施設）: PCは下中央、スマホは右の攻撃ボタンの上 ===== */
 #hudB .prompt{min-height:44px;padding:0 18px;border-radius:999px;font-size:15px;box-shadow:0 6px 18px rgba(0,0,0,.4)}
 #hudB #actBtn{background:rgba(255,255,255,.92);color:#101826;border-color:#fff}
@@ -377,6 +383,7 @@ body.phone .outfit{padding:4px!important}
 
 body.phone .diag .slotw .cell.eq{width:8.75cqw;height:8.75cqw}
 </style>
+<div id="hudLeft" class="hud">
 <div id="hudL" class="hud hide"><div class="p">
   <div class="zrow"><span id="zone" class="zone safe">セーフティ</span></div>
   <div class="row"><span id="cr" style="color:var(--acc)"></span><span id="ping">--ms</span></div>
@@ -390,16 +397,17 @@ body.phone .diag .slotw .cell.eq{width:8.75cqw;height:8.75cqw}
   <div id="wpn"></div>
   <div id="pos"></div>
 </div></div>
+<div id="feed" class="hud hide"></div>
+<div id="killFeed" class="hud"></div>
+</div>
 <div id="wp" class="hud hide"><i>➤</i><span id="wpTxt"></span></div>
 <canvas id="radar" class="hud hide" width="300" height="300"></canvas>
 <div id="radarSweep" class="hud hide" aria-hidden="true"></div>
 <div id="vignette" aria-hidden="true"></div>
-<div id="feed" class="hud hide"></div>
 <div id="arena" class="hud hide"></div>
 <div id="center" class="hud hide"><div><div class="big" id="cBig"></div><div class="sm" id="cSm"></div></div></div>
 <div id="netmsg" class="hud"></div>
 <div id="useBar" class="hud hide"></div>
-<div id="killFeed" class="hud"></div>
 <button id="lostInfo" class="hud hide"></button>
 <div id="hudB" class="hud hide">
   <button id="lootBtn" class="hide prompt">まとめて回収</button>
@@ -409,7 +417,7 @@ body.phone .diag .slotw .cell.eq{width:8.75cqw;height:8.75cqw}
 <!-- 右上のメニュー（原神のように小さな丸いアイコン） -->
 <div id="menuIcons" class="hud hide">
   <button id="invBtn" class="mi" aria-label="持ち物"><svg viewBox="0 0 24 24"><path d="M7 8V6a5 5 0 0 1 10 0v2h2.5l1 13h-17l1-13zm2 0h6V6a3 3 0 0 0-6 0z"/></svg><small>持ち物</small></button>
-  <button id="chatBtn" class="mi touchonly" aria-label="チャット"><svg viewBox="0 0 24 24"><path d="M4 4h16v11H9l-5 4z"/></svg><small>チャット</small></button>
+  <button id="chatBtn" class="mi" aria-label="チャット"><svg viewBox="0 0 24 24"><path d="M4 4h16v11H9l-5 4z"/></svg><small>チャット</small></button>
   <button id="fsBtn" class="mi touchonly hide" aria-label="全画面"><svg viewBox="0 0 24 24"><path d="M4 9V4h5v2H6v3zm11-5h5v5h-2V6h-3zM4 15h2v3h3v2H4zm14 3v-3h2v5h-5v-2z"/></svg><small>全画面</small></button>
   <button id="onlineBtn" class="mi" aria-label="参加者"><svg viewBox="0 0 24 24"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM1 20a8 8 0 0 1 16 0zm16.5 0a9.5 9.5 0 0 0-3-6.6A6 6 0 0 1 23 19v1z"/></svg><b id="onlineN" class="mib">0</b><small>参加者</small></button>
   <button id="rankBtn" class="mi" aria-label="ランキング"><svg viewBox="0 0 24 24"><path d="M7 3h10v2h4v3a5 5 0 0 1-4.6 5A6 6 0 0 1 13 16.9V19h3v2H8v-2h3v-2.1A6 6 0 0 1 7.6 13 5 5 0 0 1 3 8V5h4zm0 4H5v1a3 3 0 0 0 2 2.8zm10 0v3.8A3 3 0 0 0 19 8V7z"/></svg><small>ランキング</small></button>
@@ -429,7 +437,7 @@ body.phone .diag .slotw .cell.eq{width:8.75cqw;height:8.75cqw}
   <div class="mhead"><b class="ttl">参加者</b><span class="note" id="onlineSub"></span><button id="onlineClose" class="launch">閉じる</button></div>
   <div id="onlineBody" class="pbody"></div>
 </div>
-<div id="chat" class="hide"><input id="chatIn" maxlength="80" placeholder="チャット（Enterで送信）" autocomplete="off" enterkeyhint="send"></div>
+<div id="chat" class="hide" role="dialog" aria-label="チャット"><div class="chh"><b>チャット</b><small>24時間分を残しています</small><button id="chatClose" aria-label="閉じる">✕</button></div><div id="chatLog"></div><div class="chin"><input id="chatIn" maxlength="80" placeholder="メッセージ（Enterで送信）" autocomplete="off" enterkeyhint="send"><button id="chatSend" class="pri">送信</button></div></div>
 
 <div id="menu" class="hide" role="dialog" aria-label="拠点">
   <div class="mhead">
@@ -616,7 +624,7 @@ kbd{font-family:"Orbitron",sans-serif;font-size:10px;border-color:var(--cy2);col
   background:conic-gradient(from 0deg,rgba(79,214,255,.32),rgba(79,214,255,0) 22%,transparent);animation:sweep 3.2s linear infinite;mix-blend-mode:screen}
 body.phone #radarSweep{width:96px}
 @keyframes sweep{to{transform:rotate(360deg)}}
-#feed div{border-radius:0;clip-path:polygon(8px 0,100% 0,100% 100%,0 100%,0 8px);border-right:2px solid var(--cy2);background:linear-gradient(270deg,rgba(14,34,60,.9),rgba(5,12,26,.6))}
+#feed div{border-radius:0;clip-path:polygon(0 0,calc(100% - 8px) 0,100% 8px,100% 100%,0 100%);border-left:2px solid var(--cy2);background:linear-gradient(90deg,rgba(14,34,60,.9),rgba(5,12,26,.6))}
 #arena{border-radius:0;clip-path:var(--cut);background:linear-gradient(180deg,rgba(40,16,60,.92),rgba(10,6,24,.9));box-shadow:inset 0 0 18px rgba(199,125,255,.3)}
 #center .big{font-family:"Orbitron","Noto Sans JP",sans-serif;letter-spacing:.08em;color:#ff7a7a;text-shadow:0 0 24px rgba(255,60,60,.7),0 4px 20px #000}
 /* 右上のメニューと、スマホの攻撃ボタン */

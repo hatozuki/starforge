@@ -77,3 +77,31 @@ export function ngWord(text: string): string | null {
 }
 export const isNg = (text: string) => ngWord(text) !== null;
 export const NG_MSG = 'その言葉は使えません。公序良俗に反する言葉・人を傷つける言葉は名前やIDに使えません';
+
+/** チャット用: 使えない言葉の所だけ「＊」に伏せる（ほかの文字はそのまま） */
+export function maskNg(text: string): string {
+  if (!text) return text;
+  const chars = [...text], hit = new Array<boolean>(chars.length).fill(false);
+  const norm = (ch: string, leet: boolean) => { let t = base(ch).replace(/[ー〜~\-_.・･\s]/g, ''); if (leet) t = t.replace(/[0-9@$!|]/g, c => LEET[c] ?? c); return t.replace(/[^\p{L}\p{N}]/gu, '').replace(/っ/g, ''); };
+  const cls = (ch: string) => /[a-z]/.test(ch) ? 1 : /[0-9]/.test(ch) ? 2 : /[\u3040-\u309f]/.test(ch) ? 3 : /[\u4e00-\u9fff\u3400-\u4dbf々]/.test(ch) ? 4 : 5;
+  for (const leet of [false, true]) {
+    // どこに含まれていてもだめな言葉: 記号や空白を飛ばしてつなげた文字で探す
+    let c = ''; const map: number[] = [];
+    chars.forEach((ch, i) => { for (const u of norm(ch, leet)) { c += u; map.push(i); } });
+    for (const w of NANY) { if (!w) continue; for (let k = c.indexOf(w); k >= 0; k = c.indexOf(w, k + 1)) for (let j = k; j < k + w.length; j++) hit[map[j]] = true; }
+    // 単語としてそれだけの時だけだめな言葉: 記号・空白・文字の種類の変わり目で区切った1語ずつ
+    let seg: number[] = [], segS = '', last = 0;
+    const flush = () => {
+      if (segS && (NWORD.includes(segS) || NWORD.some(w => segS.startsWith(w) && /^[0-9]{1,4}$/.test(segS.slice(w.length))))) for (const i of seg) hit[i] = true;
+      seg = []; segS = ''; last = 0;
+    };
+    chars.forEach((ch, i) => {
+      const t = norm(ch, false).replace(/ー/g, '');
+      if (!t) { if (!/[ー〜~]/.test(ch)) flush(); return; }
+      const k = cls(t[0]); if (last && k !== last && !(leet && (k === 2 || last === 2))) flush();
+      last = k; seg.push(i); segS += norm(ch, leet);
+    });
+    flush();
+  }
+  return chars.map((ch, i) => (hit[i] ? '＊' : ch)).join('');
+}

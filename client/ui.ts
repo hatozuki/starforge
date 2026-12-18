@@ -15,6 +15,11 @@ export const menuOpen = () => !$('#menu').classList.contains('hide');
  * 運営からのお知らせ（新しい順）。更新のたびに一番上へ足す。d = 日付
  */
 const NEWS: { d: string; t: string; m: string[] }[] = [
+  { d: '2026-12-18', t: 'チャットの見直し', m: [
+    'PCにもチャットボタンを付けました。チャットは24時間分を残し、チャットの画面でさかのぼって読めます',
+    'チャットの不適切な言葉は「＊」で伏せて表示します',
+    'チャット・撃墜ログ・お知らせの流れる表示を、画面中央の上から、左上の機体情報（HPなど）の下へ移しました',
+  ] },
   { d: '2026-12-18', t: 'ワープドライブ・アイテムの説明・スキンとレベルの場所', m: [
     '新しいブースター「ワープドライブ」: ブーストを押すと約2秒ためて、機首の向きへ一定の距離を瞬間移動します。ためている間は行き先（輪）とルート（点線）が出て、画面も行き先が見えるように引きます。研究施設で出やすく、製作もできます',
     '持ち物で選んだアイテムの動かせるカードに、すべての説明を出すようにしました（「詳細」を押す必要はありません）',
@@ -306,17 +311,43 @@ export function listPrompt(def: string, n: number, from = 'storage') {
 }
 
 /* ---------- チャット ---------- */
+/* ---------- チャット（24時間分を残し、さかのぼって読める） ---------- */
+const chatLines: [number, string, number, string][] = [];
+const hhmm = (t: number) => new Date(t).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
+const dayOf = (t: number) => new Date(t).toLocaleDateString('ja-JP', { month: 'numeric', day: 'numeric', weekday: 'short' });
+function chatRow(r: [number, string, number, string]) {
+  return el('div', { class: 'cl' + (r[1] === S.name ? ' me' : '') }, el('time', {}, hhmm(r[0])), el('b', { class: 'lvb' }, `Lv${r[2]}`), el('span', { class: 'cn' }, r[1]), el('span', {}, r[3]));
+}
+function renderChatLog() {
+  const box = $('#chatLog'); box.textContent = ''; let day = '';
+  if (!chatLines.length) box.append(el('p', { class: 'note' }, 'まだ誰も話していません。'));
+  for (const r of chatLines) { const d = dayOf(r[0]); if (d !== day) { day = d; box.append(el('div', { class: 'cday' }, d)); } box.append(chatRow(r)); }
+  box.scrollTop = box.scrollHeight;
+}
+/** サーバーから届いた24時間分 */
+export function setChatLog(list: [number, string, number, string][]) { chatLines.length = 0; chatLines.push(...list); if (!$('#chat').classList.contains('hide')) renderChatLog(); }
+/** 新しい発言 */
+export function addChatLine(at: number, name: string, lv: number, m: string) {
+  chatLines.push([at, name, lv, m]); const cut = Date.now() - 24 * 3600_000; while (chatLines.length && (chatLines[0][0] < cut || chatLines.length > 500)) chatLines.shift();
+  if ($('#chat').classList.contains('hide')) return;
+  const box = $('#chatLog'), atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  box.querySelector('.note')?.remove();
+  const last = chatLines[chatLines.length - 2]; if (!last || dayOf(last[0]) !== dayOf(at)) box.append(el('div', { class: 'cday' }, dayOf(at)));
+  box.append(chatRow([at, name, lv, m])); if (atEnd) box.scrollTop = box.scrollHeight;   // 読み返している時は勝手に下へ動かさない
+}
 export function setupChat() {
   const input = $('#chatIn') as HTMLInputElement;
+  const send = () => { if (input.value.trim()) S.send({ t: 'chat', m: input.value }); input.value = ''; };
   input.onkeydown = e => {
     e.stopPropagation();
-    if (e.key === 'Enter') { if (input.value.trim()) S.send({ t: 'chat', m: input.value }); input.value = ''; input.blur(); $('#chat').classList.add('hide'); }
-    if (e.key === 'Escape') { input.blur(); $('#chat').classList.add('hide'); }
+    if (e.key === 'Enter') { if (input.value.trim()) send(); else closeChat(); }
+    if (e.key === 'Escape') closeChat();
   };
-  // 入力をやめたら（ほかの所を押した・キーボードを閉じた）チャット欄も閉じる
-  input.onblur = () => setTimeout(() => { if (document.activeElement !== input) $('#chat').classList.add('hide'); }, 120);
+  $('#chatSend').onclick = () => { send(); input.focus(); };
+  $('#chatClose').onclick = closeChat;
 }
+export function closeChat() { ($('#chatIn') as HTMLInputElement).blur(); $('#chat').classList.add('hide'); }
 export function openChat() {
-  if (!$('#chat').classList.contains('hide')) { ($('#chatIn') as HTMLInputElement).blur(); return; }   // もう一度押すと閉じる
-  $('#chat').classList.remove('hide'); ($('#chatIn') as HTMLInputElement).focus();
+  if (!$('#chat').classList.contains('hide')) { closeChat(); return; }   // もう一度押すと閉じる
+  $('#chat').classList.remove('hide'); renderChatLog(); ($('#chatIn') as HTMLInputElement).focus();
 }

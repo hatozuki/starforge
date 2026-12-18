@@ -14,6 +14,8 @@ export class Refuse extends Error {}
 
 // DBを触るコードはこのファイルだけに置く（あとでPostgreSQLへ移るときの差し替え口）。
 // アイテムの出入りは必ずトランザクションの中で「数を確かめてから」動かす。
+/** チャットを残す時間 */
+export const CHAT_KEEP_MS = 24 * 3600_000;
 export class Store {
   db: Database.Database;
   /** file = DBファイルの場所。Buffer を渡すと、保存してあった中身からメモリ上に復元する */
@@ -66,6 +68,7 @@ export class Store {
         deaths INTEGER NOT NULL DEFAULT 0, dmg REAL NOT NULL DEFAULT 0, PRIMARY KEY(week, account_id));
       CREATE TABLE IF NOT EXISTS rewards(id INTEGER PRIMARY KEY, account_id INTEGER NOT NULL, week TEXT NOT NULL, rank INTEGER NOT NULL, credits INTEGER NOT NULL,
         items TEXT NOT NULL, claimed INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS chat_log(id INTEGER PRIMARY KEY, at INTEGER NOT NULL, account_id INTEGER NOT NULL, name TEXT NOT NULL, lv INTEGER NOT NULL, m TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS pos_log(account_id INTEGER NOT NULL, at INTEGER NOT NULL, x REAL NOT NULL, y REAL NOT NULL, place TEXT NOT NULL, PRIMARY KEY(account_id, at));`);
     this.db.exec(`CREATE TABLE IF NOT EXISTS ship_sets(account_id INTEGER NOT NULL, idx INTEGER NOT NULL, name TEXT NOT NULL, equip TEXT NOT NULL, PRIMARY KEY(account_id, idx))`);
     try { this.db.exec('ALTER TABLE accounts ADD COLUMN active_set INTEGER NOT NULL DEFAULT 0'); } catch { /* 追加済み */ }
@@ -502,6 +505,15 @@ export class Store {
     this.tx(() => { for (const r of rows) st.run(r.acc, at, r.x, r.y, r.place); this.db.prepare('DELETE FROM pos_log WHERE at<?').run(at - 5 * 60_000); });
   }
   /** 最近の位置（1時間以内）。プレイヤーごとに新しい順 */
+  /** チャットを残す（24時間より古い物は消す） */
+  addChat(acc: number, name: string, lv: number, m: string, at = Date.now()) {
+    this.db.prepare('INSERT INTO chat_log(at,account_id,name,lv,m) VALUES(?,?,?,?,?)').run(at, acc, name, lv, m);
+    this.db.prepare('DELETE FROM chat_log WHERE at<?').run(at - CHAT_KEEP_MS);
+  }
+  /** 24時間分のチャット（古い順、多すぎる時は新しい物から） */
+  chatLog(now = Date.now()): [number, string, number, string][] {
+    return (this.db.prepare('SELECT at, name, lv, m FROM chat_log WHERE at>=? ORDER BY id DESC LIMIT 500').all(now - CHAT_KEEP_MS) as { at: number; name: string; lv: number; m: string }[]).reverse().map(r => [r.at, r.name, r.lv, r.m]);
+  }
   recentPos(since: number) {
     return this.db.prepare(`SELECT p.account_id AS acc, a.name, a.color, p.at, p.x, p.y, p.place FROM pos_log p JOIN accounts a ON a.id=p.account_id WHERE p.at>=? ORDER BY p.account_id, p.at DESC`)
       .all(since) as { acc: number; name: string; color: string; at: number; x: number; y: number; place: string }[];

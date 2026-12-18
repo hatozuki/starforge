@@ -1,4 +1,4 @@
-import { NG_MSG, isNg } from '../shared/ngwords';
+import { NG_MSG, isNg, maskNg } from '../shared/ngwords';
 import { AOI, BULLET_RADIUS, COLORS, COMBAT_FLAG_SEC, DT, INTERACT_RADIUS, SECTOR, SHIP, SNAP_EVERY, TICK_HZ } from '../shared/constants';
 import { WARP_COST, WARP_CD, warpDest, angDiff, collide, inWall, stepShip, type Input, type MoveEnv, type ShipState } from '../shared/physics';
 import { DUNGEONS, DUNGEON_LABEL, FAC_LABEL, STATIONS, WRECK_VARIANTS, facilityAt, propHit, propsNear, safeAt, sectorOf, type Dungeon, type FacKind } from '../shared/world';
@@ -135,6 +135,7 @@ export class World {
     }
     p.token = acc.token;
     conn.send({ t: 'welcome', id: p.id, token: acc.token, name, color, acc: p.acc });
+    conn.send({ t: 'chatlog', list: this.store.chatLog() });   // 24時間分のチャット
     // 名前・ログインIDに使えない言葉があれば、直すまで遊べない
     p.fix = {}; if (badName) p.fix.name = name0; const lid = this.store.acctInfo(p.acc).loginId; if (lid && isNg(lid)) p.fix.id = lid;
     this.sendFix(p);
@@ -160,7 +161,10 @@ export class World {
     const now = Date.now(); if (now - p.chatT < 1500) return; p.chatT = now;
     const m = String(raw ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 80);
     if (process.env.DEV === '1' && m.startsWith('/')) return this.devCommand(p, m);   // 開発用コマンド（本番では無効）
-    if (m) this.broadcast({ k: 'chat', n: p.name, lv: p.lvl ?? 1, m });
+    if (!m) return;
+    const mm = maskNg(m);   // 不適切な言葉は伏字にして残す・配る
+    this.store.addChat(p.acc, p.name, p.lvl ?? 1, mm);
+    this.broadcast({ k: 'chat', n: p.name, lv: p.lvl ?? 1, m: mm, at: Date.now() });
   }
   private devCommand(p: Player, m: string) {
     const [cmd, a, b] = m.slice(1).split(/\s+/);

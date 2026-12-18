@@ -16,7 +16,7 @@ import { $, COLOR_HEX as HEX, S, clearedLeftMin, clearedText, el, lostLeft, minS
 import { ensureTracer, killFx, makeSkinFx, skinGlow, skinKey, skinKeyShiny, warpFx, type SkinFxInst } from './skins';
 import { hasTracer } from '../shared/progress';
 import { COLOR_HEX, KIND_COLOR, closeMap, coord, drawMap, mapOpen, openMap, setWaypoint, setupMap } from './map';
-import { closeMenu, closeSheet, feed, markUnread, menuOpen, openChat, openMenu, renderMenu, renderNews, setupChat } from './ui';
+import { addChatLine, setChatLog, closeMenu, closeSheet, feed, markUnread, menuOpen, openChat, openMenu, renderMenu, renderNews, setupChat } from './ui';
 import { icon } from './icons';
 import { makeEnemyTextures } from './enemyArt';
 import { flareBurst } from './flare';
@@ -193,6 +193,7 @@ setInterval(() => S.send({ t: 'ping', c: performance.now(), lag: Math.round(ping
 let lastEquip = '';
 function onMsg(m: ServerMsg) {
   switch (m.t) {
+    case 'chatlog': setChatLog(m.list); break;
     case 'welcome':
       S.myId = m.id; S.name = m.name; S.color = m.color; S.myAcc = m.acc ?? 0; store.set('sf_token', m.token); store.set('sf_name', m.name); store.set('sf_color', m.color); myName = m.name; myColor = m.color; renderAccount(); $<HTMLInputElement>('#name').value = m.name;
       pending.length = 0; snaps.length = 0; havePred = false; clockOff = NaN; entState.clear(); S.you = null;
@@ -413,7 +414,7 @@ function toggleFacility() {
 function toggleInv() { if (invOpen()) { closeInv(); sfx('ui_close'); } else { closeMenu(); openInv(); sfx('ui_open'); } }
 $('#menuClose').onclick = closeMenu; $('#invClose').onclick = closeInv; $('#chestClose').onclick = closeChest;
 $('#gearBtn').onclick = () => openSettings();
-$('#invBtn').onclick = toggleInv; $('#lostInfo').onclick = () => { const L = S.you?.lost; if (!L) return; setWaypoint(L[0], L[1], 'ロストボックス'); openMap(mapMe, toApp); }; $('#facBtn').onclick = toggleFacility;
+$('#chatBtn').onclick = openChat; $('#invBtn').onclick = toggleInv; $('#lostInfo').onclick = () => { const L = S.you?.lost; if (!L) return; setWaypoint(L[0], L[1], 'ロストボックス'); openMap(mapMe, toApp); }; $('#facBtn').onclick = toggleFacility;
 /** 星図に渡す自分の位置（開いている間ずっと最新を描く） */
 function mapMe() { return { x: me.x, y: me.y, a: me.a }; }
 setupMap(); $('#actBtn').onclick = interact; $('#lootBtn').onclick = lootAll;
@@ -644,7 +645,6 @@ function setupTouch() {
   const bb = $('#boostBtn');
   bb.onpointerdown = e => { e.preventDefault(); touch.boost = true; bb.classList.add('on'); };
   bb.onpointerup = bb.onpointercancel = bb.onpointerleave = () => { touch.boost = false; bb.classList.remove('on'); };
-  $('#chatBtn').onclick = openChat;
   $('#fsBtn').onclick = () => lockLandscape();
   applyLayout();
 }
@@ -1063,7 +1063,7 @@ class Space extends Phaser.Scene {
         if (e.id === S.myId) { sfx('ui_ok', { rate: 0.8 }); banner(`LEVEL UP!`, `レベル ${e.lv}`); vibrate([40, 40, 80]); }
       }
       if (e.k === 'ach') { sfx('ui_ok', { rate: 1.3 }); banner('実績達成', `${e.name}（${e.desc}）`); }
-      if (e.k === 'chat') feed(`${e.lv ? `Lv${e.lv} ` : ''}${e.n}: ${e.m}`, 'chat');
+      if (e.k === 'chat') { feed(`${e.lv ? `Lv${e.lv} ` : ''}${e.n}: ${e.m}`, 'chat'); addChatLine(e.at ?? Date.now(), e.n, e.lv ?? 1, e.m); }
     }
   }
 }
