@@ -276,6 +276,12 @@ function onSnap(s: SSnap) {
   const before = { x: me.x, y: me.y }, prevAlive = S.you?.alive;
   // サーバーは変わった所だけ送ってくるので、前回の状態に重ねてから使う（届いた値だけを見ると、無い所が「なし」に見えてしまう）
   const y = { ...(S.you ?? {}), ...s.you } as typeof s.you; S.you = y;
+  // 作った・売った・移した直後: 所持金などは prof、手持ち・倉庫の中身はこのスナップショットで届く。
+  // 届いたその場で開いている画面を描き直す（待つと「ワンテンポ遅れて」見える）
+  if (s.you.cargo !== undefined || s.you.safeHold !== undefined || s.you.ammo !== undefined) {
+    const key = JSON.stringify([y.cargo, y.safeHold, y.ammo]);
+    if (key !== lastBag) { lastBag = key; if (menuOpen()) renderMenu(); renderOverlaysNow(); }
+  }
   // 持ち物・マップなどの画面を開いている間に攻撃を受けたら、画面のふちを赤くして知らせる
   if (prevHp !== undefined && y.alive && y.hp < prevHp && (menuOpen() || mapOpen() || invOpen() || chestOpen() || settingsOpen() || document.querySelector('.ovl:not(.hide)'))) {
     const hw = $('#hitWarn'); if (hw.classList.contains('hide')) { sfx('warn'); vibrate(80); }
@@ -1108,7 +1114,8 @@ function startGame() {
 }
 
 /* ================= HUD ================= */
-let lastKey = '';
+let lastKey = '', lastBag = '';
+function renderOverlaysNow() { lastKey = ''; renderOverlaysThrottled(); }
 function renderOverlaysThrottled() {           // 持ち物・倉庫は中身が変わったときだけ描き直す（スクロール位置を保つ）
   const y = S.you; if (!y || !(invOpen() || chestOpen())) return;
   const key = JSON.stringify([y.cargo, y.safeHold, y.ammo, Math.round(y.fuel), Math.ceil(y.hp), y.fac, y.safe]);
