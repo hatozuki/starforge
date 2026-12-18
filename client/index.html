@@ -178,7 +178,12 @@ body.phone #chestBody{gap:6px}
 /* 機体カスタマイズ図（160×100 の座標。1単位 = 幅の1/160） */
 .diag{position:relative;width:100%;aspect-ratio:160/100;container-type:inline-size;flex:none;margin:0 auto}
 /* 横に広い画面でも、縦に入りきる大きさまでに抑える（上が切れてスクロールしないように） */
-.shipbox .diag{max-width:calc((calc(var(--vh) * 100) - 300px) * 1.6)}.shipbox{overflow:hidden;min-height:0}@container (max-width:560px){.diag .slotw small{display:none}}.stats{flex-wrap:wrap;row-gap:2px}
+.shipbox .diag{max-width:calc((calc(var(--vh) * 100) - 300px) * 1.6)}.shipbox{overflow:hidden;min-height:0;align-items:center}
+.diag[style*="height"]{aspect-ratio:auto;max-width:none;margin:0 auto}
+.diag .dgrp{gap:calc(var(--k,4px) * 1.5)}.diag .slotw,body.phone .diag .slotw{width:calc(var(--k,4px) * 14);gap:calc(var(--k,4px) * .4)}
+.diag .slotw .cell.eq,body.phone .diag .slotw .cell.eq{width:calc(var(--k,4px) * 14);height:calc(var(--k,4px) * 14);border-radius:calc(var(--k,4px) * 1.6)}
+.diag .slotw small{font-size:max(9px,calc(var(--k,4px) * 2.4));display:block}.diag.tiny .slotw small{display:none}
+.diag .dship{transform:rotate(-90deg)}.stats{flex-wrap:wrap;row-gap:2px}
 .dship{position:absolute;left:27.5%;top:16%;width:45%;transform:rotate(-90deg);pointer-events:none;filter:drop-shadow(0 4px 8px rgba(0,0,0,.5))}
 .dlines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.dlines path{fill:none;stroke:rgba(200,215,240,.55);stroke-width:.45}.dlines circle{fill:#ffb547}
 .dgrp{position:absolute;display:flex;gap:1.5cqw}
@@ -282,7 +287,8 @@ body.phone .item{min-height:30px;font-size:12px}
 #mapView.nolist .mapgrid{grid-template-columns:1fr}#mapView.nolist #mapList{display:none}
 .mfilters{position:absolute;left:10px;top:10px;display:flex;gap:4px;flex-wrap:wrap}.mfilters button{min-height:28px;padding:0 10px;font-size:12px;border-radius:999px;opacity:.55;background:rgba(8,14,30,.8)}.mfilters button.on{opacity:1;border-color:var(--acc);color:var(--acc)}
 .mzoom{position:absolute;right:10px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:6px}.mzoom button{width:44px;height:44px;min-height:0;padding:0;border-radius:12px;font-size:20px;background:rgba(8,14,30,.85)}.mzoom #mapAll{font-size:11px}.mzoom #mapFollow.on{border-color:#4fb3ff;color:#4fb3ff}
-.mlegend{position:absolute;left:10px;bottom:8px;display:flex;flex-wrap:wrap;gap:4px 10px;font-size:11px;color:#c9d6ea;background:rgba(4,8,18,.7);padding:4px 8px;border-radius:8px}
+.mbottom{position:absolute;left:10px;right:62px;bottom:8px;display:flex;flex-direction:column;align-items:flex-start;gap:4px;pointer-events:none}.mbottom>*{pointer-events:auto}.mbottom .mhint{position:static;padding:0 4px;text-shadow:0 1px 2px #000}
+.mlegend{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:11px;color:#c9d6ea;background:rgba(4,8,18,.7);padding:4px 8px;border-radius:8px}
 .lg{display:inline-block;width:10px;height:10px;margin-right:4px;vertical-align:-1px}.lg.c{background:#5f9fff;border-radius:50%}.lg.s{background:#b8c4d4}.lg.t{background:#ff6b5b;clip-path:polygon(50% 0,100% 100%,0 100%)}.lg.d{background:#e0b060;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}.lg.h{background:#b38cff;clip-path:polygon(25% 5%,75% 5%,100% 50%,75% 95%,25% 95%,0 50%)}.lg.x{background:#8a909a;clip-path:polygon(35% 0,65% 0,65% 35%,100% 35%,100% 65%,65% 65%,65% 100%,35% 100%,35% 65%,0 65%,0 35%,35% 35%)}
 .mhint{position:absolute;right:62px;bottom:8px;margin:0;font-size:11px;color:var(--mut);pointer-events:none}
 #mapCard{position:absolute;left:50%;bottom:44px;transform:translateX(-50%);width:min(360px,86%);background:rgba(10,18,38,.96);border:1px solid var(--line);border-radius:14px;padding:10px 12px;box-shadow:0 10px 30px rgba(0,0,0,.5)}
@@ -503,9 +509,9 @@ body.phone .diag .slotw .cell.eq{width:8.75cqw;height:8.75cqw}
     <div class="mapwrap"><canvas id="mapCanvas"></canvas>
       <div class="mfilters"><button data-mf="station">拠点</button><button data-mf="dungeon">ダンジョン</button><button data-mf="cleared">攻略済み</button><button data-mf="box">保管箱</button><button data-mf="players">プレイヤー</button><button data-mf="marks">マーク</button></div>
       <div class="mzoom"><button id="mapZoomIn" aria-label="拡大">＋</button><button id="mapZoomOut" aria-label="縮小">－</button><button id="mapAll" aria-label="全体">全体</button><button id="mapFollow" aria-label="現在地">◎</button></div>
-      <div class="mlegend"><span><i class="lg c"></i>惑星</span><span><i class="lg s"></i>ステーション</span><span><i class="lg t"></i>軍事</span><span><i class="lg d"></i>採掘</span><span><i class="lg h"></i>研究</span><span><i class="lg x"></i>廃棄</span><span>○入った ✓攻略</span></div>
+      <div class="mbottom"><p class="mhint">ドラッグで移動・ピンチ/ホイールで拡大・タップで情報</p><div class="mlegend"><span><i class="lg c"></i>惑星</span><span><i class="lg s"></i>ステーション</span><span><i class="lg t"></i>軍事</span><span><i class="lg d"></i>採掘</span><span><i class="lg h"></i>研究</span><span><i class="lg x"></i>廃棄</span><span>○入った ✓攻略</span></div></div>
       <div id="mapCard" class="hide"></div>
-      <p class="mhint">ドラッグで移動・ピンチ/ホイールで拡大・タップで情報</p>
+      
     </div>
     <div id="mapList" class="pbx"></div>
   </div>
@@ -797,7 +803,7 @@ body.phone .sethead h2{font-size:15px}body.phone #setPages{padding-top:6px}
 .stick{transform:scale(var(--s,1));opacity:var(--ctlop,.9)}.stick.rest{opacity:calc(var(--ctlop,.9) * .5)}
 body.touch #hudB{right:auto!important;bottom:auto!important;transform:translate(-50%,-50%) scale(var(--s,1))!important;align-items:center!important}
 body.touch #useBar{bottom:auto!important;transform:translate(-50%,-50%) scale(var(--s,1))!important}
-#hudL,#feed,#menuIcons{zoom:var(--hudz,1)}#radar,#radarSweep{zoom:var(--radz,1)}
+#hudL,#feed,#menuIcons{zoom:var(--hudz,1)}#menuIcons{gap:9px}#radar,#radarSweep{zoom:var(--radz,1)}
 /* 文字の見切れ・変な改行を防ぐ */
 .zrow{display:flex;margin-bottom:3px}.zrow .zone{max-width:100%;overflow:visible;text-overflow:clip}
 #hudB button,#hudB .prompt{white-space:nowrap;word-break:keep-all}
@@ -899,7 +905,7 @@ body.phone #pickinfo .iinfo{gap:4px}body.phone #pickinfo .iinfo .note,body.phone
 .rrew.mine{border-color:#ffb547;box-shadow:inset 0 0 14px rgba(255,181,71,.2)}
 .rguide{display:flex;flex-wrap:wrap;gap:6px 14px;margin:10px 0;font-size:12px;color:var(--mut)}.rguide b{width:100%;color:#cfe6ff}.rguide span.on{color:#ffd36a;font-weight:700}
 .mi{position:relative}.mib{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:#5be37d;color:#061a0c;font:700 11px/18px "Orbitron",sans-serif;text-align:center}
-body.phone #menuIcons{right:calc(96px * var(--radz,1) + 12px + var(--sar));gap:7px}body.phone .mi{width:36px;height:36px}body.phone .mi svg{width:17px;height:17px}body.phone .mi small{font-size:9.5px;bottom:-14px;letter-spacing:0;font-family:"Noto Sans JP",sans-serif}body.phone .mi small[data-s]{font-size:0}body.phone .mi small[data-s]::after{content:attr(data-s);font-size:9.5px}body.phone .mib{min-width:15px;height:15px;font-size:9px;line-height:15px}
+body.phone #menuIcons{right:calc(96px * var(--radz,1) + 12px + var(--sar));gap:7px}body.phone .mi{width:36px;height:36px}body.phone .mi svg{width:17px;height:17px}body.phone .mi small{font-size:9.5px;bottom:-14px;letter-spacing:0;font-family:"Noto Sans JP",sans-serif}.mi small[data-s]{font-size:0!important}.mi small[data-s]::after{content:attr(data-s);font-size:10px}body.phone .mi small[data-s]::after{font-size:9.5px}body.phone .mib{min-width:15px;height:15px;font-size:9px;line-height:15px}
 #onlineBody{max-width:720px;margin:0 auto;width:100%}.orow{display:grid;grid-template-columns:14px minmax(0,1fr) auto 70px 36px;gap:10px;align-items:center;padding:8px 12px;border:1px solid rgba(79,214,255,.12);background:rgba(255,255,255,.03);margin-bottom:3px;white-space:nowrap}.orow .odm{min-height:0;padding:3px 6px;font-size:14px}
 .orow i{width:12px;height:12px;border-radius:50%}.orow .on{overflow:hidden;text-overflow:ellipsis}.orow .op{font-size:12px;padding:1px 10px;border:1px solid}.orow .orp{text-align:right;font-family:"Orbitron",sans-serif;color:#7fe0ff;font-size:13px}.orow.me{outline:2px solid #ffb547;outline-offset:-2px}
 .rtable{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:0 8px}

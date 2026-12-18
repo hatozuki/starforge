@@ -72,33 +72,47 @@ function slotCell(slot: Slot) {
 function shipDiagram() {
   const P = S.prof, s = shipStats(P.equip, P.lv), left = Math.max(0, s.equipCap - s.equipKg);
   const box = el('div', { class: 'diag' });
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('viewBox', '0 0 160 100'); svg.setAttribute('preserveAspectRatio', 'none'); svg.setAttribute('class', 'dlines');
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('class', 'dlines');
   const groups = shipGroups();
-  for (const g of groups) {
-    const w = g.slots.length * CELL + (g.slots.length - 1) * 1.5, fx = g.x + w / 2, fy = g.y + CELL * 0.55;
-    const ln = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    ln.setAttribute('d', `M${fx} ${fy} Q${(fx + g.to[0]) / 2} ${g.to[1]} ${g.to[0]} ${g.to[1]}`); svg.append(ln);
-    const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    dot.setAttribute('cx', String(g.to[0])); dot.setAttribute('cy', String(g.to[1])); dot.setAttribute('r', '0.9'); svg.append(dot);
-  }
   const shipImg = el('img', { class: 'dship', alt: '機体', src: `assets/ships/frame_${S.color}_256.png` }) as HTMLImageElement;
   if ((S.prof.skin ?? -1) >= 0) void skinUrl(S.prof.skin, 256).then(u => { shipImg.src = u; });   // 選んでいるスキン
   box.append(shipImg, svg);
-  for (const g of groups) box.append(el('div', { class: 'dgrp', style: `left:${g.x / 1.6}cqw;top:${g.y / 1.6}cqw` }, ...g.slots.map(slotCell)));
+  for (const g of groups) { const d = el('div', { class: 'dgrp' }, ...g.slots.map(slotCell)); (d as any)._g = g; box.append(d); }
   const over = s.equipKg > s.equipCap + 1e-9;
   box.append(el('div', { class: 'dkg' + (over ? ' over' : '') }, el('b', {}, `${fmt(s.equipKg)}/${fmt(s.equipCap)}kg`),
     el('i', {}, el('b', { style: `width:${Math.min(100, (100 * s.equipKg) / s.equipCap)}%` })), el('small', {}, `残り${fmt(left)}kg`)));
   return box;
 }
-/** 機体の図を、入れ物の幅と高さの両方に収まる大きさにする（はみ出して上下が切れないように） */
+/**
+ * 機体の図を置き直す（入れ物の大きさに合わせて）。図の設計は 横160×縦100。
+ * 機体の絵は縦に収まる大きさ（k）のまま真ん中に置き、横に余裕があれば枠のまとまりを左右に広げて、入れ物いっぱいを使う
+ */
+function layoutDiagram(d: HTMLElement, W: number, H: number) {
+  const k = Math.min(W / 160, H / 100), sx = Math.min(1.7, Math.max(1, W / 160 / k)), cx = W / 2, oy = (H - 100 * k) / 2;
+  const sy = Math.min(1.45, Math.max(1, H / (100 * k) * 0.94));
+  const X = (u: number) => cx + (u - 80) * k, GX = (u: number) => cx + (u - 80) * k * sx, Y = (u: number) => oy + u * k, GY = (u: number) => H / 2 + (u - 50) * k * sy;
+  d.style.width = `${W}px`; d.style.height = `${H}px`; d.style.setProperty('--k', `${k}px`);
+  d.classList.toggle('tiny', k < 3.3);   // 小さい時は「1.0kg」を出さない
+  const img = d.querySelector<HTMLElement>('.dship')!;
+  Object.assign(img.style, { left: `${X(44)}px`, top: `${Y(16)}px`, width: `${72 * k}px` });
+  const svg = d.querySelector('svg')!; svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.textContent = '';
+  for (const g of d.querySelectorAll<HTMLElement>('.dgrp')) {
+    const G = (g as any)._g as { slots: Slot[]; x: number; y: number; to: [number, number] }, n = G.slots.length;
+    const w = n * CELL + (n - 1) * 1.5, gcx = GX(G.x + w / 2), left = gcx - (w * k) / 2, top = GY(G.y + CELL / 2) - (CELL * k) / 2;
+    Object.assign(g.style, { left: `${left}px`, top: `${top}px` });
+    const fx = gcx, fy = top + CELL * k * 0.55, tx = X(G.to[0]), ty = Y(G.to[1]);
+    const ln = document.createElementNS('http://www.w3.org/2000/svg', 'path'); ln.setAttribute('d', `M${fx} ${fy} Q${(fx + tx) / 2} ${ty} ${tx} ${ty}`); svg.append(ln);
+    const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle'); dot.setAttribute('cx', String(tx)); dot.setAttribute('cy', String(ty)); dot.setAttribute('r', String(Math.max(2, k * 0.9))); svg.append(dot);
+  }
+}
+/** 機体の図を、入れ物の幅と高さいっぱいに収める（はみ出して上下が切れないように・横の余白も使う） */
 const fitObs = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(es => { for (const e of es) fitNow(e.target as HTMLElement); }) : null;
 function fitNow(box: HTMLElement) {
   const d = box.querySelector<HTMLElement>('.diag'), st = box.querySelector<HTMLElement>('.stats'); if (!d) return;
   const cs = getComputedStyle(box), padV = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom), padH = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
   const h = box.clientHeight - padV - (st?.offsetHeight ?? 0) - 6, w = box.clientWidth - padH;
   if (h <= 40 || w <= 40) return;
-  d.style.maxWidth = 'none'; d.style.width = `${Math.floor(Math.min(w, h * 1.6))}px`;
+  layoutDiagram(d, Math.floor(w), Math.floor(Math.min(h, w / 1.1)));
 }
 function fitDiagram(box: HTMLElement) { fitObs?.observe(box); requestAnimationFrame(() => fitNow(box)); return box; }
 /** 機体プレビューと拡張チップ（持ち物欄とアウトフィッターで同じものを出す） */

@@ -67,6 +67,16 @@ function renderRes() {
   return Math.max(1, Math.min(dpr, cap) - resDrop * 0.25);
 }
 let RES = renderRes();
+/** 上のボタンの列を、右上のレーダーに重ならない所に置く（画面の大きさ・HUDの大きさ・PC版の画面の時も） */
+function placeTopIcons() {
+  const icons = document.getElementById('menuIcons'), radar = document.getElementById('radar'); if (!icons || !radar) return;
+  const r = radar.getBoundingClientRect(); if (!r.width) return;
+  const z = (Number(document.body.style.zoom) || 1) * (parseFloat(getComputedStyle(icons).zoom) || 1);
+  const [vw, vh] = viewSize(), W = document.documentElement.classList.contains('rot') ? vh : vw;
+  const left = document.documentElement.classList.contains('rot') ? r.top : r.left;   // 縦持ちで回している時は、画面の上下が左右
+  icons.style.right = `${Math.max(8, (W - left + 10) / z)}px`;
+}
+addEventListener('resize', () => requestAnimationFrame(placeTopIcons)); onSettings(() => requestAnimationFrame(placeTopIcons)); setInterval(placeTopIcons, 2000);
 /** 画面（UI）を縮めている倍率（PC版の見た目の時） */
 export let uiZoom = 1;
 function applyOrientation() {
@@ -86,6 +96,7 @@ function applyOrientation() {
   document.documentElement.style.setProperty('--vw', W / UZ / 100 + 'px'); document.documentElement.style.setProperty('--vh', H / UZ / 100 + 'px');
   document.documentElement.style.setProperty('--rvw', W / 100 + 'px'); document.documentElement.style.setProperty('--rvh', H / 100 + 'px');
   uiZoom = UZ;
+  requestAnimationFrame(placeTopIcons);
   document.body.classList.toggle('phone', TOUCH && H <= 520 && !settings.hud.pcui);   // 小さい画面はスマホ用の見た目（設定で PC版の見た目にもできる）
   document.body.classList.toggle('pcui', TOUCH && settings.hud.pcui);
   RES = renderRes();
