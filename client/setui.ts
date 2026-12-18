@@ -4,6 +4,7 @@
  */
 import { growthPage, skinsPage } from './growth';
 import { $, el } from './state';
+import { diagText } from './viewport';
 import { ACTION_JA, DEFAULT_KEYS, PRESETS, keyName, resetSettings, saveSettings, settings, type Action } from './settings';
 import { sfx, unlockAudio } from './audio';
 import { openLayoutEditor } from './layout';
@@ -151,6 +152,10 @@ function render(dir = 0) {
         row('通信の遅れ（ms）を表示', null, toggle(() => H.ping, v => { H.ping = v; })),
         row('座標を表示', null, toggle(() => H.coords, v => { H.coords = v; })),
         row('撃墜・お知らせの流れる表示', '右上に流れる文字', toggle(() => H.feed, v => { H.feed = v; })),
+        ...(matchMedia('(pointer: coarse)').matches ? [
+          row('画面の端の補正', 'iPhone のホーム画面アプリで右端（縦持ちの下端）が切れる時は、切れなくなるまで増やす', slider(0, 100, 1, () => H.trim, v => { H.trim = v; }, 'px')),
+          el('p', { class: 'note diag' }, '画面の診断: ', diagText()),
+        ] : []),
         el('div', { class: 'btns' }, el('button', { onclick: () => { resetSettings('hud'); sfx('ui_ok'); render(); } }, '画面表示を初期設定に戻す')),
       );
     },

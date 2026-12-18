@@ -7,7 +7,8 @@ export interface Settings {
   snd: { master: number; bgm: number; sfx: number; ui: number; mute: boolean; bgPause: boolean; music: boolean; vibrate: boolean };
   keys: Record<Action, string>;
   touch: { layout: Record<Ctl, Place>; opacity: number; autoAim: boolean; stickFloat: boolean };
-  hud: { scale: number; radar: number; ping: boolean; coords: boolean; feed: boolean };
+  /** trim: 画面の端の補正（px）。iPhone のホーム画面アプリで端が見切れる時に、縦持ちの下端＝横画面の右端を内側へ寄せる */
+  hud: { scale: number; radar: number; ping: boolean; coords: boolean; feed: boolean; trim: number };
   /** 移動のしかた: tank = 左右で旋回・前後で前進と後退 / dir = 押した方向へ進む */
   ctl: { move: 'tank' | 'dir'; touchMove: 'smart' | 'tank' };
 }
@@ -37,7 +38,7 @@ function defaults(): Settings {
     snd: { master: 80, bgm: 60, sfx: 80, ui: 60, mute: false, bgPause: true, music: true, vibrate: true },
     keys: { ...DEFAULT_KEYS },
     touch: { layout: JSON.parse(JSON.stringify(DEFAULT_LAYOUT)), opacity: 0.9, autoAim: true, stickFloat: true },
-    hud: { scale: 100, radar: 100, ping: true, coords: true, feed: true },
+    hud: { scale: 100, radar: 100, ping: true, coords: true, feed: true, trim: 0 },
     ctl: { move: 'tank', touchMove: 'smart' },
   };
 }

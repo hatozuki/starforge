@@ -9,7 +9,7 @@ import { angDiff, stepShip, type Input, type MoveEnv, type ShipState } from '../
 import { DUNGEONS, DUNGEON_LABEL, FACILITIES, FAC_COLOR, FAC_DESC, FAC_LABEL, PCELL, STATIONS, propHit, propsInCell, propsNear, safeAt, type FacKind } from '../shared/world';
 import { DIR_SLOT, baseOf, item, itemName, kg, shipStats, weaponGroups } from '../shared/defs';
 import type { Ent, GameEvent, SSnap, ServerMsg } from '../shared/protocol';
-import { IOS_APP, STANDALONE, appSize, viewSize } from './viewport';
+import { appSize, viewSize } from './viewport';
 import { $, COLOR_HEX as HEX, S, clearedLeftMin, clearedText, el } from './state';
 import { ensureTracer, killFx, makeSkinFx, skinGlow, skinKey, skinKeyShiny, warpFx, type SkinFxInst } from './skins';
 import { hasTracer } from '../shared/progress';
@@ -53,13 +53,14 @@ function applyOrientation() {
   document.documentElement.classList.toggle('rot', rotated);
   const b = document.body.style;
   if (rotated) { b.width = W + 'px'; b.height = H + 'px'; b.transform = `translate(${vw}px,0) rotate(90deg)`; }
-  else if (IOS_APP && STANDALONE && TOUCH) { b.width = W + 'px'; b.height = H + 'px'; b.transform = ''; }
+  else if (TOUCH) { b.width = W + 'px'; b.height = H + 'px'; b.transform = ''; }   // 横持ちでも、端の補正（trim）の分を反映する
   else { b.width = b.height = b.transform = ''; }
   document.documentElement.style.setProperty('--vw', W / 100 + 'px'); document.documentElement.style.setProperty('--vh', H / 100 + 'px');
   document.body.classList.toggle('phone', TOUCH && H <= 520);
   game?.scale.resize(W, H);
 }
 addEventListener('resize', () => applyOrientation());
+{ let trim = settings.hud.trim; onSettings(() => { if (settings.hud.trim !== trim) { trim = settings.hud.trim; applyOrientation(); dispatchEvent(new Event('resize')); } }); }   // 端の補正を変えたらすぐ反映
 addEventListener('orientationchange', () => setTimeout(applyOrientation, 200));
 applyOrientation();
 /** Android などで使える: 全画面にして横向きにロック（できなければ何もしない） */

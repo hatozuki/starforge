@@ -1,19 +1,32 @@
 /**
  * 画面の大きさ（スマホを縦に持っていても横画面にするため、回した後の大きさも出す）
- * iPhone・iPad のホーム画面アプリ（全画面・ステータスバー透過）では innerHeight が
- * ステータスバーの分だけ短く返ってくることがあり、横に回した画面の端が見切れて黒い帯が出る。そこでは画面そのものの大きさを使う
+ *
+ * iOS 26 以降のホーム画面アプリには、実際に見えている範囲より大きな画面の大きさを伝えてくる不具合がある
+ * （上にステータスバーの帯が重なり、その分だけ下端が切れて黒い帯になる。WebKit bug 301994）。
+ * そこで、取れる値のうち一番小さい物を使い、それでも切れる端末のために設定で端を寄せられるようにする（trim）
  */
+import { settings } from './settings';
+
 export const IOS_APP = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 export const STANDALONE = (navigator as Navigator & { standalone?: boolean }).standalone === true || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
 const TOUCH = matchMedia('(pointer: coarse)').matches;   // main.ts と同じ判定
-/** 端末の画面の幅・高さ（回す前） */
+/** 端末の画面の幅・高さ（回す前）。trim の分だけ縦持ちの下端を詰める */
 export function viewSize(): [number, number] {
-  const w = innerWidth, h = innerHeight;
-  if (!(IOS_APP && STANDALONE)) return [w, h];
-  const a = Math.min(screen.width, screen.height), b = Math.max(screen.width, screen.height);
-  return h >= w ? [a, b] : [b, a];   // 縦持ち／横持ちに合わせる
+  const vv = visualViewport, de = document.documentElement;
+  const w = Math.min(innerWidth, vv ? vv.width : innerWidth, de.clientWidth || innerWidth);
+  const h = Math.min(innerHeight, vv ? vv.height : innerHeight, de.clientHeight || innerHeight);
+  return [Math.round(w), Math.round(h - (TOUCH ? settings.hud.trim : 0))];
 }
 /** 縦持ちを横画面に回しているか */
 export const isRotated = () => { const [w, h] = viewSize(); return TOUCH && h > w; };
 /** ゲーム画面としての幅・高さ（回した後） */
 export function appSize(): [number, number] { const [w, h] = viewSize(); return isRotated() ? [h, w] : [w, h]; }
+/** 画面の診断（設定に表示して、見切れる時の原因を調べる） */
+export function diagText() {
+  const p = document.createElement('div');
+  p.style.cssText = 'position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+  document.documentElement.append(p); const cs = getComputedStyle(p);
+  const ins = [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft].map(v => parseFloat(v) || 0).join('/'); p.remove();
+  const vv = visualViewport, ios = /OS (\d+)_(\d+)/.exec(navigator.userAgent);
+  return `window ${innerWidth}×${innerHeight} / 画面 ${screen.width}×${screen.height} / 見えている範囲 ${vv ? `${Math.round(vv.width)}×${Math.round(vv.height)}+${Math.round(vv.offsetTop)}` : '-'} / html ${document.documentElement.clientWidth}×${document.documentElement.clientHeight} / 端の余白(上右下左) ${ins} / ${STANDALONE ? 'ホーム画面アプリ' : 'ブラウザ'} ${ios ? `iOS ${ios[1]}.${ios[2]}` : ''} / 使用 ${viewSize().join('×')}`;
+}
