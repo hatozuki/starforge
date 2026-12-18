@@ -2,7 +2,7 @@
  * 設定画面の「スキン」「レベル・実績」ページ。
  * スキンは柄ごとにまとめて並べ、持っている物は選べる。持っていない物は手に入れ方を出す。
  */
-import { TRAIT_DESC, TRAIT_JA, PET_EMOTES, canEmote, ACCS, ACC_BASES, ACC_SPOT_POS, DECO_MAX, accDef, accHow, accPrice, cleanDeco, type Deco, dailyCos, PETS, PET_KINDS, PET_TIER_PERKS, petDef, petHow, petPrice, skinPrice, levelSkinsAt, levelPetsAt, EVOLVE_AT, SHINY_RATE, TIER_COLOR, TIER_JA, TIER_PERKS, FX_JA, seriesOf, ACHIEVEMENTS, COLORWAYS, RARITY_LV, SERIES, SKINS, SKIN_DROP, XP, lvCredits, lvFuel, lvHp, skinDef, skinHow, xpToNext } from '../shared/progress';
+import { TRAIT_DESC, TRAIT_JA, ACC_CATS, type AccCat, PET_EMOTES, canEmote, ACCS, ACC_BASES, ACC_SPOT_POS, DECO_MAX, accDef, accHow, accPrice, cleanDeco, type Deco, dailyCos, PETS, PET_KINDS, PET_TIER_PERKS, petDef, petHow, petPrice, skinPrice, levelSkinsAt, levelPetsAt, EVOLVE_AT, SHINY_RATE, TIER_COLOR, TIER_JA, TIER_PERKS, FX_JA, seriesOf, ACHIEVEMENTS, COLORWAYS, RARITY_LV, SERIES, SKINS, SKIN_DROP, XP, lvCredits, lvFuel, lvHp, skinDef, skinHow, xpToNext } from '../shared/progress';
 import { RARITY, RARITY_COLOR } from '../shared/defs';
 import { S, el } from './state';
 import { skinUrl, startPreview } from './skins';
@@ -177,22 +177,26 @@ export function petsPage(body: HTMLElement, send: (id: number) => void) {
 /**
  * ペットの小さな絵。300匹をいちどに描くと重いので、画面に見えた物から少しずつ描く（描いた絵は覚えておく）
  */
-const drawn = new Set<number>();
-let petQ: { id: number; img: HTMLImageElement }[] = [], petQOn = false;
+const drawn = new Set<string>();
+type LazyKind = 'pet' | 'acc';
+const urlOf = (k: LazyKind, id: number) => (k === 'pet' ? petUrl(id) : accUrl(id));
+let petQ: { k: LazyKind; id: number; img: HTMLImageElement }[] = [], petQOn = false;
 const petObs = typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver(es => {
-  for (const e of es) if (e.isIntersecting) { const img = e.target as HTMLImageElement; petObs!.unobserve(img); petQ.push({ id: Number(img.dataset.pet), img }); }
+  for (const e of es) if (e.isIntersecting) { const img = e.target as HTMLImageElement; petObs!.unobserve(img); petQ.push({ k: img.dataset.lk as LazyKind, id: Number(img.dataset.lid), img }); }
   if (petQ.length && !petQOn) { petQOn = true; requestAnimationFrame(drainPets); }
 }, { rootMargin: '200px' }) : null;
 function drainPets() {
   const t0 = performance.now();
-  while (petQ.length && performance.now() - t0 < 8) { const q = petQ.shift()!; if (q.img.isConnected) { q.img.src = petUrl(q.id); drawn.add(q.id); } }   // 1フレームに8ミリ秒まで
+  while (petQ.length && performance.now() - t0 < 8) { const q = petQ.shift()!; if (q.img.isConnected) { q.img.src = urlOf(q.k, q.id); drawn.add(q.k + q.id); } }   // 1フレームに8ミリ秒まで
   if (petQ.length) requestAnimationFrame(drainPets); else petQOn = false;
 }
-function lazyPet(id: number) {
-  const img = el('img', { class: 'skthumb', alt: '' }) as HTMLImageElement;
-  if (drawn.has(id) || !petObs) { img.src = petUrl(id); drawn.add(id); } else { img.dataset.pet = String(id); petObs.observe(img); }
+/** 見えた時に描く小さな絵（ペット・アクセサリー） */
+function lazyImg(k: LazyKind, id: number, cls = 'skthumb') {
+  const img = el('img', { class: cls, alt: '' }) as HTMLImageElement;
+  if (drawn.has(k + id) || !petObs) { img.src = urlOf(k, id); drawn.add(k + id); } else { img.dataset.lk = k; img.dataset.lid = String(id); petObs.observe(img); }
   return img;
 }
+const lazyPet = (id: number) => lazyImg('pet', id);
 /** 入力中の名前（画面が描き直されても消えないように覚えておく） */
 let nickDraft: { id: number; v: string; focus: boolean; at: number } | null = null;
 /** ペットの名前をつける欄（10文字まで。空にすると名前なし。ほかの人にも見える） */
@@ -233,7 +237,8 @@ export function cosShopPage(body: HTMLElement) {
   body.append(ge);
 }
 
-let aShown = 0, aFilter: 'all' | 'own' | 'lock' = 'all', aTop = 0;
+let edCat: AccCat = '帽子・頭';
+let aShown = 0, aFilter: 'all' | 'own' | 'lock' = 'all', aTop = 0, aCat: AccCat = '帽子・頭';
 /** アクセサリー画面（アウトフィッター）: 集めたアクセサリーの一覧と手に入れ方。付けるのはペット画面で */
 export function accsPage(body: HTMLElement) {
   const own = new Set(S.prof.accs ?? []);
@@ -243,23 +248,26 @@ export function accsPage(body: HTMLElement) {
   const list = el('div', { class: 'sklist' });
   list.append(el('div', { class: 'sktop' }, el('div', { class: 'skbar' },
     el('div', { class: 'skcount' }, el('b', {}, `${own.size}`), el('span', {}, ` / ${ACCS.length}`)),
-    el('div', { class: 'segs' }, ...(['all', 'own', 'lock'] as const).map(f => el('button', { class: aFilter === f ? 'on' : '', onclick: () => { aFilter = f; rerender(); } }, { all: 'すべて', own: '持っている', lock: 'まだ' }[f]))))));
-  list.append(el('p', { class: 'note' }, 'ペットに付けるアクセサリーです（見た目だけ）。付ける・位置を動かすのは「ペット」の画面の「アクセサリーを付ける」から。1匹に4つまで付けられ、ペットごとに保存されます。'));
+    el('div', { class: 'segs' }, ...(['all', 'own', 'lock'] as const).map(f => el('button', { class: aFilter === f ? 'on' : '', onclick: () => { aFilter = f; rerender(); } }, { all: 'すべて', own: '持っている', lock: 'まだ' }[f])))),
+    el('div', { class: 'acccats' }, ...ACC_CATS.map(c => el('button', { class: aCat === c ? 'on' : '', onclick: () => { aCat = c; aTop = 0; rerender(); } }, c, el('small', {}, ` ${ACCS.filter(a => a.cat === c && own.has(a.id)).length}/${ACCS.filter(a => a.cat === c).length}`))))));
+  list.append(el('p', { class: 'note' }, `ペットに付けるアクセサリーです（見た目だけ）。付ける・位置を動かすのは「ペット」の画面の「アクセサリーを付ける」から。1匹に${DECO_MAX}つまで付けられ、ペットごとに保存されます。`));
   for (const b of ACC_BASES) {
+    if (ACCS[ACC_BASES.indexOf(b) * 4].cat !== aCat) continue;
     const items = ACCS.filter(a => a.base === b.id && (aFilter === 'all' || (aFilter === 'own') === own.has(a.id)));
     if (!items.length) continue;
     list.append(el('h3', { class: 'skser' }, el('span', {}, b.name, el('small', { class: 'tn' }, b.spot)), el('small', {}, `${ACCS.filter(a => a.base === b.id && own.has(a.id)).length}/4`)));
     list.append(el('div', { class: 'skgrid' }, ...items.map(a => {
       const has = own.has(a.id), c = el('button', { class: 'skcard' + (has ? '' : ' lock') + (aShown === a.id ? ' cur' : ''), style: `--tc:${TIER_COLOR[a.tier]}`, onclick: () => { aShown = a.id; rerender(); } },
-        el('img', { class: 'skthumb', alt: '', src: accUrl(a.id) }), el('b', {}, a.name.replace(/^.*「|」$/g, '')), el('small', {}, has ? TIER_JA[a.tier] : '未入手'));
+        lazyImg('acc', a.id), el('b', {}, a.name.replace(/^.*「|」$/g, '')), el('small', {}, has ? TIER_JA[a.tier] : '未入手'));
       if (!has) c.append(el('span', { class: 'locktag' }, '🔒'));
       return c;
     })));
   }
+  if (accDef(aShown)?.cat !== aCat) aShown = ACCS.find(x => x.cat === aCat)!.id;
   const a = accDef(aShown)!, has = own.has(a.id), tc = TIER_COLOR[a.tier];
   const side = el('div', { class: 'skside' },
     el('div', { class: 'skstage', style: `--tc:${tc}` }, el('img', { class: 'accbig', src: accUrl(a.id), alt: '' })),
-    el('div', { class: 'skmeta' }, el('span', { class: 'tierbadge', style: `background:${tc}` }, TIER_JA[a.tier]), el('small', {}, `${{ level: 'レベル報酬', ach: '実績', shop: 'ショップ' }[a.src]}・${a.spot}に付ける`)),
+    el('div', { class: 'skmeta' }, el('span', { class: 'tierbadge', style: `background:${tc}` }, TIER_JA[a.tier]), el('small', {}, `${{ level: 'レベル報酬', ach: '実績', shop: 'ショップ' }[a.src]}・${a.cat}・${a.spot === '持ち物' ? '持たせる' : a.spot + 'に付ける'}`)),
     el('h2', { class: 'skname', style: `color:${tc}` }, a.baseName, el('span', {}, `「${a.name.replace(/^.*「|」$/g, '')}」`)),
     el('p', { class: 'skdesc' }, a.desc),
     has ? el('div', { class: 'skuse on' }, '✓ 持っている（ペットの画面で付けられます）') : el('div', { class: 'skhow' }, el('b', {}, '🔒 手に入れ方'), el('span', {}, accHow(a.id)), accPrice(a.id) ? buyBtn('acc', a.id, accPrice(a.id)) : null),
@@ -314,15 +322,18 @@ export function openDecoEditor(petId: number) {
           el('button', { class: 'danger', onclick: () => { deco.splice(cur, 1); cur = Math.min(cur, deco.length - 1); dirty = true; renderCtl(); draw(); } }, '外す')),
         el('small', { class: 'note' }, 'ペットの上で引っぱると動かせます。矢印キーで少しずつ動かせます。')));
     } else ctl.append(el('p', { class: 'note' }, '下の一覧からアクセサリーを選んで付けてください。'));
-    const ownList = ACCS.filter(a => own.has(a.id));
-    ctl.append(el('h4', {}, `持っているアクセサリー（${ownList.length}/${ACCS.length}）`));
-    if (!ownList.length) ctl.append(el('p', { class: 'note' }, 'まだ持っていません。レベルアップ・実績の報酬や、トレーディングポストの日替わりで手に入ります。'));
+    const ownAll = ACCS.filter(a => own.has(a.id)), cats = ACC_CATS.filter(c => ownAll.some(a => a.cat === c));
+    if (!cats.includes(edCat) && cats.length) edCat = cats[0];
+    const ownList = ownAll.filter(a => a.cat === edCat);
+    ctl.append(el('h4', {}, `持っているアクセサリー（${ownAll.length}/${ACCS.length}）`));
+    if (!ownAll.length) ctl.append(el('p', { class: 'note' }, 'まだ持っていません。レベルアップ・実績の報酬や、トレーディングポストの日替わりで手に入ります。'));
+    else ctl.append(el('div', { class: 'acccats small' }, ...cats.map(c => el('button', { class: edCat === c ? 'on' : '', onclick: () => { edCat = c; renderCtl(); } }, c))));
     ctl.append(el('div', { class: 'decolist' }, ...ownList.map(a => {
       const b = el('button', { class: 'decoadd', style: `--tc:${TIER_COLOR[a.tier]}`, onclick: () => {
         if (deco.length >= DECO_MAX) { (b as HTMLButtonElement).blur(); alert(`1匹に付けられるのは${DECO_MAX}つまでです`); return; }
         const [x, y] = ACC_SPOT_POS[a.spot]; deco.push([a.id, x, y, 100, 0, a.spot === '背中' ? 2 : 0]); cur = deco.length - 1; dirty = true; renderCtl(); draw();
-      } }, el('img', { src: accUrl(a.id), alt: '' }));
-      b.title = `${a.name}（${a.spot}）`; return b;
+      } }, lazyImg('acc', a.id, ''));
+      b.title = `${a.name}（${a.cat}）`; return b;
     })));
   };
   // ペットの上で引っぱって動かす（押した所にあるアクセサリーを選ぶ）

@@ -559,12 +559,14 @@ assert.equal((await import('../server/rules.json', { with: { type: 'json' } })).
       assert.equal(dd.length, 3); assert.deepEqual(dd[0], [1, 0, -40, 100, 10, 0]); assert.deepEqual(dd[1], [5, 90, -90, 220, 0, 2]); assert.equal(dd[2][3], 30);
       assert.deepEqual(A.petDeco, dd); ok('ペットにアクセサリーを付けて保存できる（持っていない物は付かず、位置・大きさは決まりの範囲に直す）');
       w.act(A, { t: 'act', k: 'petDeco', id: notP, deco: [[1, 0, 0, 100, 0, 0]] } as any); assert.deepEqual(store.petDeco(A.acc, notP), []);
-      w.act(A, { t: 'act', k: 'petDeco', id: pet, deco: [[1, 0, 0, 100, 0, 0], [1, 1, 1, 100, 0, 0], [1, 2, 2, 100, 0, 0], [1, 3, 3, 100, 0, 0], [1, 4, 4, 100, 0, 0]] } as any); assert.equal((store.petDeco(A.acc, pet) as unknown[]).length, 4);
-      ok('持っていないペットには付けられず、1匹に4つまで');
-      const ta = P2.dailyCos().accs; assert.equal(ta.length, 6); const buyA = ta.find(i => !store.accsOf(A.acc).includes(i))!;
+      w.act(A, { t: 'act', k: 'petDeco', id: pet, deco: [[1, 0, 0, 100, 0, 0], [1, 1, 1, 100, 0, 0], [1, 2, 2, 100, 0, 0], [1, 3, 3, 100, 0, 0], [1, 4, 4, 100, 0, 0], [1, 5, 5, 100, 0, 0]] } as any); assert.equal((store.petDeco(A.acc, pet) as unknown[]).length, 5);
+      ok('持っていないペットには付けられず、1匹に5つまで');
+      for (const a of P2.ACCS) assert.ok(P2.ACC_CATS.includes(a.cat), `系統がない ${a.id}`);
+      ok('アクセサリーにはすべて系統（カテゴリー）がある');
+      const ta = P2.dailyCos().accs; assert.equal(ta.length, 12); const buyA = ta.find(i => !store.accsOf(A.acc).includes(i))!;
       store.addCredits(A.acc, 10000); A.fac = 'trade'; const c1 = store.account(A.acc).credits as number;
       w.station(A, { t: 'st', k: 'buyCos', cos: 'acc', id: buyA } as any); assert.ok(store.accsOf(A.acc).includes(buyA)); assert.equal(store.account(A.acc).credits, c1 - P2.accPrice(buyA)); A.fac = '';
-      ok('アクセサリーは日替わりで6つ並び、トレーディングポストで買える'); }
+      ok('アクセサリーは日替わりで12並び、トレーディングポストで買える'); }
     // ペットの好感度とエモート
     { const P3 = await import('../shared/progress');
       assert.equal(P3.PET_EMOTES.length, 30); assert.equal(P3.PET_EMOTES.filter(e => e.src === 'aff').length, 18); assert.equal(P3.PET_EMOTES.filter(e => e.src === 'level').length, 6); assert.equal(P3.PET_EMOTES.filter(e => e.src === 'shop').length, 6);

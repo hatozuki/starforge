@@ -375,7 +375,7 @@ export function petHow(id: number): string {
  * 手に入れ方: コモン=レベル報酬50・レア/エピック=ショップ100・レジェンダリー=実績50
  */
 export type AccSpot = '頭' | '顔' | '首' | '背中' | 'そば' | '持ち物';
-export interface AccBase { id: string; name: string; spot: AccSpot; hue: number; desc: string }
+export interface AccBase { id: string; name: string; spot: AccSpot; hue: number; desc: string; /** 形の仲間（絵の描き方） */ fam?: string; p?: string }
 export const ACC_BASES: AccBase[] = [
   { id: 'ribbon', name: 'リボン', spot: '頭', hue: 340, desc: 'ちょうちょ結びの大きなリボン' },
   { id: 'crown', name: '王冠', spot: '頭', hue: 45, desc: '宝石をはめた小さな王冠' },
@@ -428,27 +428,217 @@ export const ACC_BASES: AccBase[] = [
   { id: 'magnifier', name: '虫めがね', spot: '持ち物', hue: 35, desc: '探偵の虫めがね' },
   { id: 'piratehat', name: '海賊帽', spot: '頭', hue: 0, desc: 'ドクロのマークの三角帽' },
   { id: 'hachimaki', name: 'はちまき', spot: '頭', hue: 0, desc: '気合いの入ったはちまき' },
+  // ---- さらに追加の175デザイン（id 200〜899）: ステッキ・剣・槍・斧・銃・杖・盾・食べ物・飲み物・楽器・おもちゃ・道具・花・小物・帽子・めがね・首かざり・羽・浮かぶ物 ----
+  { id: 'f_wand_heart', name: 'ハートのステッキ', spot: '持ち物', hue: 340, desc: 'ハートのステッキ。先に飾りのついたステッキ', fam: 'wand', p: 'heart' },
+  { id: 'f_wand_moon', name: '三日月のステッキ', spot: '持ち物', hue: 50, desc: '三日月のステッキ。先に飾りのついたステッキ', fam: 'wand', p: 'moon' },
+  { id: 'f_wand_crystal', name: '水晶のステッキ', spot: '持ち物', hue: 190, desc: '水晶のステッキ。先に飾りのついたステッキ', fam: 'wand', p: 'crystal' },
+  { id: 'f_wand_orb', name: '宝玉のステッキ', spot: '持ち物', hue: 280, desc: '宝玉のステッキ。先に飾りのついたステッキ', fam: 'wand', p: 'orb' },
+  { id: 'f_wand_flower', name: 'お花のステッキ', spot: '持ち物', hue: 320, desc: 'お花のステッキ。先に飾りのついたステッキ', fam: 'wand', p: 'flower' },
+  { id: 'f_wand_snow', name: '雪の結晶のステッキ', spot: '持ち物', hue: 200, desc: '雪の結晶のステッキ。先に飾りのついたステッキ', fam: 'wand', p: 'snow' },
+  { id: 'f_wand_bell', name: '鈴のステッキ', spot: '持ち物', hue: 45, desc: '鈴のステッキ。先に飾りのついたステッキ', fam: 'wand', p: 'bell' },
+  { id: 'f_wand_sun', name: 'お日さまのステッキ', spot: '持ち物', hue: 30, desc: 'お日さまのステッキ。先に飾りのついたステッキ', fam: 'wand', p: 'sun' },
+  { id: 'f_wand_ribbon', name: 'リボンのステッキ', spot: '持ち物', hue: 340, desc: 'リボンのステッキ。先に飾りのついたステッキ', fam: 'wand', p: 'ribbon' },
+  { id: 'f_wand_clover', name: 'クローバーのステッキ', spot: '持ち物', hue: 120, desc: 'クローバーのステッキ。先に飾りのついたステッキ', fam: 'wand', p: 'clover' },
+  { id: 'f_wand_diamond', name: 'ダイヤのステッキ', spot: '持ち物', hue: 190, desc: 'ダイヤのステッキ。先に飾りのついたステッキ', fam: 'wand', p: 'diamond' },
+  { id: 'f_wand_rainbow', name: '虹のステッキ', spot: '持ち物', hue: 0, desc: '虹のステッキ。先に飾りのついたステッキ', fam: 'wand', p: 'rainbow' },
+  { id: 'f_sword_dagger', name: '短剣', spot: '持ち物', hue: 210, desc: '短剣。ペットにも持てる小さな剣', fam: 'sword', p: 'dagger' },
+  { id: 'f_sword_broad', name: '大剣', spot: '持ち物', hue: 210, desc: '大剣。ペットにも持てる小さな剣', fam: 'sword', p: 'broad' },
+  { id: 'f_sword_curved', name: '曲刀', spot: '持ち物', hue: 40, desc: '曲刀。ペットにも持てる小さな剣', fam: 'sword', p: 'curved' },
+  { id: 'f_sword_rapier', name: 'レイピア', spot: '持ち物', hue: 220, desc: 'レイピア。ペットにも持てる小さな剣', fam: 'sword', p: 'rapier' },
+  { id: 'f_sword_katana', name: '刀', spot: '持ち物', hue: 0, desc: '刀。ペットにも持てる小さな剣', fam: 'sword', p: 'katana' },
+  { id: 'f_sword_jagged', name: 'ギザギザの剣', spot: '持ち物', hue: 270, desc: 'ギザギザの剣。ペットにも持てる小さな剣', fam: 'sword', p: 'jagged' },
+  { id: 'f_sword_flame', name: '炎の剣', spot: '持ち物', hue: 15, desc: '炎の剣。ペットにも持てる小さな剣', fam: 'sword', p: 'flame' },
+  { id: 'f_sword_ice', name: '氷の剣', spot: '持ち物', hue: 195, desc: '氷の剣。ペットにも持てる小さな剣', fam: 'sword', p: 'ice' },
+  { id: 'f_sword_wood', name: '木刀', spot: '持ち物', hue: 30, desc: '木刀。ペットにも持てる小さな剣', fam: 'sword', p: 'wood' },
+  { id: 'f_sword_crystal', name: '水晶の剣', spot: '持ち物', hue: 300, desc: '水晶の剣。ペットにも持てる小さな剣', fam: 'sword', p: 'crystal' },
+  { id: 'f_sword_twin', name: '双剣', spot: '持ち物', hue: 180, desc: '双剣。ペットにも持てる小さな剣', fam: 'sword', p: 'twin' },
+  { id: 'f_sword_star', name: '星の剣', spot: '持ち物', hue: 50, desc: '星の剣。ペットにも持てる小さな剣', fam: 'sword', p: 'star' },
+  { id: 'f_pole_spear', name: '槍', spot: '持ち物', hue: 210, desc: '槍。長い柄の武器', fam: 'pole', p: 'spear' },
+  { id: 'f_pole_naginata', name: '薙刀', spot: '持ち物', hue: 0, desc: '薙刀。長い柄の武器', fam: 'pole', p: 'naginata' },
+  { id: 'f_pole_halberd', name: 'ハルバード', spot: '持ち物', hue: 220, desc: 'ハルバード。長い柄の武器', fam: 'pole', p: 'halberd' },
+  { id: 'f_pole_starspear', name: '星の槍', spot: '持ち物', hue: 50, desc: '星の槍。長い柄の武器', fam: 'pole', p: 'starspear' },
+  { id: 'f_pole_bolt', name: '稲妻の槍', spot: '持ち物', hue: 55, desc: '稲妻の槍。長い柄の武器', fam: 'pole', p: 'bolt' },
+  { id: 'f_pole_fork', name: '大きなフォーク', spot: '持ち物', hue: 200, desc: '大きなフォーク。長い柄の武器', fam: 'pole', p: 'fork' },
+  { id: 'f_axe_hand', name: '手斧', spot: '持ち物', hue: 20, desc: '手斧。力自慢の道具', fam: 'axe', p: 'hand' },
+  { id: 'f_axe_battle', name: '両刃の斧', spot: '持ち物', hue: 210, desc: '両刃の斧。力自慢の道具', fam: 'axe', p: 'battle' },
+  { id: 'f_axe_war', name: '戦鎚', spot: '持ち物', hue: 220, desc: '戦鎚。力自慢の道具', fam: 'axe', p: 'war' },
+  { id: 'f_axe_pick', name: 'つるはし', spot: '持ち物', hue: 30, desc: 'つるはし。力自慢の道具', fam: 'axe', p: 'pick' },
+  { id: 'f_axe_shovel', name: 'スコップ', spot: '持ち物', hue: 120, desc: 'スコップ。力自慢の道具', fam: 'axe', p: 'shovel' },
+  { id: 'f_gun_blaster', name: 'ブラスター', spot: '持ち物', hue: 200, desc: 'ブラスター。宇宙の射撃武器（見た目だけ）', fam: 'gun', p: 'blaster' },
+  { id: 'f_gun_rifle', name: 'レーザーライフル', spot: '持ち物', hue: 170, desc: 'レーザーライフル。宇宙の射撃武器（見た目だけ）', fam: 'gun', p: 'rifle' },
+  { id: 'f_gun_water', name: '水鉄砲', spot: '持ち物', hue: 190, desc: '水鉄砲。宇宙の射撃武器（見た目だけ）', fam: 'gun', p: 'water' },
+  { id: 'f_gun_bubble', name: 'シャボン玉銃', spot: '持ち物', hue: 300, desc: 'シャボン玉銃。宇宙の射撃武器（見た目だけ）', fam: 'gun', p: 'bubble' },
+  { id: 'f_gun_cannon', name: 'ハンドキャノン', spot: '持ち物', hue: 30, desc: 'ハンドキャノン。宇宙の射撃武器（見た目だけ）', fam: 'gun', p: 'cannon' },
+  { id: 'f_staff_moon', name: '月の杖', spot: '持ち物', hue: 240, desc: '月の杖。不思議な力の宿る杖', fam: 'staff', p: 'moon' },
+  { id: 'f_staff_sun', name: '太陽の杖', spot: '持ち物', hue: 35, desc: '太陽の杖。不思議な力の宿る杖', fam: 'staff', p: 'sun' },
+  { id: 'f_staff_thunder', name: '雷の杖', spot: '持ち物', hue: 55, desc: '雷の杖。不思議な力の宿る杖', fam: 'staff', p: 'thunder' },
+  { id: 'f_staff_snow', name: '雪の杖', spot: '持ち物', hue: 195, desc: '雪の杖。不思議な力の宿る杖', fam: 'staff', p: 'snow' },
+  { id: 'f_staff_branch', name: '木の枝', spot: '持ち物', hue: 100, desc: '木の枝。不思議な力の宿る杖', fam: 'staff', p: 'branch' },
+  { id: 'f_staff_crystal', name: '水晶の杖', spot: '持ち物', hue: 290, desc: '水晶の杖。不思議な力の宿る杖', fam: 'staff', p: 'crystal' },
+  { id: 'f_shield_round', name: '丸い盾', spot: '持ち物', hue: 30, desc: '丸い盾。身を守る盾', fam: 'shield', p: 'round' },
+  { id: 'f_shield_kite', name: 'カイトシールド', spot: '持ち物', hue: 210, desc: 'カイトシールド。身を守る盾', fam: 'shield', p: 'kite' },
+  { id: 'f_shield_heart', name: 'ハートの盾', spot: '持ち物', hue: 340, desc: 'ハートの盾。身を守る盾', fam: 'shield', p: 'heart' },
+  { id: 'f_shield_turtle', name: '亀甲の盾', spot: '持ち物', hue: 120, desc: '亀甲の盾。身を守る盾', fam: 'shield', p: 'turtle' },
+  { id: 'f_food_donut', name: 'ドーナツ', spot: '持ち物', hue: 330, desc: 'ドーナツ。おいしそうな食べ物', fam: 'food', p: 'donut' },
+  { id: 'f_food_cookie', name: 'クッキー', spot: '持ち物', hue: 35, desc: 'クッキー。おいしそうな食べ物', fam: 'food', p: 'cookie' },
+  { id: 'f_food_onigiri', name: 'おにぎり', spot: '持ち物', hue: 0, desc: 'おにぎり。おいしそうな食べ物', fam: 'food', p: 'onigiri' },
+  { id: 'f_food_apple', name: 'リンゴ', spot: '持ち物', hue: 0, desc: 'リンゴ。おいしそうな食べ物', fam: 'food', p: 'apple' },
+  { id: 'f_food_strawberry', name: 'いちご', spot: '持ち物', hue: 350, desc: 'いちご。おいしそうな食べ物', fam: 'food', p: 'strawberry' },
+  { id: 'f_food_banana', name: 'バナナ', spot: '持ち物', hue: 50, desc: 'バナナ。おいしそうな食べ物', fam: 'food', p: 'banana' },
+  { id: 'f_food_cake', name: 'ショートケーキ', spot: '持ち物', hue: 340, desc: 'ショートケーキ。おいしそうな食べ物', fam: 'food', p: 'cake' },
+  { id: 'f_food_pudding', name: 'プリン', spot: '持ち物', hue: 40, desc: 'プリン。おいしそうな食べ物', fam: 'food', p: 'pudding' },
+  { id: 'f_food_taiyaki', name: 'たいやき', spot: '持ち物', hue: 30, desc: 'たいやき。おいしそうな食べ物', fam: 'food', p: 'taiyaki' },
+  { id: 'f_food_dango', name: 'おだんご', spot: '持ち物', hue: 330, desc: 'おだんご。おいしそうな食べ物', fam: 'food', p: 'dango' },
+  { id: 'f_food_burger', name: 'ハンバーガー', spot: '持ち物', hue: 30, desc: 'ハンバーガー。おいしそうな食べ物', fam: 'food', p: 'burger' },
+  { id: 'f_food_pizza', name: 'ピザ', spot: '持ち物', hue: 40, desc: 'ピザ。おいしそうな食べ物', fam: 'food', p: 'pizza' },
+  { id: 'f_food_carrot', name: 'にんじん', spot: '持ち物', hue: 25, desc: 'にんじん。おいしそうな食べ物', fam: 'food', p: 'carrot' },
+  { id: 'f_food_meat', name: '骨つき肉', spot: '持ち物', hue: 15, desc: '骨つき肉。おいしそうな食べ物', fam: 'food', p: 'meat' },
+  { id: 'f_food_bread', name: 'パン', spot: '持ち物', hue: 35, desc: 'パン。おいしそうな食べ物', fam: 'food', p: 'bread' },
+  { id: 'f_food_icepop', name: 'アイスキャンディ', spot: '持ち物', hue: 190, desc: 'アイスキャンディ。おいしそうな食べ物', fam: 'food', p: 'icepop' },
+  { id: 'f_food_popcorn', name: 'ポップコーン', spot: '持ち物', hue: 0, desc: 'ポップコーン。おいしそうな食べ物', fam: 'food', p: 'popcorn' },
+  { id: 'f_drink_juice', name: 'ジュース', spot: '持ち物', hue: 30, desc: 'ジュース。ひと休みの飲み物', fam: 'drink', p: 'juice' },
+  { id: 'f_drink_milk', name: 'ミルク', spot: '持ち物', hue: 210, desc: 'ミルク。ひと休みの飲み物', fam: 'drink', p: 'milk' },
+  { id: 'f_drink_coffee', name: 'コーヒー', spot: '持ち物', hue: 25, desc: 'コーヒー。ひと休みの飲み物', fam: 'drink', p: 'coffee' },
+  { id: 'f_drink_ramune', name: 'ラムネ', spot: '持ち物', hue: 190, desc: 'ラムネ。ひと休みの飲み物', fam: 'drink', p: 'ramune' },
+  { id: 'f_drink_tapioca', name: 'タピオカ', spot: '持ち物', hue: 30, desc: 'タピオカ。ひと休みの飲み物', fam: 'drink', p: 'tapioca' },
+  { id: 'f_instr_tambourine', name: 'タンバリン', spot: '持ち物', hue: 40, desc: 'タンバリン。楽しい楽器', fam: 'instr', p: 'tambourine' },
+  { id: 'f_instr_trumpet', name: 'トランペット', spot: '持ち物', hue: 45, desc: 'トランペット。楽しい楽器', fam: 'instr', p: 'trumpet' },
+  { id: 'f_instr_violin', name: 'バイオリン', spot: '持ち物', hue: 20, desc: 'バイオリン。楽しい楽器', fam: 'instr', p: 'violin' },
+  { id: 'f_instr_drum', name: 'たいこ', spot: '持ち物', hue: 0, desc: 'たいこ。楽しい楽器', fam: 'instr', p: 'drum' },
+  { id: 'f_instr_harp', name: 'ハープ', spot: '持ち物', hue: 45, desc: 'ハープ。楽しい楽器', fam: 'instr', p: 'harp' },
+  { id: 'f_instr_handbell', name: 'ハンドベル', spot: '持ち物', hue: 45, desc: 'ハンドベル。楽しい楽器', fam: 'instr', p: 'handbell' },
+  { id: 'f_instr_maracas', name: 'マラカス', spot: '持ち物', hue: 10, desc: 'マラカス。楽しい楽器', fam: 'instr', p: 'maracas' },
+  { id: 'f_instr_flute', name: '笛', spot: '持ち物', hue: 200, desc: '笛。楽しい楽器', fam: 'instr', p: 'flute' },
+  { id: 'f_toy_teddy', name: 'くまのぬいぐるみ', spot: '持ち物', hue: 30, desc: 'くまのぬいぐるみ。遊び道具', fam: 'toy', p: 'teddy' },
+  { id: 'f_toy_ball', name: 'ボール', spot: '持ち物', hue: 0, desc: 'ボール。遊び道具', fam: 'toy', p: 'ball' },
+  { id: 'f_toy_yoyo', name: 'ヨーヨー', spot: '持ち物', hue: 200, desc: 'ヨーヨー。遊び道具', fam: 'toy', p: 'yoyo' },
+  { id: 'f_toy_pinwheel', name: 'かざぐるま', spot: '持ち物', hue: 330, desc: 'かざぐるま。遊び道具', fam: 'toy', p: 'pinwheel' },
+  { id: 'f_toy_kendama', name: 'けん玉', spot: '持ち物', hue: 0, desc: 'けん玉。遊び道具', fam: 'toy', p: 'kendama' },
+  { id: 'f_toy_plane', name: '紙飛行機', spot: '持ち物', hue: 210, desc: '紙飛行機。遊び道具', fam: 'toy', p: 'plane' },
+  { id: 'f_toy_cube', name: 'パズルキューブ', spot: '持ち物', hue: 120, desc: 'パズルキューブ。遊び道具', fam: 'toy', p: 'cube' },
+  { id: 'f_toy_rocket', name: 'おもちゃのロケット', spot: '持ち物', hue: 0, desc: 'おもちゃのロケット。遊び道具', fam: 'toy', p: 'rocket' },
+  { id: 'f_tool_rod', name: '釣りざお', spot: '持ち物', hue: 30, desc: '釣りざお。くらしの道具', fam: 'tool', p: 'rod' },
+  { id: 'f_tool_broom', name: 'ほうき', spot: '持ち物', hue: 35, desc: 'ほうき。くらしの道具', fam: 'tool', p: 'broom' },
+  { id: 'f_tool_can', name: 'じょうろ', spot: '持ち物', hue: 190, desc: 'じょうろ。くらしの道具', fam: 'tool', p: 'can' },
+  { id: 'f_tool_net', name: '虫とり網', spot: '持ち物', hue: 120, desc: '虫とり網。くらしの道具', fam: 'tool', p: 'net' },
+  { id: 'f_tool_brush', name: '絵筆', spot: '持ち物', hue: 300, desc: '絵筆。くらしの道具', fam: 'tool', p: 'brush' },
+  { id: 'f_tool_scissors', name: 'はさみ', spot: '持ち物', hue: 200, desc: 'はさみ。くらしの道具', fam: 'tool', p: 'scissors' },
+  { id: 'f_tool_key', name: '鍵', spot: '持ち物', hue: 45, desc: '鍵。くらしの道具', fam: 'tool', p: 'key' },
+  { id: 'f_tool_pan', name: 'フライパン', spot: '持ち物', hue: 0, desc: 'フライパン。くらしの道具', fam: 'tool', p: 'pan' },
+  { id: 'f_flower_rose', name: 'バラ', spot: '持ち物', hue: 350, desc: 'バラ。一輪の花', fam: 'flower', p: 'rose' },
+  { id: 'f_flower_sunflower', name: 'ひまわり', spot: '持ち物', hue: 50, desc: 'ひまわり。一輪の花', fam: 'flower', p: 'sunflower' },
+  { id: 'f_flower_tulip', name: 'チューリップ', spot: '持ち物', hue: 330, desc: 'チューリップ。一輪の花', fam: 'flower', p: 'tulip' },
+  { id: 'f_flower_sakura', name: 'さくらの枝', spot: '持ち物', hue: 340, desc: 'さくらの枝。一輪の花', fam: 'flower', p: 'sakura' },
+  { id: 'f_flower_fourleaf', name: '四つ葉', spot: '持ち物', hue: 120, desc: '四つ葉。一輪の花', fam: 'flower', p: 'fourleaf' },
+  { id: 'f_flower_lotus', name: 'はすの花', spot: '持ち物', hue: 320, desc: 'はすの花。一輪の花', fam: 'flower', p: 'lotus' },
+  { id: 'f_misc_letter', name: '手紙', spot: '持ち物', hue: 30, desc: '手紙。持っているとちょっとうれしい物', fam: 'misc', p: 'letter' },
+  { id: 'f_misc_map', name: '宝の地図', spot: '持ち物', hue: 35, desc: '宝の地図。持っているとちょっとうれしい物', fam: 'misc', p: 'map' },
+  { id: 'f_misc_telescope', name: '望遠鏡', spot: '持ち物', hue: 30, desc: '望遠鏡。持っているとちょっとうれしい物', fam: 'misc', p: 'telescope' },
+  { id: 'f_misc_camera', name: 'カメラ', spot: '持ち物', hue: 210, desc: 'カメラ。持っているとちょっとうれしい物', fam: 'misc', p: 'camera' },
+  { id: 'f_misc_globe', name: '地球儀', spot: '持ち物', hue: 200, desc: '地球儀。持っているとちょっとうれしい物', fam: 'misc', p: 'globe' },
+  { id: 'f_misc_hourglass', name: '砂時計', spot: '持ち物', hue: 35, desc: '砂時計。持っているとちょっとうれしい物', fam: 'misc', p: 'hourglass' },
+  { id: 'f_misc_trophy', name: 'トロフィー', spot: '持ち物', hue: 45, desc: 'トロフィー。持っているとちょっとうれしい物', fam: 'misc', p: 'trophy' },
+  { id: 'f_misc_medal', name: 'メダル', spot: '持ち物', hue: 45, desc: 'メダル。持っているとちょっとうれしい物', fam: 'misc', p: 'medal' },
+  { id: 'f_misc_chest', name: '宝箱', spot: '持ち物', hue: 30, desc: '宝箱。持っているとちょっとうれしい物', fam: 'misc', p: 'chest' },
+  { id: 'f_misc_candle', name: 'ろうそく', spot: '持ち物', hue: 40, desc: 'ろうそく。持っているとちょっとうれしい物', fam: 'misc', p: 'candle' },
+  { id: 'f_misc_crystalball', name: '水晶玉', spot: '持ち物', hue: 270, desc: '水晶玉。持っているとちょっとうれしい物', fam: 'misc', p: 'crystalball' },
+  { id: 'f_misc_fan', name: '扇子', spot: '持ち物', hue: 350, desc: '扇子。持っているとちょっとうれしい物', fam: 'misc', p: 'fan' },
+  { id: 'f_misc_kite', name: '凧', spot: '持ち物', hue: 0, desc: '凧。持っているとちょっとうれしい物', fam: 'misc', p: 'kite' },
+  { id: 'f_gem_brooch', name: 'ハートのブローチ', spot: '首', hue: 340, desc: 'ハートのブローチ。胸元のアクセサリー', fam: 'gem', p: 'brooch' },
+  { id: 'f_gem_badge', name: '星のバッジ', spot: '首', hue: 50, desc: '星のバッジ。胸元のアクセサリー', fam: 'gem', p: 'badge' },
+  { id: 'f_gem_moonpend', name: '月のペンダント', spot: '首', hue: 220, desc: '月のペンダント。胸元のアクセサリー', fam: 'gem', p: 'moonpend' },
+  { id: 'f_gem_ruby', name: 'ルビーのペンダント', spot: '首', hue: 350, desc: 'ルビーのペンダント。胸元のアクセサリー', fam: 'gem', p: 'ruby' },
+  { id: 'f_gem_emerald', name: 'エメラルドのペンダント', spot: '首', hue: 140, desc: 'エメラルドのペンダント。胸元のアクセサリー', fam: 'gem', p: 'emerald' },
+  { id: 'f_gem_sapphire', name: 'サファイアのペンダント', spot: '首', hue: 220, desc: 'サファイアのペンダント。胸元のアクセサリー', fam: 'gem', p: 'sapphire' },
+  { id: 'f_gem_locket', name: 'ロケットペンダント', spot: '首', hue: 45, desc: 'ロケットペンダント。胸元のアクセサリー', fam: 'gem', p: 'locket' },
+  { id: 'f_hat_beret', name: 'ベレー帽', spot: '頭', hue: 350, desc: 'ベレー帽。頭にのせる飾り', fam: 'hat', p: 'beret' },
+  { id: 'f_hat_straw', name: '麦わら帽子', spot: '頭', hue: 45, desc: '麦わら帽子。頭にのせる飾り', fam: 'hat', p: 'straw' },
+  { id: 'f_hat_cowboy', name: 'カウボーイハット', spot: '頭', hue: 25, desc: 'カウボーイハット。頭にのせる飾り', fam: 'hat', p: 'cowboy' },
+  { id: 'f_hat_tiara', name: 'ティアラ', spot: '頭', hue: 290, desc: 'ティアラ。頭にのせる飾り', fam: 'hat', p: 'tiara' },
+  { id: 'f_hat_santa', name: 'サンタ帽', spot: '頭', hue: 0, desc: 'サンタ帽。頭にのせる飾り', fam: 'hat', p: 'santa' },
+  { id: 'f_hat_party', name: 'パーティー帽', spot: '頭', hue: 300, desc: 'パーティー帽。頭にのせる飾り', fam: 'hat', p: 'party' },
+  { id: 'f_hat_school', name: '学生帽', spot: '頭', hue: 220, desc: '学生帽。頭にのせる飾り', fam: 'hat', p: 'school' },
+  { id: 'f_hat_dome', name: 'ガラスのヘルメット', spot: '頭', hue: 200, desc: 'ガラスのヘルメット。頭にのせる飾り', fam: 'hat', p: 'dome' },
+  { id: 'f_hat_headlamp', name: 'ヘッドライト', spot: '頭', hue: 45, desc: 'ヘッドライト。頭にのせる飾り', fam: 'hat', p: 'headlamp' },
+  { id: 'f_hat_bandana', name: 'バンダナ', spot: '頭', hue: 0, desc: 'バンダナ。頭にのせる飾り', fam: 'hat', p: 'bandana' },
+  { id: 'f_hat_bunny', name: 'うさ耳', spot: '頭', hue: 340, desc: 'うさ耳。頭にのせる飾り', fam: 'hat', p: 'bunny' },
+  { id: 'f_hat_dog', name: '犬耳', spot: '頭', hue: 30, desc: '犬耳。頭にのせる飾り', fam: 'hat', p: 'dog' },
+  { id: 'f_hat_bear', name: 'くま耳', spot: '頭', hue: 25, desc: 'くま耳。頭にのせる飾り', fam: 'hat', p: 'bear' },
+  { id: 'f_hat_leaf', name: '頭の葉っぱ', spot: '頭', hue: 110, desc: '頭の葉っぱ。頭にのせる飾り', fam: 'hat', p: 'leaf' },
+  { id: 'f_hat_flowercrown', name: '花かんむり', spot: '頭', hue: 320, desc: '花かんむり。頭にのせる飾り', fam: 'hat', p: 'flowercrown' },
+  { id: 'f_hat_kabuto', name: '兜', spot: '頭', hue: 45, desc: '兜。頭にのせる飾り', fam: 'hat', p: 'kabuto' },
+  { id: 'f_hat_chef', name: 'コック帽', spot: '頭', hue: 0, desc: 'コック帽。頭にのせる飾り', fam: 'hat', p: 'chef' },
+  { id: 'f_hat_grad', name: '角帽', spot: '頭', hue: 230, desc: '角帽。頭にのせる飾り', fam: 'hat', p: 'grad' },
+  { id: 'f_hat_sprout', name: 'ふたばの芽', spot: '頭', hue: 110, desc: 'ふたばの芽。頭にのせる飾り', fam: 'hat', p: 'sprout' },
+  { id: 'f_hat_cone', name: '三角コーン', spot: '頭', hue: 25, desc: '三角コーン。頭にのせる飾り', fam: 'hat', p: 'cone' },
+  { id: 'f_face_heartglass', name: 'ハートのめがね', spot: '顔', hue: 340, desc: 'ハートのめがね。顔のおしゃれ', fam: 'face', p: 'heartglass' },
+  { id: 'f_face_starglass', name: '星のめがね', spot: '顔', hue: 50, desc: '星のめがね。顔のおしゃれ', fam: 'face', p: 'starglass' },
+  { id: 'f_face_3d', name: '3Dめがね', spot: '顔', hue: 0, desc: '3Dめがね。顔のおしゃれ', fam: 'face', p: '3d' },
+  { id: 'f_face_nose', name: '鼻めがね', spot: '顔', hue: 30, desc: '鼻めがね。顔のおしゃれ', fam: 'face', p: 'nose' },
+  { id: 'f_face_patch', name: '眼帯', spot: '顔', hue: 0, desc: '眼帯。顔のおしゃれ', fam: 'face', p: 'patch' },
+  { id: 'f_face_mask', name: 'マスク', spot: '顔', hue: 200, desc: 'マスク。顔のおしゃれ', fam: 'face', p: 'mask' },
+  { id: 'f_face_mustache', name: 'ちょびひげ', spot: '顔', hue: 25, desc: 'ちょびひげ。顔のおしゃれ', fam: 'face', p: 'mustache' },
+  { id: 'f_face_vr', name: 'VRゴーグル', spot: '顔', hue: 210, desc: 'VRゴーグル。顔のおしゃれ', fam: 'face', p: 'vr' },
+  { id: 'f_face_sticker', name: 'ほっぺのシール', spot: '顔', hue: 340, desc: 'ほっぺのシール。顔のおしゃれ', fam: 'face', p: 'sticker' },
+  { id: 'f_neck_tie', name: 'ネクタイ', spot: '首', hue: 220, desc: 'ネクタイ。首まわりの飾り', fam: 'neck', p: 'tie' },
+  { id: 'f_neck_bandana', name: '首のバンダナ', spot: '首', hue: 0, desc: '首のバンダナ。首まわりの飾り', fam: 'neck', p: 'bandana' },
+  { id: 'f_neck_spike', name: 'トゲの首輪', spot: '首', hue: 0, desc: 'トゲの首輪。首まわりの飾り', fam: 'neck', p: 'spike' },
+  { id: 'f_neck_shell', name: '貝殻のネックレス', spot: '首', hue: 190, desc: '貝殻のネックレス。首まわりの飾り', fam: 'neck', p: 'shell' },
+  { id: 'f_neck_lei', name: '花のレイ', spot: '首', hue: 320, desc: '花のレイ。首まわりの飾り', fam: 'neck', p: 'lei' },
+  { id: 'f_neck_bib', name: 'よだれかけ', spot: '首', hue: 190, desc: 'よだれかけ。首まわりの飾り', fam: 'neck', p: 'bib' },
+  { id: 'f_neck_fluffy', name: 'ふわふわのえり', spot: '首', hue: 30, desc: 'ふわふわのえり。首まわりの飾り', fam: 'neck', p: 'fluffy' },
+  { id: 'f_back_jetpack', name: 'ジェットパック', spot: '背中', hue: 210, desc: 'ジェットパック。背中の飾り', fam: 'back', p: 'jetpack' },
+  { id: 'f_back_cape', name: 'マント', spot: '背中', hue: 0, desc: 'マント。背中の飾り', fam: 'back', p: 'cape' },
+  { id: 'f_back_butterfly', name: 'ちょうちょの羽', spot: '背中', hue: 300, desc: 'ちょうちょの羽。背中の飾り', fam: 'back', p: 'butterfly' },
+  { id: 'f_back_fairy', name: '妖精の羽', spot: '背中', hue: 180, desc: '妖精の羽。背中の飾り', fam: 'back', p: 'fairy' },
+  { id: 'f_back_dragon', name: 'ドラゴンの翼', spot: '背中', hue: 0, desc: 'ドラゴンの翼。背中の飾り', fam: 'back', p: 'dragon' },
+  { id: 'f_back_mech', name: 'メカの翼', spot: '背中', hue: 200, desc: 'メカの翼。背中の飾り', fam: 'back', p: 'mech' },
+  { id: 'f_back_randoseru', name: 'ランドセル', spot: '背中', hue: 0, desc: 'ランドセル。背中の飾り', fam: 'back', p: 'randoseru' },
+  { id: 'f_back_shell', name: '巻き貝の殻', spot: '背中', hue: 30, desc: '巻き貝の殻。背中の飾り', fam: 'back', p: 'shell' },
+  { id: 'f_side_planet', name: '小さな惑星', spot: 'そば', hue: 30, desc: '小さな惑星。ペットのそばに浮かぶ物', fam: 'side', p: 'planet' },
+  { id: 'f_side_drone', name: 'おとものドローン', spot: 'そば', hue: 200, desc: 'おとものドローン。ペットのそばに浮かぶ物', fam: 'side', p: 'drone' },
+  { id: 'f_side_notes', name: '浮かぶ音符', spot: 'そば', hue: 300, desc: '浮かぶ音符。ペットのそばに浮かぶ物', fam: 'side', p: 'notes' },
+  { id: 'f_side_cloud', name: 'ふわふわ雲', spot: 'そば', hue: 200, desc: 'ふわふわ雲。ペットのそばに浮かぶ物', fam: 'side', p: 'cloud' },
+  { id: 'f_side_rainbow', name: '小さな虹', spot: 'そば', hue: 0, desc: '小さな虹。ペットのそばに浮かぶ物', fam: 'side', p: 'rainbow' },
+  { id: 'f_side_snowman', name: '雪だるま', spot: 'そば', hue: 200, desc: '雪だるま。ペットのそばに浮かぶ物', fam: 'side', p: 'snowman' },
+  { id: 'f_side_ghost', name: 'おばけ', spot: 'そば', hue: 260, desc: 'おばけ。ペットのそばに浮かぶ物', fam: 'side', p: 'ghost' },
+  { id: 'f_side_stardust', name: '星くず', spot: 'そば', hue: 50, desc: '星くず。ペットのそばに浮かぶ物', fam: 'side', p: 'stardust' },
+  { id: 'f_side_moon', name: '三日月', spot: 'そば', hue: 50, desc: '三日月。ペットのそばに浮かぶ物', fam: 'side', p: 'moon' },
 ];
+/** アクセサリーの系統（一覧をカテゴリーごとに見るため） */
+export type AccCat = '帽子・頭' | '顔' | '首・胸' | '背中' | 'そばに浮かぶ' | '武器' | 'ステッキ・杖' | '食べ物・飲み物' | '楽器・おもちゃ' | '道具・小物' | '花';
+export const ACC_CATS: AccCat[] = ['帽子・頭', '顔', '首・胸', '背中', 'そばに浮かぶ', '武器', 'ステッキ・杖', '食べ物・飲み物', '楽器・おもちゃ', '道具・小物', '花'];
+const CAT_OF_FAM: Record<string, AccCat> = { wand: 'ステッキ・杖', staff: 'ステッキ・杖', sword: '武器', pole: '武器', axe: '武器', gun: '武器', shield: '武器', food: '食べ物・飲み物', drink: '食べ物・飲み物', instr: '楽器・おもちゃ', toy: '楽器・おもちゃ', tool: '道具・小物', misc: '道具・小物', flower: '花', gem: '首・胸', hat: '帽子・頭', face: '顔', neck: '首・胸', back: '背中', side: 'そばに浮かぶ' };
+const CAT_OF_BASE: Record<string, AccCat> = { wand: 'ステッキ・杖', staff: 'ステッキ・杖', sword: '武器', saber: '武器', shield: '武器', trident: '武器', hammer: '武器', raygun: '武器', bow: '武器', scythe: '武器', bouquet: '花', lollipop: '食べ物・飲み物', icecream: '食べ物・飲み物', teacup: '食べ物・飲み物', guitar: '楽器・おもちゃ', mic: '楽器・おもちゃ', balloon: 'そばに浮かぶ' };
+function accCatOf(b: { id: string; spot: string; fam?: string }): AccCat {
+  if (b.fam) return CAT_OF_FAM[b.fam];
+  if (CAT_OF_BASE[b.id]) return CAT_OF_BASE[b.id];
+  return b.spot === '頭' ? '帽子・頭' : b.spot === '顔' ? '顔' : b.spot === '首' ? '首・胸' : b.spot === '背中' ? '背中' : b.spot === 'そば' ? 'そばに浮かぶ' : '道具・小物';
+}
 export const ACC_VARIANTS = [
   { name: 'ベーシック', h: -1, s: 70, l: 55 },
   { name: 'ミント', h: 160, s: 70, l: 58 },
   { name: 'ラベンダー', h: 270, s: 75, l: 64 },
   { name: 'ゴールド', h: 44, s: 95, l: 58 },
 ] as const;
-export interface AccDef { id: number; base: string; name: string; baseName: string; spot: AccSpot; v: number; tier: number; src: 'level' | 'ach' | 'shop'; hue: number; s: number; l: number; desc: string }
+export interface AccDef { id: number; /** 系統（一覧の分け方） */ cat: AccCat; fam?: string; p?: string; base: string; name: string; baseName: string; spot: AccSpot; v: number; tier: number; src: 'level' | 'ach' | 'shop'; hue: number; s: number; l: number; desc: string }
 export const ACCS: AccDef[] = ACC_BASES.flatMap((b, bi) => ACC_VARIANTS.map((v, vi) => ({
-  id: bi * 4 + vi, base: b.id, name: `${b.name}「${v.name}」`, baseName: b.name, spot: b.spot, v: vi, tier: vi,
-  src: (vi === 0 ? 'level' : vi === 3 ? 'ach' : 'shop') as AccDef['src'], hue: v.h < 0 ? b.hue : v.h, s: v.s, l: v.l, desc: b.desc,
+  id: bi * 4 + vi, cat: accCatOf(b), fam: b.fam, p: b.p, base: b.id, name: `${b.name}「${v.name}」`, baseName: b.name, spot: b.spot, v: vi, tier: vi,
+  // 後から足した175デザインのレジェンダリーはショップ
+  src: (vi === 0 ? 'level' : vi === 3 && bi < 50 ? 'ach' : 'shop') as AccDef['src'], hue: v.h < 0 ? b.hue : v.h, s: v.s, l: v.l, desc: b.desc,
 })));
 export const accDef = (id: number) => (Number.isInteger(id) && id >= 0 && id < ACCS.length ? ACCS[id] : undefined);
 /** レベル報酬のアクセサリー（はじめの25個は Lv2〜98、追加の25個は Lv3〜99） */
 export const LEVEL_ACCS = ACCS.filter(a => a.src === 'level' && a.id < 100).map(a => a.id);
-export const LEVEL_ACCS2 = ACCS.filter(a => a.src === 'level' && a.id >= 100).map(a => a.id);
+export const LEVEL_ACCS2 = ACCS.filter(a => a.src === 'level' && a.id >= 100 && a.id < 200).map(a => a.id);
+/** さらに追加の175個（Lv2〜100 に、1レベルに1〜2個） */
+export const LEVEL_ACCS3 = ACCS.filter(a => a.src === 'level' && a.id >= 200).map(a => a.id);
+export const levelOfAcc3 = (i: number) => 2 + Math.floor((i * 98) / Math.max(1, LEVEL_ACCS3.length - 1));
 export const levelOfAcc = (i: number) => 2 + Math.floor((i * 96) / 24);
 export const levelOfAcc2 = (i: number) => 3 + Math.floor((i * 96) / 24);
-export const accLevel = (id: number) => { const i = LEVEL_ACCS.indexOf(id); if (i >= 0) return levelOfAcc(i); const j = LEVEL_ACCS2.indexOf(id); return j >= 0 ? levelOfAcc2(j) : undefined; };
-export const levelAccsAt = (lv: number) => [...LEVEL_ACCS.filter((_, i) => levelOfAcc(i) === lv), ...LEVEL_ACCS2.filter((_, i) => levelOfAcc2(i) === lv)];
-export const ACC_PRICE = [0, 900, 2800, 0] as const;
+export const accLevel = (id: number) => { const i = LEVEL_ACCS.indexOf(id); if (i >= 0) return levelOfAcc(i); const j = LEVEL_ACCS2.indexOf(id); if (j >= 0) return levelOfAcc2(j); const k = LEVEL_ACCS3.indexOf(id); return k >= 0 ? levelOfAcc3(k) : undefined; };
+export const levelAccsAt = (lv: number) => [...LEVEL_ACCS.filter((_, i) => levelOfAcc(i) === lv), ...LEVEL_ACCS2.filter((_, i) => levelOfAcc2(i) === lv), ...LEVEL_ACCS3.filter((_, i) => levelOfAcc3(i) === lv)];
+export const ACC_PRICE = [0, 900, 2800, 7000] as const;
 export const SHOP_ACCS = ACCS.filter(a => a.src === 'shop').map(a => a.id);
 export const accPrice = (id: number) => { const a = accDef(id); return a && a.src === 'shop' ? ACC_PRICE[a.tier] : 0; };
 /** 実績でもらえるアクセサリー（25個）: 80個の実績に、簡単な方からまんべんなく割り当てる */
@@ -471,7 +661,7 @@ export function accHow(id: number): string {
  * x,y はペットの絵（128×128、真ん中が0）の中の位置。印: 1=左右反転 2=ペットの後ろ
  */
 export type Deco = [number, number, number, number, number, number];
-export const DECO_MAX = 4;
+export const DECO_MAX = 5;
 /** 受け取った飾りを、決まりの範囲に直す（おかしな値は捨てる） */
 export function cleanDeco(raw: unknown, owned?: Set<number>): Deco[] {
   if (!Array.isArray(raw)) return [];
@@ -550,8 +740,10 @@ export function dailyCos(day = cosDay()): { skins: number[]; pets: number[]; acc
     return out.sort((a, b) => tierOf(a) - tierOf(b) || a - b);
   };
   const out = { skins: pick(SHOP_SKINS, id => skinDef(id)?.tier ?? 0, DAILY_COS_N), pets: pick(SHOP_PETS, id => petDef(id)?.tier ?? 0, DAILY_COS_N) };
-  return { ...out, accs: pick(SHOP_ACCS, id => accDef(id)?.tier ?? 0, DAILY_COS_N) };   // アクセサリーは後から足したので、前の品ぞろえを変えないよう最後に選ぶ
+  return { ...out, accs: pick(SHOP_ACCS, id => accDef(id)?.tier ?? 0, DAILY_ACC_N) };   // アクセサリーは後から足したので、前の品ぞろえを変えないよう最後に選ぶ
 }
 export const COS_DAY = cosDay;
 /** 日替わりで並ぶ数（スキン・ペットそれぞれ） */
 export const DAILY_COS_N = 6;
+/** 日替わりで並ぶアクセサリーの数（種類が多いので多め） */
+export const DAILY_ACC_N = 12;

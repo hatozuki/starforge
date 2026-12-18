@@ -26,6 +26,7 @@ import { drawWarp, warpActive, warpCharge, warpDone, warpJump } from './warp';
 import { closeCodex, codexOpen, openCodex, setEnemyArt, setupCodex } from './codex';
 import { Backdrop, FONT, FONT_HEAD, Fx, Muzzle, makeFxTextures } from './fx';
 import { Rail } from './railgun';
+import { accUrl } from './accs';
 import { closeEmotes, emoteLabel, emoteOpen, openEmotes, renderEmotes } from './emotes';
 import { WeaponFx, wpnCol } from './weaponfx';
 import { comboOn, keyName, saveSettings, settings, onSettings } from './settings';
@@ -252,7 +253,7 @@ const me: ShipState = { x: 0, y: 0, vx: 0, vy: 0, a: 0, en: SHIP.energy, bst: 0,
 let havePred = false, seq = 0;
 const pending: Input[] = [];
 const corr = { x: 0, y: 0 };
-if (location.hostname === 'localhost') { (window as any).__corr = corr; (window as any).__scene = () => scene; (window as any).__flare = () => scene && flareBurst(scene, me.x, me.y, me.a, () => ({ x: me.x, y: me.y, a: me.a })); }
+if (location.hostname === 'localhost') { (window as any).__accUrl = accUrl; (window as any).__corr = corr; (window as any).__scene = () => scene; (window as any).__flare = () => scene && flareBurst(scene, me.x, me.y, me.a, () => ({ x: me.x, y: me.y, a: me.a })); }
 const snaps: { time: number; ents: Map<number, Ent> }[] = [];
 /** サーバーの時計の推定。早く届いた更新に合わせ、遅れて届いた分のばらつき（ジッター）を測る */
 let clockOff = NaN, jitter = 0.03, interpDelay = 0.13, rtS = NaN;

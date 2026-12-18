@@ -231,7 +231,7 @@ export class World {
     else if (cmd === 'skin') { this.store.addSkin(p.acc, Number(a)); this.setSkin(p, Number(a)); this.sendProf(p); }
     else if (cmd === 'skins') { for (let i = 0; i < 300; i += 3) this.store.addSkin(p.acc, i); this.sendProf(p); }
     else if (cmd === 'aff') { const pt = p.pet ?? -1; if (pt >= 0) this.petAffGain(p, Number(a) || 100); }
-    else if (cmd === 'acc') { for (const x of String(a) === 'all' ? Array.from({ length: 100 }, (_, i) => i) : [Number(a)]) this.store.addAcc(p.acc, x); this.sendProf(p); }
+    else if (cmd === 'acc') { for (const x of String(a) === 'all' ? Array.from({ length: 900 }, (_, i) => i) : [Number(a)]) this.store.addAcc(p.acc, x); this.sendProf(p); }
     else if (cmd === 'pet') { this.store.addPet(p.acc, Number(a)); this.store.setPet(p.acc, Number(a)); p.pet = Number(a); p.petNick = this.store.petNick(p.acc, p.pet); p.petDeco = cleanDeco(this.store.petDeco(p.acc, p.pet)); for (const q of this.players.values()) q.knownP.delete(p.id); this.sendProf(p); }
     else if (cmd === 'cr') { this.store.addCredits(p.acc, Number(a) || 10000); this.sendProf(p); }
     else if (cmd === 'hurt') { p.inv = 0; this.hurtPlayer(p.room, p, Number(a) || 10, null, { x: p.x + Math.cos(p.a) * 100, y: p.y + Math.sin(p.a) * 100 }); }

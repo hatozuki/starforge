@@ -4,6 +4,7 @@
  */
 import Phaser from 'phaser';
 import { accDef, type AccDef } from '../shared/progress';
+import { drawFam } from './accfam';
 
 /** アクセサリーの絵 96px が、ペットの絵の中で何 px になるか（大きさ1の時） */
 export const ACC_UNIT = 48 / 96;
@@ -26,6 +27,7 @@ function heart(x: number, y: number, r: number) { const p = P(); p.moveTo(x, y +
 
 function drawAcc(g: C, a: AccDef) {
   const h = a.hue, s = a.s, L = a.l, gold = a.tier === 3;
+  if (a.fam) { drawFam(g, a); if (gold) { sparkle(g, 20, 18, 7); sparkle(g, 80, 76, 6); sparkle(g, 78, 14, 4); } return; }
   switch (a.base) {
     case 'ribbon': { for (const sg of [-1, 1]) fillS(g, poly([[48, 48], [48 + sg * 36, 26], [48 + sg * 40, 52], [48 + sg * 30, 70]]), h, s, L); for (const sg of [-1, 1]) fillS(g, poly([[44 + sg * 4, 52], [48 + sg * 14, 84], [48 + sg * 24, 80]]), h, s, L - 8); fillS(g, ell(48, 48, 10, 11), h, s, L + 6); break; }
     case 'crown': { const p = poly([[14, 70], [10, 30], [30, 48], [48, 20], [66, 48], [86, 30], [82, 70]]); fillS(g, p, h, s, L); fillS(g, poly([[14, 70], [82, 70], [82, 80], [14, 80]]), h, s, L - 10); for (const [x, y, c] of [[48, 74, 0], [28, 75, 200], [68, 75, 120]]) fillS(g, ell(x, y, 5, 4), c, 90, 55, 1.4); for (const [x, y] of [[10, 30], [48, 20], [86, 30]]) fillS(g, ell(x, y, 5, 5), 0, 0, 92, 1.4); break; }
