@@ -16,17 +16,20 @@ export function showMade(items: [string, number][], to: string, kind = '') {
   queue = [...items].sort((a, b) => (item(a[0])?.rarity ?? -1) - (item(b[0])?.rarity ?? -1)); idx = 0; dest = to; why = kind;
   let ov = document.getElementById('reveal');
   if (!ov) { ov = el('div', { id: 'reveal', role: 'dialog', 'aria-label': '手に入れた物' }); document.body.append(ov); }
-  ov.classList.remove('hide');
+  // 前に出したカードが一瞬また出て、もう一度ポンと出直す（ちらつく）のを防ぐ: 中身を空にしてから出す
+  ov.textContent = ''; ov.onclick = null; ov.className = 'tier0';
+  openedAt = performance.now();
   sfx('craft');
-  setTimeout(() => card(), 350);
+  clearTimeout(timer); timer = window.setTimeout(() => card(), 350);
 }
-function close() { $('#reveal')?.classList.add('hide'); sfx('ui_close'); }
+let timer = 0, openedAt = 0;
+function close() { clearTimeout(timer); const ov = $('#reveal'); if (ov) { ov.classList.add('hide'); ov.textContent = ''; ov.onclick = null; } sfx('ui_close'); }
 function card() {
   const ov = $('#reveal'); if (!ov) return;
   const [key, n] = queue[idx], it = item(key), r = it?.rarity, col = r !== undefined ? RARITY_COLOR[r] : '#8fb4d8', tier = r ?? -1;
   ov.textContent = '';
   ov.style.setProperty('--rc', col);
-  ov.className = `tier${Math.max(0, tier)}`;
+  ov.className = `tier${Math.max(0, tier)}`;   // hide も外れる
   const rays = el('div', { class: 'rays' }), burst = el('div', { class: 'burst' });
   for (let i = 0; i < (tier >= 3 ? 28 : tier >= 2 ? 16 : 8); i++) {
     const a = Math.random() * 360, d = 120 + Math.random() * 220;
@@ -50,7 +53,7 @@ function card() {
     el('p', { class: 'rdest' }, why ? (dest === 'cargo' ? '倉庫がいっぱいなので、戦利品・物資保管庫に入れました' : '物資保管倉庫に入れました')
       : dest === 'cargo' ? '手元（戦利品・物資保管庫）に入れました' : '手元がいっぱいなので、物資保管倉庫に入れました'));
   ov.append(rays, burst, c);
-  ov.onclick = e => { if (e.target === ov) { if (idx < queue.length - 1) { idx++; card(); } else close(); } };
+  ov.onclick = e => { if (e.target === ov && performance.now() - openedAt > 700) { if (idx < queue.length - 1) { idx++; card(); } else close(); } };
   // 個体値の数字を0から数え上げる
   const sc = c.querySelector<HTMLElement>('.rscore b');
   if (sc) { const to = Number(sc.dataset.to), t0 = performance.now(); const step = () => { const k = Math.min(1, (performance.now() - t0) / 900); sc.textContent = String(Math.round(to * (1 - Math.pow(1 - k, 3)))); if (k < 1) requestAnimationFrame(step); }; setTimeout(() => requestAnimationFrame(step), 450); }
