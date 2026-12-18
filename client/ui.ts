@@ -15,6 +15,9 @@ export const menuOpen = () => !$('#menu').classList.contains('hide');
  * 運営からのお知らせ（新しい順）。更新のたびに一番上へ足す。d = 日付
  */
 const NEWS: { d: string; t: string; m: string[] }[] = [
+  { d: '2026-12-18', t: 'お知らせの切り替え', m: [
+    'お知らせの画面を「運営からのお知らせ」と「あなたへのお知らせ」のタブで切り替えて見られるようにしました。まだ見ていない方には赤い印が付きます',
+  ] },
   { d: '2026-12-18', t: '弾のすり抜け対策・軽量化', m: [
     '弾のすり抜けを直しました: 撃った時に画面で見えていた相手の位置（通信の往復＋表示の遅れの分だけ前）で当たりを調べるように、補正の量を正しくしました',
     '自分の弾は、相手に重なった所ですぐ消えるようにしました（当たったのに通り抜けて見えることがなくなります）。当たった敵は一瞬白く光ります',
@@ -124,15 +127,27 @@ export function markUnread() {
   for (const id of ['newsBtn']) document.getElementById(id)?.classList.toggle('unread', on);
 }
 const fmtDate = (t: number) => new Date(t).toLocaleString('ja-JP', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
-export function renderNews() {
+let newsTab: 'ops' | 'mine' | '' = '';
+const opsUnread = () => { try { return localStorage.getItem('sf_news_seen') !== NEWS_ID; } catch { return false; } };
+const mineUnread = () => { try { return !!localStorage.getItem('sf_unread'); } catch { return false; } };
+/** お知らせ: 「運営から」と「あなたへ」を切り替えて見る。見た方だけ既読になる */
+export function renderNews(tab?: 'ops' | 'mine') {
+  if (tab) newsTab = tab;
+  else if (!newsTab || $('#news').classList.contains('hide')) newsTab = !opsUnread() && mineUnread() ? 'mine' : 'ops';   // 開いた時は、まだ見ていない方を先に
   const box = $('#newsBody'); box.textContent = '';
-  box.append(el('h3', {}, '運営からのお知らせ'));
-  for (const n of NEWS) box.append(el('div', { class: 'nnews' }, el('div', { class: 'nhead' }, el('time', {}, n.d.replace(/-/g, '/')), el('b', {}, n.t)), el('ul', {}, ...n.m.map(x => el('li', {}, x)))));
-  box.append(el('h3', {}, `あなたへのお知らせ（新しい${LOG_MAX}件）`));
-  const l = readLog().slice(0, LOG_MAX), seenAt = Number(localStorage.getItem('sf_log_seen') || 0);
-  if (!l.length) box.append(el('p', { class: 'note' }, 'まだありません。取引所での売買・コロシアムの結果・撃墜・レベルアップ・実績・手に入れたスキンや部品などが、日時つきでここに残ります。'));
-  for (const x of l) box.append(el('div', { class: 'nrow' + (x.at > seenAt ? ' new' : '') }, el('time', {}, fmtDate(x.at)), el('span', {}, x.m)));
-  try { localStorage.removeItem('sf_unread'); localStorage.setItem('sf_news_seen', NEWS_ID); localStorage.setItem('sf_log_seen', String(Date.now())); if (readLog().length > LOG_MAX) localStorage.setItem(logKey, JSON.stringify(readLog().slice(0, LOG_MAX))); } catch { /* 無視 */ }
+  const tb = (k: 'ops' | 'mine', label: string, dot: boolean) => el('button', { class: (newsTab === k ? 'on' : '') + (dot && newsTab !== k ? ' ndot' : ''), onclick: () => renderNews(k) }, label);
+  box.append(el('div', { class: 'stabs ntabs' }, tb('ops', '運営からのお知らせ', opsUnread()), tb('mine', `あなたへのお知らせ`, mineUnread())));
+  if (newsTab === 'ops') {
+    for (const n of NEWS) box.append(el('div', { class: 'nnews' }, el('div', { class: 'nhead' }, el('time', {}, n.d.replace(/-/g, '/')), el('b', {}, n.t)), el('ul', {}, ...n.m.map(x => el('li', {}, x)))));
+    try { localStorage.setItem('sf_news_seen', NEWS_ID); } catch { /* 無視 */ }
+  } else {
+    const l = readLog().slice(0, LOG_MAX), seenAt = Number(localStorage.getItem('sf_log_seen') || 0);
+    box.append(el('p', { class: 'note' }, `新しい${LOG_MAX}件まで残します。`));
+    if (!l.length) box.append(el('p', { class: 'note' }, 'まだありません。取引所での売買・コロシアムの結果・撃墜・レベルアップ・実績・手に入れたスキンや部品などが、日時つきでここに残ります。'));
+    for (const x of l) box.append(el('div', { class: 'nrow' + (x.at > seenAt ? ' new' : '') }, el('time', {}, fmtDate(x.at)), el('span', {}, x.m)));
+    try { localStorage.removeItem('sf_unread'); localStorage.setItem('sf_log_seen', String(Date.now())); if (readLog().length > LOG_MAX) localStorage.setItem(logKey, JSON.stringify(readLog().slice(0, LOG_MAX))); } catch { /* 無視 */ }
+  }
+  box.scrollTop = 0;
   markUnread();
 }
 export const hasUnread = () => { try { return !!localStorage.getItem('sf_unread') || localStorage.getItem('sf_news_seen') !== NEWS_ID; } catch { return false; } };
