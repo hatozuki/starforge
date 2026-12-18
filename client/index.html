@@ -157,7 +157,7 @@ body.phone #chestBody{gap:6px}
 .scard .shead{flex:1;min-width:0;display:flex;align-items:center;gap:8px;background:none;border:0;padding:0;min-height:0;text-align:left;color:inherit}.scard .shead>div{min-width:0;display:flex;flex-direction:column}.scard .shead b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.scard .shead small{color:var(--mut);font-size:11px}.scard .sicon{width:38px;height:38px;flex:none;border:1px solid var(--rc)}.scard .sbtns{display:flex;gap:4px;flex:none}.scard .sbtns button{min-height:0;padding:6px 10px}
 .fqty{display:flex;align-items:center;gap:4px}.fqty button{min-height:0;min-width:32px;padding:4px 8px;white-space:nowrap}.fqty .fnum{min-width:30px;text-align:center;font-size:15px;font-variant-numeric:tabular-nums}.fbtn{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
 .odds{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;margin:2px 0 8px}
-.fabcats{display:flex;gap:6px;flex-wrap:wrap;margin:0 -2px 8px;position:sticky;top:-10px;z-index:3;padding:10px 2px 8px;background:linear-gradient(180deg,rgba(5,11,24,.98) 80%,rgba(5,11,24,0))}.fabcats button{min-height:32px;padding:0 12px;font-size:13px;border-radius:999px}.fabcats button.on{background:var(--acc);color:#201300;border-color:var(--acc)}
+.fabtop{position:sticky;top:-10px;z-index:3;margin:-10px -14px 8px;padding:10px 14px 8px;background:rgba(5,11,24,.97);border-bottom:1px solid var(--line)}.fabtop .note{margin-top:0}body.phone .fabtop .note{font-size:10.5px;margin-bottom:2px}body.phone .fabtop{padding:6px 10px 6px;margin:-10px -14px 6px}.fabcats{display:flex;gap:6px;flex-wrap:wrap}.fabcats button{min-height:32px;padding:0 12px;font-size:13px;border-radius:999px}.fabcats button.on{background:var(--acc);color:#201300;border-color:var(--acc)}
 .fabgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:8px}
 .fabcard{display:grid;gap:6px;padding:8px;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.03);opacity:.72}.fabcard.can{opacity:1;border-color:rgba(255,181,71,.45)}
 .fabhead{display:grid;grid-template-columns:48px 1fr;gap:8px;align-items:center;text-align:left;background:none;border:0;padding:0;min-height:0;color:inherit;cursor:pointer}
@@ -758,6 +758,7 @@ body.phone .sethead h2{font-size:15px}body.phone #setPages{padding-top:6px}
 .atk.on{transform:translate(-50%,-50%) scale(calc(var(--s,1) * .93))}
 .stick{transform:scale(var(--s,1));opacity:var(--ctlop,.9)}.stick.rest{opacity:calc(var(--ctlop,.9) * .5)}
 body.touch #hudB{right:auto!important;bottom:auto!important;transform:translate(-50%,-50%) scale(var(--s,1))!important;align-items:center!important}
+body.touch #useBar{bottom:auto!important;transform:translate(-50%,-50%) scale(var(--s,1))!important}
 #hudL,#feed,#menuIcons{zoom:var(--hudz,1)}#radar,#radarSweep{zoom:var(--radz,1)}
 /* 文字の見切れ・変な改行を防ぐ */
 .zrow{display:flex;margin-bottom:3px}.zrow .zone{max-width:100%;overflow:visible;text-overflow:clip}
@@ -769,7 +770,8 @@ body.touch #hudB{right:auto!important;bottom:auto!important;transform:translate(
 .lebar{position:absolute;top:calc(8px + var(--sat));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:6px 10px;background:rgba(4,12,26,.95);border:1px solid var(--cy2);clip-path:var(--cut);white-space:nowrap}
 .lebar b{font-family:"Orbitron","Noto Sans JP",sans-serif;font-size:13px}.lehint{color:var(--mut);font-size:11px}
 .lepanel{position:absolute;top:calc(62px + var(--sat));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:8px 12px;background:rgba(4,12,26,.95);border:1px solid var(--cy2);clip-path:var(--cut);white-space:nowrap}
-body.layedit #tact,body.layedit .stick,body.layedit #hudB{z-index:52}
+body.layedit #tact,body.layedit .stick,body.layedit #hudB,body.layedit #useBar{z-index:52}
+body.layedit #useBar{display:flex!important}
 body.layedit .stick,body.layedit [data-ctl]{pointer-events:auto!important;cursor:grab;opacity:1!important}
 body.layedit [data-ctl].lesel{outline:2px dashed #ffb547;outline-offset:6px}
 body.layedit #hudB{display:flex!important}

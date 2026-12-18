@@ -7,7 +7,7 @@ import { appSize, viewSize } from './viewport';
 import { CTL_JA, DEFAULT_LAYOUT, comboOn, saveSettings, settings, type Ctl, type Place } from './settings';
 import { sfx } from './audio';
 
-const ELS: Record<Ctl, string> = { stick: '#stickL', atk0: '#atk0', atk1: '#atk1', atk2: '#atk2', cmb0: '#cmb0', cmb1: '#cmb1', boost: '#boostBtn', act: '#hudB' };
+const ELS: Record<Ctl, string> = { stick: '#stickL', atk0: '#atk0', atk1: '#atk1', atk2: '#atk2', cmb0: '#cmb0', cmb1: '#cmb1', boost: '#boostBtn', act: '#hudB', use: '#useBar' };
 let rotatedFn = () => false;
 export function setupLayout(isRotated: () => boolean) { rotatedFn = isRotated; addEventListener('resize', () => applyLayout()); }
 const appW = () => appSize()[0], appH = () => appSize()[1];
@@ -40,6 +40,9 @@ export function openLayoutEditor(done: () => void) {
   }
   for (const id of ['#tact', '#actBtn']) { const e = $(id); if (e.classList.contains('hide')) { e.classList.remove('hide'); shown.push(e); } }
   if (!$('#actBtn').textContent?.trim()) $('#actBtn').textContent = '調べる';
+  if ($('#lootBtn').classList.contains('hide')) { $('#lootBtn').classList.remove('hide'); shown.push($('#lootBtn')); }
+  // 使うアイテムを持っていない時も、置き場所が分かるように見本を出す
+  const ub = $('#useBar'); if (!ub.children.length) { for (const t of ['修理', '燃料', 'シールド', 'エネルギー']) ub.append(el('button', { class: 'lesample' }, el('span', {}, t))); }
   editing = { L: JSON.parse(JSON.stringify(settings.touch.layout)), sel: null, done, added, shown };
   const ov = el('div', { id: 'layEd' },
     el('div', { class: 'lebar' },
@@ -59,6 +62,7 @@ function close(save: boolean) {
   document.removeEventListener('pointerdown', down, true);
   document.getElementById('layEd')?.remove();
   for (const e of ed.shown) e.classList.add('hide');
+  document.querySelectorAll('#useBar .lesample').forEach(b => b.remove());
   for (const k of Object.keys(ELS) as Ctl[]) $(ELS[k]).classList.remove('lesel');
   document.body.classList.remove('layedit'); if (ed.added) document.body.classList.remove('touch');
   applyLayout(); ed.done();
