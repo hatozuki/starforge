@@ -24,10 +24,10 @@ let seq = 1;
 const hold = (p: Player, inp: object = {}) => { for (let i = 0; i < 8; i++) w.input(p, { s: seq++, mx: 0, my: 0, a: p.a, w: 0, b: 0, ...inp }); };
 const st = STATIONS[0];
 const place = (p: Player, x: number, y: number) => Object.assign(p, { x, y, vx: 0, vy: 0, inv: 0, owed: 0 });
-const dock = (p: Player) => { place(p, st.x + 50, st.y); hold(p); w.step(); assert.ok(p.docked, `${p.name}が入庫できる場所にいない`); };
+const dock = (p: Player) => { place(p, st.x + 50, st.y); p.fight = 0; hold(p); w.step(); assert.ok(p.docked, `${p.name}が入庫できる場所にいない`); };
 const ok = (m: string) => console.log('✓ ' + m);
 /** 拠点の施設の上へ動かす */
-const at = (p: Player, k: FacKind) => { const f = FACILITIES.find(x => x.station === st.id && x.kind === k)!; place(p, f.x + 20, f.y); hold(p); w.step(); assert.equal(p.fac, k, `${p.name}が${k}にいない`); };
+const at = (p: Player, k: FacKind) => { const f = FACILITIES.find(x => x.station === st.id && x.kind === k)!; place(p, f.x + 20, f.y); p.fight = 0; hold(p); w.step(); assert.equal(p.fac, k, `${p.name}が${k}にいない`); };
 const NEED: Record<string, FacKind> = { saveSet: 'outfit', loadSet: 'outfit', nameSet: 'outfit', delSet: 'outfit', move: 'storage', depositAll: 'storage', restock: 'storage', fuel: 'outfit', craft: 'fab', sell: 'trade', buy: 'trade', list: 'trade', buyl: 'trade', cancel: 'trade', queue: 'arena', unqueue: 'arena' };
 const wipe = (p: Player) => { (store as any).db.prepare("DELETE FROM items WHERE account_id=? AND loc IN ('storage','cargo')").run(p.acc); p.cargo = {}; (w as any).recalc(p); };
 const stn = (p: Player, m: any) => { if (NEED[m.k] && p.fac !== NEED[m.k]) at(p, NEED[m.k]); w.station(p, m); };
@@ -69,7 +69,7 @@ ok('メモリーバンクには5kgまで入る（超える分は残る）');
 // --- 入庫 ---
 place(A, st.x + 100, st.y); hold(A); run(1);
 assert.equal(A.docked, false); ok('戦闘中は入庫できない');
-run(COMBAT_FLAG_SEC);
+run(Math.max(COMBAT_FLAG_SEC, 8) + 0.2);   // 戦闘中（攻撃した・受けたあと8秒）が終わるまで
 assert.ok(A.docked); assert.equal(A.cargo.ore_iron, 7); ok('拠点に戻っても戦利品は自動では倉庫に入らない（チェストと同じく自分で移す）');
 stn(A, { t: 'st', k: 'depositAll' });
 w.act(A, { t: 'act', k: 'move', def: 'core_chip', from: 'safe', to: 'storage', n: 1 });
@@ -646,7 +646,8 @@ assert.equal((await import('../server/rules.json', { with: { type: 'json' } })).
   A.equip.atkC = eq0; (w as any).recalc(A);
   assert.ok(e1.hp < 500 && e2.hp < 500); ok('レールガンは2体を貫通する'); sp.enemies.clear();
   // 修理キット
-  A.cargo = { repair_kit: 2 }; store.setLoc(A.acc, 'cargo', A.cargo); A.hp = 30; w.act(A, { t: 'act', k: 'use', def: 'repair_kit' });
+  A.cargo = { repair_kit: 2 }; store.setLoc(A.acc, 'cargo', A.cargo); A.hp = 30; A.fight = 0; A.combat = 0;   // 撃ったばかりで戦闘中なので、終わったことにする
+  w.act(A, { t: 'act', k: 'use', def: 'repair_kit' });
   assert.equal(A.hp, 70); assert.equal(A.cargo.repair_kit, 1); w.act(A, { t: 'act', k: 'use', def: 'repair_kit' }); assert.equal(A.cargo.repair_kit, 1);
   ok('修理キットでHPが回復し、すぐには続けて使えない'); wipe(A);
   // 自分の保管箱の材料で製作できる
