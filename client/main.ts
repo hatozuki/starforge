@@ -15,7 +15,7 @@ import { PIN_COLORS, STAMPS } from '../shared/constants';
 import { $, COLOR_HEX as HEX, S, clearedLeftMin, clearedText, el, lostLeft, minSec } from './state';
 import { ensureTracer, killFx, makeSkinFx, skinGlow, skinKey, skinKeyShiny, warpFx, type SkinFxInst } from './skins';
 import { hasTracer } from '../shared/progress';
-import { COLOR_HEX, KIND_COLOR, closeMap, coord, drawMap, mapOpen, openMap, setWaypoint, setupMap } from './map';
+import { COLOR_HEX, KIND_COLOR, shape as dgShape, closeMap, coord, drawMap, mapOpen, openMap, setWaypoint, setupMap } from './map';
 import { addChatLine, setChatLog, closeMenu, closeSheet, feed, markUnread, menuOpen, openChat, openMenu, renderMenu, renderNews, setupChat } from './ui';
 import { icon } from './icons';
 import { makeEnemyTextures } from './enemyArt';
@@ -1237,16 +1237,33 @@ setInterval(() => {
   rc.strokeStyle = 'rgba(79,214,255,.22)'; rc.lineWidth = 1.5; for (const r of [R / 3, (R * 2) / 3, R - 2]) { rc.beginPath(); rc.arc(R, R, r, 0, 7); rc.stroke(); }
   rc.beginPath(); rc.moveTo(R, 0); rc.lineTo(R, W); rc.moveTo(0, R); rc.lineTo(W, R); rc.strokeStyle = 'rgba(79,214,255,.12)'; rc.stroke();
   const pt = (x: number, yy: number) => [R + (x - me.x) * Sc, R + (yy - me.y) * Sc];
+  /** 範囲内なら draw で描き、範囲外ならミニマップの端にその色の矢印を出す */
+  const edgeMark = (wx: number, wy: number, col: string, draw: (x: number, y: number) => void) => {
+    const [x, yy] = pt(wx, wy);
+    if (Math.hypot(x - R, yy - R) < R - 6) { draw(x, yy); return; }
+    const ang = Math.atan2(yy - R, x - R); rc.save(); rc.translate(R + Math.cos(ang) * (R - 12), R + Math.sin(ang) * (R - 12)); rc.rotate(ang);
+    rc.fillStyle = col; rc.beginPath(); rc.moveTo(8, 0); rc.lineTo(-5, -6); rc.lineTo(-2, 0); rc.lineTo(-5, 6); rc.closePath(); rc.fill(); rc.strokeStyle = '#000'; rc.lineWidth = 1; rc.stroke(); rc.restore();
+  };
   if (S.layout.kind === 'space') {
-    for (const s of STATIONS) { const [px, py] = pt(s.x, s.y); rc.fillStyle = 'rgba(91,227,125,.35)'; rc.beginPath(); rc.arc(px, py, Math.max(4, s.safeR * Sc), 0, 7); rc.fill(); }
+    for (const s of STATIONS) { const [px, py] = pt(s.x, s.y); rc.fillStyle = 'rgba(91,227,125,.3)'; rc.beginPath(); rc.arc(px, py, Math.max(4, s.safeR * Sc), 0, 7); rc.fill(); rc.strokeStyle = 'rgba(91,227,125,.6)'; rc.lineWidth = 1.5; rc.stroke(); rc.fillStyle = '#5be37d'; rc.beginPath(); rc.arc(px, py, 4, 0, 7); rc.fill(); }
+    // 施設（星図と同じ色の丸。ファブリケーターなどの場所）
+    for (const f of FACILITIES) { const [px, py] = pt(f.x, f.y); if (px < -10 || py < -10 || px > W + 10 || py > W + 10) continue; const col = '#' + FAC_COLOR[f.kind].toString(16).padStart(6, '0'), rr = Math.max(3.5, f.r * Sc); rc.fillStyle = col + '44'; rc.strokeStyle = col; rc.lineWidth = 1.5; rc.beginPath(); rc.arc(px, py, rr, 0, 7); rc.fill(); rc.stroke(); }
     // 発見したダンジョンは種類の色、まだのものは近く（8000以内）だけ「?」で出す
     rc.font = 'bold 14px sans-serif'; rc.textAlign = 'center';
     for (const d of DUNGEONS) {
       const [px, py] = pt(d.x, d.y); if (px < 0 || py < 0 || px > W || py > W) continue;
-      if (S.found.has(d.id)) { rc.fillStyle = KIND_COLOR[d.kind]; rc.fillRect(px - 3, py - 3, 6, 6); if (clearedLeftMin(d.id)) { rc.fillStyle = '#ffd36a'; rc.font = 'bold 11px sans-serif'; rc.fillText('✓', px + 8, py + 4); rc.font = 'bold 14px sans-serif'; } }
+      const fd = S.found.get(d.id);
+      if (fd) { dgShape(rc, d.kind, px, py, 5); rc.fillStyle = KIND_COLOR[d.kind]; rc.fill(); rc.strokeStyle = 'rgba(0,0,0,.6)'; rc.lineWidth = 1.2; rc.stroke(); if (fd.e) { rc.strokeStyle = 'rgba(255,255,255,.8)'; rc.lineWidth = 1.2; rc.beginPath(); rc.arc(px, py, 8, 0, 7); rc.stroke(); } if (fd.c || clearedLeftMin(d.id)) { rc.fillStyle = '#ffd36a'; rc.font = 'bold 11px sans-serif'; rc.fillText('✓', px + 8, py + 4); rc.font = 'bold 14px sans-serif'; } }
       else if (Math.hypot(d.x - me.x, d.y - me.y) < 8000) { rc.fillStyle = 'rgba(200,210,230,.55)'; rc.fillText('?', px, py + 5); }
     }
-    if (S.waypoint) { const [px, py] = pt(S.waypoint.x, S.waypoint.y); rc.strokeStyle = '#ffb547'; rc.lineWidth = 2; rc.beginPath(); rc.moveTo(px - 5, py - 5); rc.lineTo(px + 5, py + 5); rc.moveTo(px + 5, py - 5); rc.lineTo(px - 5, py + 5); rc.stroke(); }
+    // 自分の保管箱（範囲外なら端に矢印）
+    for (const [, bx2, by2, , left] of S.prof.boxes ?? []) edgeMark(bx2, by2, left >= 0 ? '#ff5d5d' : '#ffb547', (x, yy) => { rc.fillStyle = left >= 0 ? '#ff5d5d' : '#ffb547'; rc.fillRect(x - 5, yy - 5, 10, 10); rc.strokeStyle = '#1a1206'; rc.lineWidth = 1.5; rc.strokeRect(x - 5, yy - 5, 10, 10); rc.fillStyle = '#1a1206'; rc.fillRect(x - 5, yy - 1, 10, 2); });
+    // 目的地: 自分からの点線と旗（範囲外なら端に矢印）
+    if (S.waypoint) {
+      const [px, py] = pt(S.waypoint.x, S.waypoint.y);
+      rc.strokeStyle = 'rgba(255,181,71,.75)'; rc.lineWidth = 1.5; rc.setLineDash([5, 5]); rc.lineDashOffset = -performance.now() / 60; rc.beginPath(); rc.moveTo(R, R); rc.lineTo(px, py); rc.stroke(); rc.setLineDash([]);
+      edgeMark(S.waypoint.x, S.waypoint.y, '#ffb547', (x, yy) => { rc.fillStyle = '#ffb547'; rc.beginPath(); rc.moveTo(x, yy); rc.arc(x, yy - 11, 6, Math.PI * 0.75, Math.PI * 2.25); rc.closePath(); rc.fill(); rc.fillStyle = '#201300'; rc.beginPath(); rc.arc(x, yy - 11, 2.2, 0, 7); rc.fill(); });
+    }
   } else {
     rc.fillStyle = 'rgba(150,170,190,.45)'; for (const w of S.layout.walls) { const [px, py] = pt(w.x, w.y); rc.fillRect(px, py, Math.max(1, w.w * Sc), Math.max(1, w.h * Sc)); }
     if (S.layout.exit) { const [px, py] = pt(S.layout.exit.x, S.layout.exit.y); rc.fillStyle = '#5be37d'; rc.beginPath(); rc.arc(px, py, 5, 0, 7); rc.fill(); }
@@ -1314,5 +1331,8 @@ setInterval(() => {
       rc.restore();
     }
   }
-  rc.fillStyle = '#fff'; rc.beginPath(); rc.arc(R, R, 5, 0, 7); rc.fill(); rc.restore();
+  // 自分（向きの分かる矢印。星図と同じ）
+  rc.save(); rc.translate(R, R); rc.rotate(me.a); rc.fillStyle = 'rgba(79,179,255,.25)'; rc.beginPath(); rc.arc(0, 0, 11, 0, 7); rc.fill();
+  rc.fillStyle = '#fff'; rc.strokeStyle = '#4fb3ff'; rc.lineWidth = 2; rc.beginPath(); rc.moveTo(9, 0); rc.lineTo(-6, -6); rc.lineTo(-2.5, 0); rc.lineTo(-6, 6); rc.closePath(); rc.fill(); rc.stroke(); rc.restore();
+  rc.restore();
 }, 200);

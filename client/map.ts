@@ -77,7 +77,8 @@ function loop() {
 
 /* ---------- 描画 ---------- */
 const stars = Array.from({ length: 260 }, (_, i) => { const r = (n: number) => { const x = Math.sin(i * 12.9898 + n * 78.233) * 43758.5453; return x - Math.floor(x); }; return { x: r(1), y: r(2), s: r(3), d: 0.2 + r(4) * 0.8 }; });
-function shape(g: CanvasRenderingContext2D, kind: DungeonKind, x: number, y: number, r: number) {
+/** ダンジョンの種類ごとの形（ミニマップでも同じ形を使う） */
+export function shape(g: CanvasRenderingContext2D, kind: DungeonKind, x: number, y: number, r: number) {
   g.beginPath();
   if (kind === 'planet') g.arc(x, y, r, 0, Math.PI * 2);
   else if (kind === 'station') g.rect(x - r, y - r, r * 2, r * 2);
