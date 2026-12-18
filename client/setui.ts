@@ -54,6 +54,17 @@ export function go(p: Page) { page = p; listening = null; render(1); sfx('ui_cli
 function back() { if (listening) { listening = null; render(); return; } if (page === 'root' || ((page === 'login' || page === 'reg' || page === 'grow' || page === 'skins') && direct)) closeSettings(); else { page = page === 'login' || page === 'reg' ? 'acc' : 'root'; render(-1); sfx('ui_click'); } }
 
 /* ---------- 部品 ---------- */
+/** キーボードの図: 割り当てたキーに、何をするキーかを小さく書く */
+function kbMap(move: string) {
+  const R = ['1234567890', 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'], used = new Map<string, string>();
+  const SHORT: Partial<Record<Action, string>> = move === 'tank' ? { up: '前', down: '後', left: '左旋', right: '右旋' } : { up: '上', down: '下', left: '左', right: '右' };
+  const S2: Partial<Record<Action, string>> = { weapon2: '武2', weapon3: '武3', boost: 'ブ', autoFire: '自動', useHeal: '修理', useFuel: '燃料', useShield: '盾', useEnergy: 'EN', lootAll: '回収', interact: '入る', facility: '施設', inventory: '持物', map: '地図', chat: '話す', rank: '順位', codex: '図鑑' };
+  for (const a of Object.keys(DEFAULT_KEYS) as Action[]) used.set(settings.keys[a], SHORT[a] ?? S2[a] ?? '');
+  const cap = (code: string, label: string, cls = '') => { const u = used.get(code); return el('span', { class: 'kk' + (u ? ' on' : '') + cls }, el('b', {}, label), u ? el('small', {}, u) : null); };
+  return el('div', { class: 'kbmap', 'aria-hidden': 'true' },
+    ...R.map((r, i) => el('div', { class: 'kr', style: `padding-left:${i * 14}px` }, ...(i === 3 ? [cap('ShiftLeft', 'Shift', ' wide')] : []), ...[...r].map(c => cap(/[0-9]/.test(c) ? 'Digit' + c : 'Key' + c, c)), ...(i === 2 ? [cap('Enter', 'Enter', ' wide')] : []))),
+    el('div', { class: 'kr', style: 'padding-left:70px' }, cap('ControlLeft', 'Ctrl', ' wide'), cap('Space', 'Space', ' space'), el('span', { class: 'kk mouse on' }, el('b', {}, '🖱'), el('small', {}, '左:武1 右:武2'))));
+}
 function row(label: string, note: string | null, ctl: Node) {
   return el('div', { class: 'srow' }, el('div', { class: 'sl' }, el('b', {}, label), note ? el('small', {}, note) : null), el('div', { class: 'sc' }, ctl));
 }
@@ -133,12 +144,35 @@ function render(dir = 0) {
         } as const;
         body.append(row('PCの移動のしかた', PC_NOTE[C.move],
           seg([['tank', '戦車式'], ['dir', '方向式'], ['mouse', 'マウス照準'], ['steer', 'マウス操縦']] as const, () => C.move, v => { C.move = v; saveSettings(); render(); })));
-        body.append(row('照準', null, el('span', { class: 'fixk' }, 'マウス')), row('武器1', null, el('span', { class: 'fixk' }, '左クリック')));
-        for (const a of Object.keys(DEFAULT_KEYS) as Action[]) {
-          const on = listening === a;
-          body.append(row(ACTION_JA[a], null, el('button', { class: 'keyb' + (on ? ' wait' : ''), onclick: () => { listening = on ? null : a; render(); } }, on ? 'キーを押してください（Escでやめる）' : keyName(settings.keys[a]))));
+        // キー配置: 何をするキーかを種類ごとにまとめ、キーボードの図でどこに何があるかも見せる
+        body.append(el('div', { class: 'kbhelp' }, el('b', {}, 'キーの変え方'), el('span', {}, '① 変えたい操作の右のキーを押す → ② 黄色く光ったら、使いたいキーを押す（Escでやめる）。ほかの操作と同じキーを選ぶと、2つのキーが入れ替わります。')));
+        body.append(kbMap(C.move));
+        const MOVE: Record<string, Partial<Record<Action, string>>> = {
+          tank: { up: '前進', down: '後退', left: '左に旋回', right: '右に旋回' }, dir: { up: '上へ', down: '下へ', left: '左へ', right: '右へ' },
+          mouse: { up: '画面の上へ', down: '画面の下へ', left: '画面の左へ', right: '画面の右へ' }, steer: { up: 'マウスの方へ前進', down: '後退', left: '左へ平行移動', right: '右へ平行移動' },
+        };
+        const NOTE: Partial<Record<Action, string>> = {
+          weapon3: '3種類目の武器', boost: '押している間ブースト（ワープ・ブリンクは押した瞬間）', autoFire: '機首の正面の敵などを自動で撃つ', lootAll: '開かずに全部取る', interact: 'ダンジョンに入る・宝箱を開ける',
+          useHeal: '戦闘中は使えない', useFuel: '戦闘中は使えない', useShield: '戦闘中は使えない', useEnergy: 'ブーストのエネルギーを満タンに',
+        };
+        const GROUPS: [string, (Action | string)[]][] = [
+          ['移動', ['up', 'down', 'left', 'right', 'boost']],
+          ['戦闘', ['#照準:マウス', '#武器1:左クリック', 'weapon2', 'weapon3', 'autoFire']],
+          ['アイテム', ['useHeal', 'useFuel', 'useShield', 'useEnergy', 'lootAll', 'interact']],
+          ['画面', ['inventory', 'facility', 'map', 'chat', 'rank', 'codex']],
+        ];
+        for (const [title, acts] of GROUPS) {
+          const grid = el('div', { class: 'kbgrid' });
+          for (const x of acts) {
+            if (x.startsWith('#')) { const [n, k] = x.slice(1).split(':'); grid.append(el('div', { class: 'kbrow fixed' }, el('div', {}, el('b', {}, n), el('small', {}, '変えられません')), el('span', { class: 'kcap fix' }, k))); continue; }
+            const a = x as Action, on = listening === a, sub = MOVE[C.move]?.[a] ?? NOTE[a];
+            const name = a === 'up' || a === 'down' || a === 'left' || a === 'right' ? ({ up: '上', down: '下', left: '左', right: '右' } as const)[a] + 'キー' : ACTION_JA[a];
+            grid.append(el('div', { class: 'kbrow' + (on ? ' wait' : '') }, el('div', {}, el('b', {}, name), sub ? el('small', {}, sub) : null),
+              el('button', { class: 'kcap' + (on ? ' wait' : ''), 'aria-label': `${name}のキーを変える`, onclick: () => { listening = on ? null : a; render(); } }, on ? 'キーを押して…' : keyName(settings.keys[a]))));
+          }
+          body.append(el('h3', { class: 'ssec' }, title), grid);
         }
-        body.append(el('p', { class: 'note' }, '矢印キーでも移動できます。ほかの操作と同じキーを選ぶと、入れ替わります。'),
+        body.append(el('p', { class: 'note' }, '移動は矢印キーでもできます。'),
           el('div', { class: 'btns' }, el('button', { onclick: () => { settings.keys = { ...DEFAULT_KEYS }; saveSettings(); sfx('ui_ok'); render(); } }, 'キー配置を初期設定に戻す')));
       } else {
         const T = settings.touch;
