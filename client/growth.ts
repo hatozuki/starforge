@@ -347,7 +347,8 @@ export function openDecoEditor(petId: number) {
   // ペットの上で引っぱって動かす（押した所にあるアクセサリーを選ぶ）
   let dragI = -1, ox = 0, oy = 0;
   // offsetX/Y は要素の中の位置（スマホを縦に持って画面ごと回している時も正しい）
-  const local = (e: PointerEvent) => ({ x: (e.offsetX * (W / (cv.clientWidth || W)) - CX) / K, y: (e.offsetY * (W / (cv.clientHeight || W)) - CY) / K });
+  // offsetX/Y は画面上の大きさでの位置（PC版の見た目で縮めている時も）。キャンバスは正方形なので、画面上の幅で割れば回していても同じ
+  const local = (e: PointerEvent) => { const sz = cv.getBoundingClientRect().width || W; return { x: (e.offsetX * (W / sz) - CX) / K, y: (e.offsetY * (W / sz) - CY) / K }; };
   cv.onpointerdown = e => {
     const p = local(e); let hit = -1;
     for (let i = deco.length - 1; i >= 0; i--) { const d = deco[i], rr = 24 * d[3] / 100; if (Math.abs(p.x - d[1]) < rr && Math.abs(p.y - d[2]) < rr && !(d[5] & 2 && hit >= 0)) { hit = i; if (!(d[5] & 2)) break; } }

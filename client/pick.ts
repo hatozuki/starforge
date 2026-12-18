@@ -62,7 +62,7 @@ function startDrag(def: string, loc: Loc, slot: Slot | undefined, x: number, y: 
 }
 function moveDrag(x: number, y: number) {
   if (!drag) return;
-  const P = toApp(x, y); drag.ghost.style.left = P.x + 'px'; drag.ghost.style.top = P.y + 'px';
+  const P = toApp(x, y), z = uz(); drag.ghost.style.left = P.x / z + 'px'; drag.ghost.style.top = P.y / z + 'px';
   const { cell, zone } = dropAt(x, y), over = cell?.dataset.loc === 'equip' ? cell : zone;
   if (over !== drag.over) { drag.over?.classList.remove('dragover'); over?.classList.add('dragover'); drag.over = over; }
 }
@@ -239,6 +239,8 @@ export function paint() {
 let lastPickKey = '';
 /* ---------- 詳細カードは好きな場所へ動かせる（動かした場所をずっと使う） ---------- */
 const POS_KEY = 'sf_pickinfo';
+/** 画面（UI）を縮めている倍率（PC版の見た目の時。指の位置を画面の中の位置に直すのに使う） */
+const uz = () => Number(document.body.style.zoom) || 1;
 const rotated = () => document.documentElement.classList.contains('rot');
 const toApp = (x: number, y: number) => (rotated() ? { x: y, y: viewSize()[0] - x } : { x, y });
 function savedPos(): { x: number; y: number } | null { try { return JSON.parse(localStorage.getItem(POS_KEY) || 'null'); } catch { return null; } }
@@ -256,7 +258,7 @@ function dragInfo(c: HTMLElement) {
     c.classList.add('dragging');
     const mv = (ev: PointerEvent) => {
       if (ev.pointerId !== e.pointerId) return; const p = toApp(ev.clientX, ev.clientY);
-      const x = Math.max(0, Math.min(W - c.offsetWidth, l0 + p.x - s0.x)), y = Math.max(0, Math.min(H - 40, t0 + p.y - s0.y));
+      const z = uz(), x = Math.max(0, Math.min(W - c.offsetWidth, l0 + (p.x - s0.x) / z)), y = Math.max(0, Math.min(H - 40, t0 + (p.y - s0.y) / z));
       c.style.right = 'auto'; c.style.left = `${x}px`; c.style.top = `${y}px`;
     };
     const up = (ev: PointerEvent) => {

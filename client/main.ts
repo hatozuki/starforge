@@ -67,16 +67,25 @@ function renderRes() {
   return Math.max(1, Math.min(dpr, cap) - resDrop * 0.25);
 }
 let RES = renderRes();
+/** 画面（UI）を縮めている倍率（PC版の見た目の時） */
+export let uiZoom = 1;
 function applyOrientation() {
   const [vw, vh] = viewSize();
   rotated = TOUCH && vh > vw;
   const W = rotated ? vh : vw, H = rotated ? vw : vh;
   document.documentElement.classList.toggle('rot', rotated);
   const b = document.body.style;
-  if (rotated) { b.width = W + 'px'; b.height = H + 'px'; b.transform = `translate(${vw}px,0) rotate(90deg)`; }
-  else if (TOUCH) { b.width = W + 'px'; b.height = H + 'px'; b.transform = ''; }   // 横持ちでも、端の補正（trim）の分を反映する
+  // 「PC版の見た目」: 画面（メニュー・HUD）を PC と同じ設計のまま縮めて表示する。
+  // 文字がつぶれず、ボタンが押しにくくならない所（0.72倍）より小さくはしない。ゲームの絵とタッチ操作は縮めない
+  const UZ = TOUCH && settings.hud.pcui ? Math.max(0.72, Math.min(1, H / 680, W / 1240)) : 1;
+  b.zoom = UZ === 1 ? '' : String(UZ);
+  for (const id of ['game', 'touch', 'touchR', 'stickL', 'tact', 'aimRing']) { const e = document.getElementById(id); if (e) e.style.zoom = UZ === 1 ? '' : String(1 / UZ); }
+  if (rotated) { b.width = W / UZ + 'px'; b.height = H / UZ + 'px'; b.transform = `translate(${vw / UZ}px,0) rotate(90deg)`; }
+  else if (TOUCH) { b.width = W / UZ + 'px'; b.height = H / UZ + 'px'; b.transform = ''; }   // 横持ちでも、端の補正（trim）の分を反映する
   else { b.width = b.height = b.transform = ''; }
-  document.documentElement.style.setProperty('--vw', W / 100 + 'px'); document.documentElement.style.setProperty('--vh', H / 100 + 'px');
+  document.documentElement.style.setProperty('--vw', W / UZ / 100 + 'px'); document.documentElement.style.setProperty('--vh', H / UZ / 100 + 'px');
+  document.documentElement.style.setProperty('--rvw', W / 100 + 'px'); document.documentElement.style.setProperty('--rvh', H / 100 + 'px');
+  uiZoom = UZ;
   document.body.classList.toggle('phone', TOUCH && H <= 520 && !settings.hud.pcui);   // 小さい画面はスマホ用の見た目（設定で PC版の見た目にもできる）
   document.body.classList.toggle('pcui', TOUCH && settings.hud.pcui);
   RES = renderRes();
