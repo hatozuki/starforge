@@ -50,7 +50,7 @@ function defaults(): Settings {
     gfx: { preset: touchDev ? 'mid' : 'high', ...PRESETS[touchDev ? 'mid' : 'high'], vignette: true, names: true } as Settings['gfx'],
     snd: { master: 80, bgm: 60, sfx: 80, ui: 60, mute: false, bgPause: true, music: true, vibrate: true },
     keys: { ...DEFAULT_KEYS },
-    touch: { layout: JSON.parse(JSON.stringify(DEFAULT_LAYOUT)), opacity: 0.9, autoAim: true, stickFloat: true, combos: [0, 0], hideMerged: false },
+    touch: { layout: JSON.parse(JSON.stringify(DEFAULT_LAYOUT)), opacity: 0.9, autoAim: true, stickFloat: true, combos: [0, 0], hideMerged: true },
     hud: { scale: 100, radar: 100, ping: true, coords: true, feed: true, trim: 0 },
     ctl: { move: 'tank', touchMove: 'smart', autoFire: 'off', autoLast: 'sight', fire: { ...DEFAULT_FIRE } },
   };
@@ -60,7 +60,7 @@ function load(): Settings {
   try {
     const s = JSON.parse(localStorage.getItem('sf_settings') || '{}');
     for (const k of Object.keys(d) as (keyof Settings)[]) if (s[k] && typeof s[k] === 'object') Object.assign(d[k], s[k]);
-    d.keys = { ...DEFAULT_KEYS, ...d.keys }; d.touch.layout = { ...JSON.parse(JSON.stringify(DEFAULT_LAYOUT)), ...d.touch.layout }; d.touch.combos = Array.isArray(d.touch.combos) ? [0, 1].map(i => (Number(d.touch.combos[i]) | 0) & 7) : [0, 0]; d.touch.hideMerged = !!d.touch.hideMerged;
+    d.keys = { ...DEFAULT_KEYS, ...d.keys }; d.touch.layout = { ...JSON.parse(JSON.stringify(DEFAULT_LAYOUT)), ...d.touch.layout }; d.touch.combos = Array.isArray(d.touch.combos) ? [0, 1].map(i => (Number(d.touch.combos[i]) | 0) & 7) : [0, 0]; d.touch.hideMerged = (s.touch?.hm2 ? !!d.touch.hideMerged : true); (d.touch as any).hm2 = 1;   // 統合した武器の元のボタンは、初めは隠す（統合ボタンと重なって見えないように）
     if (!['tank', 'dir', 'steer'].includes(d.ctl.move)) d.ctl.move = 'steer';   // なくした「マウス照準」を選んでいた人は、似ている「マウス操作」へ
     const F = (d.ctl.fire ?? {}) as Partial<PcFire>; d.ctl.fire = { ...DEFAULT_FIRE }; for (const k of Object.keys(DEFAULT_FIRE) as (keyof PcFire)[]) if (Number.isInteger(F[k])) d.ctl.fire[k] = (F[k]! | 0) & 7;
   } catch { /* 壊れていたら初期値 */ }
