@@ -109,7 +109,7 @@ $('#tReg').onclick = () => { openSettings('reg'); setTimeout(() => ($<HTMLInputE
 setupAccount({ inGame: () => !!game, start: () => { lockLandscape(); closeSettings(); $('#lstatus').textContent = '接続中…'; wantOnline = true; connect(); }, go: p => goSettings(p) });
 if (location.hostname === 'localhost') (window as any).__S = S;   // 開発中の確認用
 if (TOUCH) setupTouchScroll(toApp);   // スマホのスクロールは自前で（画面を回していても指どおりに動く）
-{ const lv = $('#lvRow'); let down = 0;   // 左上のレベルを押すと、レベル・実績の画面（スマホで click が出ないことがあるので、押して離したら開く）
+{ const lv = document.querySelector('#hudL .p') as HTMLElement; let down = 0;   // 左上の機体情報（HP・レベル・シールドなどの枠）のどこを押しても、レベル・実績の画面（スマホで click が出ないことがあるので、押して離したら開く）
   lv.addEventListener('pointerdown', e => { e.stopPropagation(); down = performance.now(); });
   lv.addEventListener('pointerup', e => { e.stopPropagation(); if (performance.now() - down < 800) openSettings('grow'); }); }
 setupSettings({ inGame: () => !!game, news: () => openNews(), skin: id => S.send({ t: 'act', k: 'skin', id }) });
@@ -394,11 +394,12 @@ function useKind(kind: keyof typeof USE_KINDS) {
 let useKey = '';
 function renderUseBar() {
   const bar = $('#useBar'), K = settings.keys, list = (Object.keys(USE_KINDS) as (keyof typeof USE_KINDS)[]).map(k => [k, USE_KINDS[k].reduce((a, d) => a + haveUse(d), 0)] as const).filter(([, n]) => n > 0);
-  const key = list.map(([k, n]) => k + n).join(',') + (S.you?.alive ? '' : 'x');
+  const uc = S.you?.uc, safe = !!S.you?.safe && S.layout.kind === 'space', left = (k: string) => (safe || !uc ? null : k === 'heal' ? uc[0] : k === 'fuel' ? uc[1] : null);   // 拠点の外で使える残り回数
+  const key = list.map(([k, n]) => k + n + ':' + left(k)).join(',') + (S.you?.alive ? '' : 'x');
   if (key === useKey) return; useKey = key;
   bar.classList.toggle('hide', !list.length || !S.you?.alive);
   const KEY = { heal: K.useHeal, fuel: K.useFuel, shield: K.useShield, energy: K.useEnergy }, JA = { heal: '修理', fuel: '燃料', shield: 'シールド', energy: 'エネルギー' };
-  bar.replaceChildren(...list.map(([k, n]) => { const d = USE_KINDS[k][0]; return el('button', { onclick: () => useKind(k), title: itemName(d) }, el('img', { src: icon(d, itemName(d)), alt: '' }), el('b', {}, String(n)), el('span', {}, JA[k]), TOUCH ? null : el('kbd', {}, keyName(KEY[k]))); }));
+  bar.replaceChildren(...list.map(([k, n]) => { const d = USE_KINDS[k][0]; return el('button', { class: left(k) === 0 ? 'cd' : '', onclick: () => useKind(k), title: left(k) === null ? itemName(d) : `${itemName(d)}（拠点の外であと${left(k)}回）` }, el('img', { src: icon(d, itemName(d)), alt: '' }), el('b', {}, String(n)), el('span', {}, left(k) === null ? JA[k] : `${JA[k]} 残${left(k)}`), TOUCH ? null : el('kbd', {}, keyName(KEY[k]))); }));
 }
 /** 撃墜ログ: 右上に流れる表示（最新5件）と、参加者一覧で見返せる記録（最新50件） */
 function killFeed(e: Extract<GameEvent, { k: 'kf' }>) {

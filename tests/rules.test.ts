@@ -697,7 +697,12 @@ assert.equal((await import('../server/rules.json', { with: { type: 'json' } })).
   place(F, st.x + 9000, st.y + 6000); F.alive = true; F.hp = 50; F.cargo = { repair_kit: 2 }; F.fight = 8; F.useCd = {};
   assert.throws(() => w.useItem(F, 'repair_kit'), /戦闘中/); assert.equal(F.hp, 50);
   F.fight = 0; F.combat = 0; w.useItem(F, 'repair_kit'); assert.ok(F.hp > 50);
-  ok('戦闘中（攻撃した・受けたあと8秒）は回復・燃料補給できない'); }
+  ok('戦闘中（攻撃した・受けたあと8秒）は回復・燃料補給できない');
+  F.cargo = { repair_kit: 5 }; F.uses = { heal: 0, fuel: 0 };
+  for (let k = 0; k < 4; k++) { F.hp = 10; F.useCd = {}; F.fight = 0; F.combat = 0; try { w.useItem(F, 'repair_kit'); } catch { /* 4回目は断られる */ } }
+  assert.equal(F.cargo.repair_kit, 2, '拠点の外で4回使えた'); assert.throws(() => { F.useCd = {}; w.useItem(F, 'repair_kit'); }, /3回まで/);
+  place(F, st.x + 50, st.y); hold(F); w.step(); assert.equal(F.uses!.heal, 0, '拠点に戻っても回数が戻らない');
+  ok('修理キット・燃料缶は拠点の外で3回まで、拠点に戻ると戻る'); }
 // --- カスタム増設ユニット ---
 { const X = w.join(conn('x'), undefined, undefined, 'ぞうせつ', 'red', 'arrow'), eqa = (def: string, slot?: string) => { last('x', 'toast'); w.act(X, { t: 'act', k: 'equip', def, slot } as any); };
   X.cargo = { cus_expand: 2, cus_amp: 1, cus_regen: 1 }; X.equip = { ...X.equip, cusL: undefined, cusR: undefined, cusL1: undefined } as any; (w as any).recalc(X);

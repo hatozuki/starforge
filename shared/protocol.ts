@@ -40,6 +40,7 @@ export interface YouState {
   alive: 0 | 1; rs: number; safe: 0 | 1; docked: 0 | 1; /** 放置中で無敵 */ afk?: 0 | 1; /** ミシックの進化段階 1〜3 */ stg?: number; /** シールド [残り, 最大, 割れている, 回復まで秒] */ sh?: [number, number, 0 | 1, number]; inv: number; cb: number; stun: number; /** 武器ボタンごとの残りの待ち時間(秒) */ wcd: number[];
   /** まとめて回収できる物が近くにある */ lt?: number;
   /** ワープをためている残り秒 */ wc?: number;
+  /** 拠点の外であと何回使えるか [修理キット, 燃料缶] */ uc?: [number, number];
   /** セーフティにいる時だけ: 透明化までの秒数（0=透明化中） */ ck?: number;
   cargo: Cargo; ammo: Cargo; safeHold: Cargo; near: string; /** いる施設（拠点の中） */ fac: string; ar?: { s0: number; s1: number; left: number; goal: number };
 }

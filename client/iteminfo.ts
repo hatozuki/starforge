@@ -109,6 +109,7 @@ export function effectLines(it: ItemDef): string[] {
     L.push(u.kind === 'heal' ? (u.amount >= 999 ? 'HPを全回復する' : `HPを${u.amount}回復する`) : u.kind === 'fuel' ? `燃料を${u.amount}%補給する（積んでいる燃料の量まで）` : u.kind === 'shield' ? '割れたバリアも含めて、バリアをすぐ全回復する' : 'ブーストのエネルギーを満タンにする');
     L.push(`使い方: 持ち物で選んで「使う」、または画面の使うボタン（PCは1〜4キー）。${u.kind === 'heal' ? '使ったあと6秒' : '使ったあと3秒'}は同じ種類を使えない`);
     if (u.kind !== 'energy') L.push('戦闘中（攻撃した・受けたあと8秒）は使えない');
+    if (u.kind === 'heal' || u.kind === 'fuel') L.push(`拠点の外では${u.kind === 'heal' ? '修理キット' : '燃料缶'}は3回まで（大小あわせて）。拠点に戻ると回数が戻る`);
     L.push('戦利品・物資保管庫・メモリーバンクのどれに入っていても使える');
   } else if (isAmmo(it.id)) {
     const users = Object.values(ITEMS).filter(x => x.stats?.ammo === it.id).map(x => x.name);

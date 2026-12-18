@@ -22,7 +22,7 @@ export interface Conn { send(m: ServerMsg): void; close(): void; busy?(): boolea
 /** 自分の状態のうち、あまり変わらない物（変わった時だけ送る） */
 /** セーフティにこの秒数いると透明化 */
 const CLOAK_SEC = 60;
-const SLOW_YOU = ['ck', 'lost', 'stg', 'sh', 'afk', 'wcd', 'cargo', 'ammo', 'safeHold', 'near', 'fac', 'safe', 'docked', 'alive', 'rs', 'inv', 'cb', 'stun', 'ar', 'hp'];
+const SLOW_YOU = ['uc', 'ck', 'lost', 'stg', 'sh', 'afk', 'wcd', 'cargo', 'ammo', 'safeHold', 'near', 'fac', 'safe', 'docked', 'alive', 'rs', 'inv', 'cb', 'stun', 'ar', 'hp'];
 /** 敵の位置を覚えておくtick数（約0.5秒。ラグの補正はここまで） */
 const HIST = 24;   // 過去の位置を覚えるティック数（0.8秒。遅い回線でも巻き戻せる）
 /** 入力が途切れたとき、その機体の計算を待つ最大tick数（200ミリ秒） */
@@ -32,7 +32,7 @@ export interface Player extends ShipState {
   hp: number; inv: number; alive: boolean; rs: number; wcd: Record<string, number>; flareCd: number; stun: number;
   cargo: Cargo; ammo: Cargo; safe: Cargo; equip: Equip; st: ShipStats; home: number; docked: boolean; fac: FacKind | ''; openBox: number; fuelLoad: number;
   inputs: Input[]; last: Input; ack: number; combat: number; conn: Conn | null; dcAt: number; ev: GameEvent[];
-  knownB: Set<number>; knownP: Set<number>; team: number; saveT: number; chatT: number; warnT: number; lastHitBy: number; credit: number; starve: number; owed?: number; idle?: number; rttMs?: number; bp?: number; /** 撃墜された時に残ったロストボックス（ドロップ品） */ lost?: { room: Room; id: number; x: number; y: number; exp: number; d: number }; pdCd?: number; autoT?: number; magT?: number; useCd?: Record<string, number>; openDrop?: number; /** 直してもらう必要がある名前・ID（あれば遊べない） */ fix?: { name?: string; id?: string }; renameT?: number; /** レベル・選んだスキン（輝く個体か）・出撃してからの撃墜数（ミシックの進化） */ lvl?: number; skin?: number; shiny?: boolean; streak?: number; /** シールドの残り（undefined=満タン）・割れているか・最後に攻撃を受けた時刻 */ sh?: number; shBroke?: boolean; hitAt?: number; token?: string; lagMs?: number; /** セーフティに入った時刻・透明化しているか */ safeIn?: number; cloak?: boolean; /** ワープ: ためている残り秒・前にブーストを押していたか・次に使えるまで */ /** 戦闘中（攻撃した・受けた）の残り秒。この間は回復・燃料補給ができない */ fight?: number; /** 過去の位置（弾の当たり判定の巻き戻し用） */ tr?: Float32Array; warpT?: number; warpEnd?: number; wbp?: number; warpCd?: number;
+  knownB: Set<number>; knownP: Set<number>; team: number; saveT: number; chatT: number; warnT: number; lastHitBy: number; credit: number; starve: number; owed?: number; idle?: number; rttMs?: number; bp?: number; /** 撃墜された時に残ったロストボックス（ドロップ品） */ lost?: { room: Room; id: number; x: number; y: number; exp: number; d: number }; pdCd?: number; autoT?: number; magT?: number; useCd?: Record<string, number>; openDrop?: number; /** 直してもらう必要がある名前・ID（あれば遊べない） */ fix?: { name?: string; id?: string }; renameT?: number; /** レベル・選んだスキン（輝く個体か）・出撃してからの撃墜数（ミシックの進化） */ lvl?: number; skin?: number; shiny?: boolean; streak?: number; /** シールドの残り（undefined=満タン）・割れているか・最後に攻撃を受けた時刻 */ sh?: number; shBroke?: boolean; hitAt?: number; token?: string; lagMs?: number; /** セーフティに入った時刻・透明化しているか */ safeIn?: number; cloak?: boolean; /** ワープ: ためている残り秒・前にブーストを押していたか・次に使えるまで */ /** 戦闘中（攻撃した・受けた）の残り秒。この間は回復・燃料補給ができない */ fight?: number; /** 拠点の外で使った回数（修理キット・燃料缶）。拠点に戻ると0 */ uses?: { heal: number; fuel: number }; /** 過去の位置（弾の当たり判定の巻き戻し用） */ tr?: Float32Array; warpT?: number; warpEnd?: number; wbp?: number; warpCd?: number;
   /** 前回その人に送った中身（変わっていない物は送らない） */ sentE?: Map<number, string>; sentY?: Record<string, string>; snapN?: number;
 }
 /** lag = 撃った人の画面の遅れ（tick）。敵には、その人の画面に見えていた位置でも当たる（ラグの補正） */
@@ -52,6 +52,8 @@ const BOX_R = 46;
 /** 保管箱の番号はDBの番号なので、ほかの実体の番号と重ならないようにずらして送る */
 const BOX_ENT = 1_000_000_000;
 /** 敵が落とす部品の候補 */
+/** 拠点の外で使える回数（修理キット・燃料缶それぞれ） */
+const USE_LIMIT = 3;
 /** 攻撃した・受けたあと、回復・燃料補給・施設が使えない秒 */
 const FIGHT_SEC = 8;
 const fightLeft = (p: Player) => Math.max(p.combat, p.fight ?? 0);
@@ -941,6 +943,8 @@ export class World {
     if ((cd[u.kind] ?? 0) > now) throw new Refuse(`まだ使えません（あと${Math.ceil(((cd[u.kind] ?? 0) - now) / 1000)}秒）`);
     const from = (['safe', 'cargo', 'ammo'] as const).find(l => ((l === 'safe' ? p.safe : l === 'cargo' ? p.cargo : p.ammo)[def] ?? 0) > 0);
     if (!from) throw new Refuse(`${it.name}を持っていません`);
+    const outside = !(p.room === this.space && safeAt(p.x, p.y)), lim = u.kind === 'heal' || u.kind === 'fuel' ? u.kind : null, uses = (p.uses ??= { heal: 0, fuel: 0 });
+    if (lim && outside && uses[lim] >= USE_LIMIT) throw new Refuse(`${lim === 'heal' ? '修理キット' : '燃料缶'}は拠点の外では${USE_LIMIT}回までです。拠点に戻ると、また使えます`);
     if (u.kind !== 'energy' && inFight(p)) throw new Refuse(`戦闘中は${u.kind === 'fuel' ? '燃料補給' : '回復'}できません（あと${Math.ceil(fightLeft(p))}秒）`);
     if (u.kind === 'heal') { if (p.hp >= p.st.hp) throw new Refuse('HPは満タンです'); p.hp = Math.min(p.st.hp, p.hp + u.amount); }
     else if (u.kind === 'fuel') { if (p.fuel >= p.fuelLoad - 0.5) throw new Refuse(`燃料は積んでいる量（${p.fuelLoad}%）まで入っています`); p.fuel = Math.min(p.fuelLoad, p.fuel + u.amount); }
@@ -950,6 +954,7 @@ export class World {
     c[def]--; if (!c[def]) delete c[def];
     this.store.setLoc(p.acc, from, c); this.store.log(p.acc, def, 1, from, 'use', 'use');
     cd[u.kind] = now + (u.kind === 'heal' ? 6000 : 3000);
+    if (lim && outside) uses[lim]++;
     this.recalc(p);
     if (u.kind === 'heal') this.near(p.room, p, { k: 'heal', x: Math.round(p.x), y: Math.round(p.y), id: p.id });
     this.toast(p, `${it.name}を使った`);
@@ -1015,6 +1020,7 @@ export class World {
     const canFire = !safe && p.stun <= 0 && !(room.match?.over);
     // セーフティに CLOAK_SEC 秒いると透明化（ほかの人の画面から消える）。出た瞬間に解除
     if (safe && p.alive) p.safeIn ??= now; else p.safeIn = undefined;
+    if (safe && p.uses && (p.uses.heal || p.uses.fuel)) p.uses = { heal: 0, fuel: 0 };   // 拠点に戻ると、修理キット・燃料缶の回数が戻る
     p.cloak = p.safeIn !== undefined && now - p.safeIn >= CLOAK_SEC * 1000;
     for (const k in p.wcd) p.wcd[k] = Math.max(0, p.wcd[k] - DT);
     // 武器の種類ごとにボタンが1つ。押されたボタンの武器を、付けている枠からそれぞれ撃つ
@@ -1589,6 +1595,7 @@ export class World {
           hp: Math.ceil(p.hp), alive: p.alive ? 1 : 0, rs: +p.rs.toFixed(1), safe: room === this.space && safeAt(p.x, p.y) ? 1 : 0,
           docked: p.docked ? 1 : 0, afk: afk(p) ? 1 : 0, stg: isMythic(p.skin) ? stageOf(p.streak ?? 0) : 1,
           sh: [Math.ceil(Math.min(p.sh ?? p.st.shield, p.st.shield)), p.st.shield, p.shBroke ? 1 : 0, p.sh === undefined ? 0 : Math.max(0, Math.ceil(SHIELD_REGEN_SEC - (Date.now() - (p.hitAt ?? 0)) / 1000))], inv: +p.inv.toFixed(1), cb: +fightLeft(p).toFixed(1), stun: +p.stun.toFixed(1), wcd: weaponGroups(p.equip).map(g => +Math.max(...g.slots.map(s => p.wcd[s] ?? 0)).toFixed(1)),
+          uc: [USE_LIMIT - (p.uses?.heal ?? 0), USE_LIMIT - (p.uses?.fuel ?? 0)],
           wc: p.warpT ? Math.round(p.warpT * 100) / 100 : 0,
           ck: p.safeIn === undefined ? undefined : p.cloak ? 0 : Math.ceil(CLOAK_SEC - (Date.now() - p.safeIn) / 1000),
           cargo: p.cargo, ammo: p.ammo, safeHold: p.safe, near: this.nearHint(p), lt: this.canLootAll(p) ? 1 : 0, fac: p.fac, lost: this.lostOf(p),
