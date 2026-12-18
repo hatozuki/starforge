@@ -497,6 +497,11 @@ assert.equal((await import('../server/rules.json', { with: { type: 'json' } })).
   assert.ok(store.skinsOf(A.acc).includes(LEVEL_SKINS[0])); ok('レベル5ごとにスキンがもらえる');
   assert.ok(shipStats({}, L.lv).hp > hp0 && shipStats({}, L.lv).hp - hp0 <= Math.ceil(L.lv * 0.3)); assert.ok(shipStats({}, L.lv).fuelEff > 1 && shipStats({}, L.lv).fuelEff < 1.2);
   ok('レベルで基礎体力と燃料のもちがほんの少しだけ上がる');
+  { // 自己修復ナノマシン: 戦闘中は回復せず、戦闘が終わると毎秒回復する
+    const eq0 = { ...A.equip }; A.equip = { ...A.equip, cusL: 'cus_regen' }; (w as any).recalc(A);
+    A.hp = A.st.hp - 50; A.fight = 3; for (let i = 0; i < 30; i++) w.step(); assert.equal(Math.round(A.hp), Math.round(A.st.hp - 50), '戦闘中に回復した');
+    A.fight = 0; const h0 = A.hp; for (let i = 0; i < 60; i++) w.step(); assert.ok(A.hp > h0 + 3, `回復しない ${h0}→${A.hp}`);
+    A.equip = eq0; (w as any).recalc(A); A.hp = A.st.hp; ok('自己修復ナノマシンは戦闘が終わるとHPを毎秒回復する（戦闘中は止まる）'); }
   assert.ok(store.achievedOf(A.acc).includes('lv_10')); assert.ok(store.skinsOf(A.acc).includes(ACHIEVEMENTS.find(x => x.id === 'lv_10')!.skin)); ok('実績（レベル10）を達成すると専用スキンがもらえる');
   // スキンを選ぶ
   const own = store.skinsOf(A.acc)[0]; w.act(A, { t: 'act', k: 'skin', id: own } as any); assert.equal(store.skinSel(A.acc), own); assert.equal(A.skin, own);

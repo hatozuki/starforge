@@ -984,8 +984,8 @@ export class World {
         }
       }
     }
-    // 自己修復: 5秒攻撃を受けていなければ少しずつ回復
-    if (st.regen && p.hp < st.hp && !inFight(p))   // 戦闘が終わってから回復 p.hp = Math.min(st.hp, p.hp + st.regen * DT);
+    // 自己修復: 戦闘が終わったら（攻撃した・受けたから8秒）少しずつ回復
+    if (st.regen && p.hp < st.hp && !inFight(p)) p.hp = Math.min(st.hp, p.hp + st.regen * DT);
     // 回収マグネット: 0.5秒ごとに近くのドロップ品を回収
     if (st.magnet && (p.magT = (p.magT ?? 0) - DT) <= 0) {
       p.magT = 0.5;

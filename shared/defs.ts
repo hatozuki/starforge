@@ -190,7 +190,7 @@ export const ITEMS: Record<string, ItemDef> = {
   booster_blink: { id: 'booster_blink', name: 'ブリンクドライブ', weight: PART_KG, price: 230, part: 'booster', desc: 'ブーストを押すと、進んでいる方向へ一瞬で飛び出す（エネルギー40。Nova Drift のブリンク）', stats: { dash: 1300 } },
   // ===== 追加のカスタム部品 =====
   cus_turret: { id: 'cus_turret', name: '自動砲塔', weight: PART_KG, price: 180, part: 'cus', desc: '近くの敵を自動で撃つ小さな砲塔（Diep.io のオート砲・Starsector の自動砲台）', stats: { autoDmg: 6, autoCd: 0.5, autoRange: 600 } },
-  cus_regen: { id: 'cus_regen', name: '自己修復ナノマシン', weight: PART_KG, price: 170, part: 'cus', desc: '5秒攻撃を受けていないとHPが毎秒3回復（Everspace のナノボット）', stats: { regen: 3 } },
+  cus_regen: { id: 'cus_regen', name: '自己修復ナノマシン', weight: PART_KG, price: 170, part: 'cus', desc: '戦闘が終わると（攻撃した・受けたから8秒）HPが毎秒3回復（Everspace のナノボット）', stats: { regen: 3 } },
   cus_magnet: { id: 'cus_magnet', name: '回収マグネット', weight: PART_KG, price: 120, part: 'cus', desc: '近く（220）のドロップ品を自動で回収（Everspace 2 のトラクタービーム）', stats: { magnet: 220 } },
   cus_amp: { id: 'cus_amp', name: '火力増幅器', weight: PART_KG, price: 160, part: 'cus', desc: '全武器の威力×1.15', stats: { dmgMul: 1.15 } },
   cus_overclock: { id: 'cus_overclock', name: '火器オーバークロック', weight: PART_KG, price: 160, part: 'cus', desc: '全武器の連射間隔×0.85（速く撃てる）', stats: { rofMul: 0.85 } },
