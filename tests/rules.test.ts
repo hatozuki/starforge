@@ -403,6 +403,13 @@ assert.ok(B.x > bx + 50, '再接続後、番号1からの操作が受け付け�
   { const dw = [...w.space.wrecks.values()].find(x => x.cargo.scrap === 3 && x.cargo.barrier === 2)!; w.act(A, { t: 'act', k: 'takeAll', id: dw.id }); }
   const got = Object.keys(A.cargo).filter(d => baseOf(d) === 'barrier'); assert.equal(got.length >= 1, true); assert.ok(got.every(d => d.includes('~'))); assert.equal(A.cargo.scrap, 3);
   ok('敵が落とした部品は、開けたときにレアリティと個体値が決まる'); wipe(A); }
+  // まとめて回収: 近くのドロップ品を全部（開かずに）。遠い物は取らない
+  { wipe(A); place(A, st.x + 9000, st.y + 6000); w.space.enemies.clear();
+    (w as any).dropWreck(w.space, A.x + 30, A.y, { scrap: 2 }, 300); (w as any).dropWreck(w.space, A.x - 40, A.y + 20, { alloy: 1 }, 300); (w as any).dropWreck(w.space, A.x + 3000, A.y, { scrap: 7 }, 300);
+    hold(A); w.step(); w.act(A, { t: 'act', k: 'lootAll' });
+    assert.equal(A.cargo.scrap, 2); assert.equal(A.cargo.alloy, 1);
+    assert.ok([...w.space.wrecks.values()].some(x => x.cargo.scrap === 7));
+    ok('まとめて回収で、近くのドロップ品を開かずに全部回収できる（遠い物は残る）'); wipe(A); }
 
 // --- 敵とダンジョンの種類 ---
 { const kinds = new Set<string>(), styles = new Set<string>(); let bad = 0;

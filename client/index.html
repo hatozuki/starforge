@@ -60,6 +60,7 @@ html.rot body{position:fixed;top:0;left:0;transform-origin:0 0}
 #hudB{left:50%;transform:translateX(-50%);bottom:calc(12px + var(--sab));display:flex;gap:8px;pointer-events:auto;z-index:7}
 #hudB button{background:rgba(23,48,77,.9);font-weight:700}
 #actBtn{background:var(--acc)!important;color:#201300;border:0}
+#hudB #lootBtn{background:linear-gradient(180deg,#ffe28a,#ffb547);color:#241500;border-color:#ffd36a;font-weight:800}
 #netmsg{left:50%;transform:translateX(-50%);bottom:calc(64px + var(--sab));color:var(--acc);font-size:13px}
 #chat{position:fixed;left:calc(8px + var(--sal));bottom:calc(64px + var(--sab));z-index:9;width:min(360px,calc(var(--vw) * 60))}
 #chat input{width:100%}
@@ -380,6 +381,7 @@ body.phone .diag .slotw .cell.eq{width:8.75cqw;height:8.75cqw}
 <div id="center" class="hud hide"><div><div class="big" id="cBig"></div><div class="sm" id="cSm"></div></div></div>
 <div id="netmsg" class="hud"></div>
 <div id="hudB" class="hud hide">
+  <button id="lootBtn" class="hide prompt">まとめて回収</button>
   <button id="actBtn" class="hide prompt">調べる</button>
   <button id="facBtn" class="hide pri prompt">施設</button>
 </div>

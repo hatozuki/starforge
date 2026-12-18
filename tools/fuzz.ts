@@ -19,7 +19,7 @@ const defs = Object.keys(ITEMS);
 const LOCS = ['cargo', 'storage', 'safe', 'ammo', 'equip', 'box', 'box:1', 'market', '', 'x'];
 const weird = (): unknown => pick<unknown>([0, 1, -1, 2, 3, 99, 1e9, -1e9, 0.5, -0.5, NaN, Infinity, '1', '', 'a', null, undefined, true, [], {}, [1], { n: 1 }, '__proto__', 'constructor', 'x'.repeat(300)]);
 const num = () => pick<unknown>([1, 2, 5, 10, 0, -1, -100, 0.3, 1e9, NaN, '3', null]);
-const AK = ['enter', 'exit', 'open', 'protect', 'unprotect', 'equip', 'unequip', 'move', 'drop', 'placeBox', 'openBox', 'packBox', 'openDrop', 'takeAll', 'skin', 'rename', 'zzz'];
+const AK = ['enter', 'exit', 'open', 'protect', 'unprotect', 'equip', 'unequip', 'move', 'drop', 'placeBox', 'openBox', 'packBox', 'openDrop', 'takeAll', 'lootAll', 'skin', 'rename', 'zzz'];
 const SK = ['equip', 'unequip', 'craft', 'sell', 'buy', 'list', 'buyl', 'cancel', 'market', 'queue', 'unqueue', 'code', 'move', 'fuel', 'depositAll', 'restock', 'loadSet', 'nameSet', 'saveSet', 'delSet', 'zzz'];
 const msg = () => {
   const m: any = {};

@@ -37,7 +37,7 @@ interface Missile { kind: 6; id: number; x: number; y: number; vx: number; vy: n
 /** t = 敵の種類（shared/enemies.ts の番号）、gr = 使っている装備のレアリティ(0〜4)、cds = 攻撃ごとの待ち時間 */
 interface Enemy { kind: 3; id: number; x: number; y: number; vx: number; vy: number; a: number; hp: number; max: number; cds: number[]; t: number; gr: number; sp: number; blink: number; shielded: boolean; spin: number; lvl: number; hx: number; hy: number; phase: number; stun: number; dungeon?: Dungeon; tr?: Float32Array; }
 /** roll = 敵の落とし物。部品は拾った瞬間にレアリティと個体値が決まる（値が大きいほど良い物が出やすい） */
-interface Wreck { kind: 4; id: number; x: number; y: number; cargo: Cargo; expire: number; noPick?: number; noPickUntil?: number; roll?: number; }
+interface Wreck { kind: 4; id: number; x: number; y: number; cargo: Cargo; expire: number; noPick?: number; noPickUntil?: number; roll?: number; seen?: Set<number>; }
 interface Chest { kind: 7; id: number; x: number; y: number; opened: boolean; loot: Cargo; }
 /** ハザードに置いた保管箱。ほかの人には宇宙施設の残骸に見える。攻撃されると偽装が解け、5分後に中身が残骸として出てくる */
 export interface Box { kind: 8; id: number; acc: number; x: number; y: number; v: number; rot: number; exposedAt: number | null; n: number; }
@@ -261,6 +261,26 @@ export class World {
         if (m.k === 'openDrop') { if (p.openDrop !== w.id) this.progress(p, 'drops'); p.openDrop = w.id; this.sendDrop(p); return; }
         p.openDrop = w.id; w.cargo = this.loot(p, w.cargo); this.dropChanged(room, w);
       } catch (e) { if (e instanceof Refuse) this.toast(p, e.message, false); else { console.error(e); this.toast(p, 'うまくいきませんでした', false); } }
+      this.sendProf(p);
+    } else if (m.k === 'lootAll') {
+      // まとめて回収: 近くのドロップ品と宝箱を、開かずに全部取る（入らない分は残る）
+      let n = 0;
+      for (const c of room.chests.values()) {
+        if (c.opened || d2(p, c) > INTERACT_RADIUS ** 2) continue;
+        c.opened = true; this.progress(p, 'chests'); n++;
+        if (R() < SKIN_DROP.chest) c.loot[skinItem(rollDropSkin(R))] = 1;
+        const left = this.loot(p, c.loot);
+        if (Object.keys(left).length) this.dropWreck(room, c.x + 40, c.y, left);
+        this.near(room, c, { k: 'boom', x: Math.round(c.x), y: Math.round(c.y) });
+      }
+      for (const w of [...room.wrecks.values()]) {
+        if (d2(p, w) > (INTERACT_RADIUS + 80) ** 2) continue;
+        if (w.noPick === p.id && Date.now() < (w.noPickUntil ?? 0)) continue;   // 自分で捨てたばかりの物は拾い直さない
+        this.rollDrop(w); n++;
+        if (!w.seen?.has(p.acc)) { (w.seen ??= new Set()).add(p.acc); this.progress(p, 'drops'); }
+        w.cargo = this.loot(p, w.cargo); this.dropChanged(room, w);
+      }
+      if (!n) this.toast(p, '近くに回収できる物がありません', false);
       this.sendProf(p);
     } else if (m.k === 'placeBox' || m.k === 'openBox' || m.k === 'packBox') {
       try { this.boxAct(p, m); } catch (e) { if (e instanceof Refuse) this.toast(p, e.message, false); else { console.error(e); this.toast(p, 'うまくいきませんでした', false); } }

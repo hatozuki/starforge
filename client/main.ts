@@ -330,6 +330,7 @@ addEventListener('keydown', e => {
   if (c === K.chat) { e.preventDefault(); openChat(); }
   if (c === K.rank) { if (rankOpen()) closeRank(); else openRank(); }
   if (c === K.autoFire) toggleAutoFire();
+  if (c === K.lootAll) lootAll();
   if (e.code === 'Escape') { if (!$('#sheet').classList.contains('hide')) closeSheet(); else { closeMap(); closeMenu(); closeInv(); closeChest(); if (rankOpen()) closeRank(); if (onlineOpen()) closeOnline(); } }
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
@@ -346,6 +347,8 @@ function toggleAutoFire() {
   saveSettings(); sfx('ui_ok');
   feed(C.autoFire === 'off' ? '自動射撃: 切' : `自動射撃: 入（${C.autoFire === 'sight' ? '正面に敵が入ったら撃つ' : '止まると近くの敵を撃つ'}）`, 'ok');
 }
+/** 近くのドロップ品と宝箱を、開かずにまとめて回収 */
+function lootAll() { if (S.you?.alive) { S.send({ t: 'act', k: 'lootAll' }); sfx('ui_ok'); } }
 function interact() {
   const n = S.you?.near ?? ''; if (!n) return;
   const [k, id] = n.split(':');
@@ -368,7 +371,7 @@ $('#gearBtn').onclick = () => openSettings();
 $('#invBtn').onclick = toggleInv; $('#facBtn').onclick = toggleFacility; $('#mapBtn').onclick = () => openMap(mapMe, toApp);
 /** 星図に渡す自分の位置（開いている間ずっと最新を描く） */
 function mapMe() { return { x: me.x, y: me.y, a: me.a }; }
-setupMap(); $('#actBtn').onclick = interact;
+setupMap(); $('#actBtn').onclick = interact; $('#lootBtn').onclick = lootAll;
 (window as any).__openInv = () => { closeMenu(); openInv(); };
 setupChat();
 
@@ -1059,6 +1062,9 @@ setInterval(() => {
   // 近くの「調べる」
   const n = y.near, ab = $('#actBtn');
   if (!layoutEditing()) ab.classList.toggle('hide', !n);
+  const lb = $('#lootBtn'), canLoot = n.startsWith('drop:') || n.startsWith('open:');
+  if (!layoutEditing()) lb.classList.toggle('hide', !canLoot);
+  if (canLoot) { const tx = `まとめて回収${TOUCH ? '' : `（${keyName(settings.keys.lootAll)}）`}`; if (lb.textContent !== tx) lb.textContent = tx; }
   if (n.startsWith('enter:')) { const d = DUNGEONS.find(x => x.id === Number(n.slice(6))), ct = d ? clearedText(d.id) : ''; ab.textContent = `${d ? DUNGEON_LABEL[d.kind] : ''}に入る${ct ? `（${ct}）` : ''}${TOUCH ? '' : `（${keyName(settings.keys.interact)}）`}`; }
   else if (n === 'exit') ab.textContent = `宇宙へ出る${TOUCH ? '' : `（${keyName(settings.keys.interact)}）`}`;
   else if (n.startsWith('open:')) ab.textContent = `宝箱を開ける${TOUCH ? '' : `（${keyName(settings.keys.interact)}）`}`;

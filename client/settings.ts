@@ -1,5 +1,5 @@
 /** 設定の中身（端末に保存）。変えたら onSettings に登録した処理が呼ばれる */
-export type Action = 'up' | 'down' | 'left' | 'right' | 'weapon2' | 'weapon3' | 'boost' | 'interact' | 'facility' | 'inventory' | 'map' | 'chat' | 'rank' | 'autoFire';
+export type Action = 'up' | 'down' | 'left' | 'right' | 'weapon2' | 'weapon3' | 'boost' | 'interact' | 'facility' | 'inventory' | 'map' | 'chat' | 'rank' | 'autoFire' | 'lootAll';
 export type Ctl = 'stick' | 'atk0' | 'atk1' | 'atk2' | 'boost' | 'act';
 export interface Place { x: number; y: number; s: number }
 export interface Settings {
@@ -22,12 +22,12 @@ export type TouchMode = 'smart' | 'tank' | 'twin' | 'tap';
 export type AutoFire = 'off' | 'sight' | 'stop';
 export const ACTION_JA: Record<Action, string> = {
   up: '前進（方向式では上へ）', down: '後退（方向式では下へ）', left: '左に旋回（方向式では左へ）', right: '右に旋回（方向式では右へ）', weapon2: '武器2（右クリックでも）', weapon3: '武器3', boost: 'ブースト',
-  autoFire: '自動射撃の入／切', interact: '入る・開ける・調べる', facility: '拠点の施設を開く', inventory: '持ち物', map: '星図（マップ）', chat: 'チャット', rank: '週間ランキング',
+  autoFire: '自動射撃の入／切', lootAll: '近くのドロップ品・宝箱をまとめて回収', interact: '入る・開ける・調べる', facility: '拠点の施設を開く', inventory: '持ち物', map: '星図（マップ）', chat: 'チャット', rank: '週間ランキング',
 };
 export const CTL_JA: Record<Ctl, string> = { stick: '移動スティック', atk0: '武器1', atk1: '武器2', atk2: '武器3', boost: 'ブースト', act: '調べる・施設' };
 export const DEFAULT_KEYS: Record<Action, string> = {
   up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', weapon2: 'KeyQ', weapon3: 'Space', boost: 'ShiftLeft',
-  autoFire: 'KeyX', interact: 'KeyF', facility: 'KeyC', inventory: 'KeyE', map: 'KeyM', chat: 'Enter', rank: 'KeyR',
+  autoFire: 'KeyX', lootAll: 'KeyG', interact: 'KeyF', facility: 'KeyC', inventory: 'KeyE', map: 'KeyM', chat: 'Enter', rank: 'KeyR',
 };
 /** 画面の横・縦に対する位置（0〜1）と大きさ（1 = 標準） */
 export const DEFAULT_LAYOUT: Record<Ctl, Place> = {
