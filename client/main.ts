@@ -16,7 +16,7 @@ import { $, COLOR_HEX as HEX, S, clearedLeftMin, clearedText, el, lostLeft, minS
 import { ensureTracer, killFx, makeSkinFx, skinGlow, skinKey, skinKeyShiny, warpFx, type SkinFxInst } from './skins';
 import { hasTracer } from '../shared/progress';
 import { COLOR_HEX, KIND_COLOR, closeMap, coord, drawMap, mapOpen, openMap, setWaypoint, setupMap } from './map';
-import { closeMenu, closeSheet, feed, hasUnread, menuOpen, openChat, openMenu, renderMenu, renderNews, setupChat } from './ui';
+import { closeMenu, closeSheet, feed, markUnread, menuOpen, openChat, openMenu, renderMenu, renderNews, setupChat } from './ui';
 import { icon } from './icons';
 import { makeEnemyTextures } from './enemyArt';
 import { closeCodex, codexOpen, openCodex, setEnemyArt, setupCodex } from './codex';
@@ -85,8 +85,13 @@ const swEl = $('#sw');
 for (const c of COLORS) swEl.append(el('button', { type: 'button', 'data-c': c, 'aria-label': c, 'aria-pressed': String(c === myColor), style: `background:#${HEX[c].toString(16).padStart(6, '0')}` }));
 swEl.onclick = e => { const b = (e.target as HTMLElement).closest('button'); if (b?.dataset.c) { myColor = b.dataset.c; store.set('sf_color', myColor); for (const x of swEl.querySelectorAll('button')) x.setAttribute('aria-pressed', String(x.dataset.c === myColor)); } };
 $<HTMLInputElement>('#name').onchange = () => { myName = $<HTMLInputElement>('#name').value.trim().slice(0, 12); store.set('sf_name', myName); };
-if (hasUnread()) $('#bellBtn').classList.add('dot');
-$('#bellBtn').onclick = () => { renderNews(); $('#news').classList.remove('hide'); };
+markUnread();
+const openNews = () => { renderNews(); $('#news').classList.remove('hide'); };
+$('#bellBtn').onclick = openNews; $('#newsBtn').onclick = openNews; $('#newsClose').onclick = () => $('#news').classList.add('hide');
+// 上のボタン: ふだんはよく使う物だけ。「メニュー」を押すと全部出る（何か押すとたたむ）
+const menuFold = (open: boolean) => { $('#menuIcons').classList.toggle('open', open); $('#moreBtn').classList.toggle('on', open); $('#moreBtn').setAttribute('aria-expanded', String(open)); };
+$('#moreBtn').onclick = () => menuFold(!$('#menuIcons').classList.contains('open'));
+$('#menuIcons').addEventListener('click', e => { const b = (e.target as HTMLElement).closest('.mi'); if (b && b.id !== 'moreBtn') setTimeout(() => menuFold(false), 0); });
 $('#codeBtn').onclick = () => S.send({ t: 'st', k: 'code' });
 // 設定・お知らせの開く／閉じるボタン（HTMLに処理を直接書かない＝CSPで外部の処理を止められるように）
 document.addEventListener('click', e => {
@@ -105,7 +110,7 @@ setupAccount({ inGame: () => !!game, start: () => { lockLandscape(); closeSettin
 if (location.hostname === 'localhost') (window as any).__S = S;   // 開発中の確認用
 if (TOUCH) setupTouchScroll(toApp);   // スマホのスクロールは自前で（画面を回していても指どおりに動く）
 $('#lvRow').addEventListener('click', () => openSettings('grow'));   // 左上のレベルを押すと、レベルの進み具合
-setupSettings({ inGame: () => !!game, news: () => { renderNews(); $('#news').classList.remove('hide'); }, skin: id => S.send({ t: 'act', k: 'skin', id }) });
+setupSettings({ inGame: () => !!game, news: () => openNews(), skin: id => S.send({ t: 'act', k: 'skin', id }) });
 setScene('safe');
 let transferCode = '';
 $('#playBtn').onclick = () => {
@@ -337,7 +342,7 @@ addEventListener('keydown', e => {
   if (c === K.autoFire) toggleAutoFire();
   if (c === K.lootAll) lootAll();
   for (const [k, kind] of [['useHeal', 'heal'], ['useFuel', 'fuel'], ['useShield', 'shield'], ['useEnergy', 'energy']] as const) if (c === K[k]) useKind(kind);
-  if (e.code === 'Escape') { if (!$('#sheet').classList.contains('hide')) closeSheet(); else { closeMap(); closeMenu(); closeInv(); closeChest(); if (rankOpen()) closeRank(); if (onlineOpen()) closeOnline(); if (codexOpen()) closeCodex(); } }
+  if (e.code === 'Escape') { if (!$('#sheet').classList.contains('hide')) closeSheet(); else { closeMap(); closeMenu(); closeInv(); closeChest(); if (rankOpen()) closeRank(); if (onlineOpen()) closeOnline(); if (codexOpen()) closeCodex(); $('#news').classList.add('hide'); } }
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.l = mouse.r = false; });

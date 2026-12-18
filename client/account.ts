@@ -101,6 +101,7 @@ export function renderAccount() {
   $('#swLoginP').classList.toggle('hide', g);   // ゲーム中はログインの切り替えはしない
   $('#regGo').textContent = g ? '登録する' : '登録して出撃 ▷';
   document.getElementById('gearBtn')?.classList.toggle('dot', g && !!acct && !acct.loginId);
+  document.getElementById('moreBtn')?.classList.toggle('dot', g && !!acct && !acct.loginId);   // たたんでいる時も見えるように
   if (g) nudge();
   $('#acctInfo').classList.toggle('hide', !g || !acct?.loginId);
   if (lid && !g) { $('#acctLogin').classList.add('hide'); }

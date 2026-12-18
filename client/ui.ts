@@ -15,6 +15,12 @@ export const menuOpen = () => !$('#menu').classList.contains('hide');
  * 運営からのお知らせ（新しい順）。更新のたびに一番上へ足す。d = 日付
  */
 const NEWS: { d: string; t: string; m: string[] }[] = [
+  { d: '2026-12-18', t: 'お知らせボタンとメニューの整理', m: [
+    '上のボタンに「お知らせ」を追加し、確認していないお知らせがあると赤い印が出るようにしました',
+    '上のボタンは、ふだんは持ち物・マップ・チャットだけにして、「メニュー」を押すと全部出るようにしました',
+    'お知らせの画面が崩れる不具合を直し、ランキングや図鑑と同じ大きな画面にしました',
+    'あなたへのお知らせは新しい20件だけ残し、まだ見ていない物に NEW を付けます',
+  ] },
   { d: '2026-12-18', t: '図鑑・ダンジョンごとの素材・武器ボタンの統合', m: [
     'ダンジョンの種類ごとに、宝箱・中の敵が落とす特産素材・ボスの落とし物・出やすい部品が違うようになりました（例: 研究施設はプラズマや量子プロセッサ、軍事施設は魚雷やチタン装甲板）',
     '「図鑑」を追加: ダンジョンごとに何が出るか、敵ごとの落とし物と出る場所を見られます（PCは Bキー）',
@@ -68,21 +74,29 @@ const NEWS: { d: string; t: string; m: string[] }[] = [
 const NEWS_ID = NEWS[0].d + NEWS[0].t;   // 新しいお知らせが来たらベルに印を出す
 const logKey = 'sf_log';
 const readLog = (): { at: number; m: string }[] => { try { return JSON.parse(localStorage.getItem(logKey) || '[]'); } catch { return []; } };
+/** あなたへのお知らせは新しい20件だけ残す（古い物から消す） */
+const LOG_MAX = 20;
 function pushLog(m: string) {
-  try { const l = readLog(); l.unshift({ at: Date.now(), m }); localStorage.setItem(logKey, JSON.stringify(l.slice(0, 150))); localStorage.setItem('sf_unread', '1'); } catch { /* 保存できなくても続ける */ }
-  document.querySelectorAll('.bell').forEach(b => b.classList.add('dot'));
+  try { const l = readLog(); l.unshift({ at: Date.now(), m }); localStorage.setItem(logKey, JSON.stringify(l.slice(0, LOG_MAX))); localStorage.setItem('sf_unread', '1'); } catch { /* 保存できなくても続ける */ }
+  markUnread();
+}
+/** 確認していないお知らせがあれば、お知らせ・メニューのボタンに印を出す */
+export function markUnread() {
+  const on = hasUnread();
+  document.querySelectorAll('.bell').forEach(b => b.classList.toggle('dot', on));
+  for (const id of ['newsBtn', 'moreBtn']) document.getElementById(id)?.classList.toggle('unread', on);
 }
 const fmtDate = (t: number) => new Date(t).toLocaleString('ja-JP', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
 export function renderNews() {
   const box = $('#newsBody'); box.textContent = '';
   box.append(el('h3', {}, '運営からのお知らせ'));
   for (const n of NEWS) box.append(el('div', { class: 'nnews' }, el('div', { class: 'nhead' }, el('time', {}, n.d.replace(/-/g, '/')), el('b', {}, n.t)), el('ul', {}, ...n.m.map(x => el('li', {}, x)))));
-  box.append(el('h3', {}, 'あなたへのお知らせ'));
-  const l = readLog();
+  box.append(el('h3', {}, `あなたへのお知らせ（新しい${LOG_MAX}件）`));
+  const l = readLog().slice(0, LOG_MAX), seenAt = Number(localStorage.getItem('sf_log_seen') || 0);
   if (!l.length) box.append(el('p', { class: 'note' }, 'まだありません。取引所での売買・コロシアムの結果・撃墜・レベルアップ・実績・手に入れたスキンや部品などが、日時つきでここに残ります。'));
-  for (const x of l) box.append(el('div', { class: 'nrow' }, el('time', {}, fmtDate(x.at)), el('span', {}, x.m)));
-  try { localStorage.removeItem('sf_unread'); localStorage.setItem('sf_news_seen', NEWS_ID); } catch { /* 無視 */ }
-  document.querySelectorAll('.bell').forEach(b => b.classList.remove('dot'));
+  for (const x of l) box.append(el('div', { class: 'nrow' + (x.at > seenAt ? ' new' : '') }, el('time', {}, fmtDate(x.at)), el('span', {}, x.m)));
+  try { localStorage.removeItem('sf_unread'); localStorage.setItem('sf_news_seen', NEWS_ID); localStorage.setItem('sf_log_seen', String(Date.now())); if (readLog().length > LOG_MAX) localStorage.setItem(logKey, JSON.stringify(readLog().slice(0, LOG_MAX))); } catch { /* 無視 */ }
+  markUnread();
 }
 export const hasUnread = () => { try { return !!localStorage.getItem('sf_unread') || localStorage.getItem('sf_news_seen') !== NEWS_ID; } catch { return false; } };
 
