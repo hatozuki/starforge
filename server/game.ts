@@ -161,6 +161,7 @@ export class World {
     p.token = acc.token;
     conn.send({ t: 'welcome', id: p.id, token: acc.token, name, color, acc: p.acc });
     conn.send({ t: 'chatlog', list: this.store.chatLog() });   // 24時間分のチャット
+    conn.send({ t: 'dmlog', list: this.store.dmsOf(p.acc) });   // 7日分の個人チャット
     // 名前・ログインIDに使えない言葉があれば、直すまで遊べない
     p.fix = {}; if (badName) p.fix.name = name0; const lid = this.store.acctInfo(p.acc).loginId; if (lid && isNg(lid)) p.fix.id = lid;
     this.sendFix(p);
@@ -191,7 +192,20 @@ export class World {
     const mm = maskNg(m);   // 不適切な言葉は伏字にして残す・配る
     const at = Date.now();
     this.store.addChat(p.acc, p.name, p.lvl ?? 1, mm, at, p.dev ?? 'PC');
-    this.broadcast({ k: 'chat', n: p.name, lv: p.lvl ?? 1, m: mm, at, d: p.dev ?? 'PC' });
+    this.broadcast({ k: 'chat', n: p.name, lv: p.lvl ?? 1, m: mm, at, d: p.dev ?? 'PC', a: p.acc });
+  }
+  /** 個人チャット: 相手（アカウント）を指定して送る。相手がいなくても残しておき、次に来た時に読める */
+  dm(p: Player, toRaw: unknown, raw: unknown) {
+    if (mustFix(p)) return;
+    const to = Number(toRaw); if (!Number.isInteger(to) || to <= 0) return;
+    if (to === p.acc) return this.toast(p, '自分には送れません', false);
+    const now = Date.now(); if (now - p.chatT < 1000) return; p.chatT = now;
+    const m = String(raw ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 80); if (!m) return;
+    const on = [...this.players.values()].find(q => q.acc === to), acc = on ? null : this.store.account(to);
+    const toName = on?.name ?? acc?.name; if (!toName) return this.toast(p, '相手が見つかりません', false);
+    const mm = maskNg(m), row: [number, number, string, number, string, string, string] = [now, p.acc, p.name, to, toName, mm, p.dev ?? 'PC'];
+    this.store.addDm(p.acc, to, p.name, toName, mm, now, p.dev ?? 'PC');
+    for (const q of this.players.values()) if (q.acc === p.acc || q.acc === to) q.conn?.send({ t: 'dm', r: row });
   }
   private devCommand(p: Player, m: string) {
     const [cmd, a, b] = m.slice(1).split(/\s+/);

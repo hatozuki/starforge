@@ -17,7 +17,7 @@ import { makePet, type PetInst } from './pets';
 import { killFx, makeSkinFx, skinGlow, skinKey, skinKeyShiny, warpFx, type SkinFxInst } from './skins';
 import { hasTracer } from '../shared/progress';
 import { COLOR_HEX, KIND_COLOR, shape as dgShape, closeMap, coord, drawMap, mapOpen, openMap, setWaypoint, setupMap } from './map';
-import { addChatLine, setChatLog, closeMenu, closeSheet, feed, markUnread, menuOpen, openChat, openMenu, renderMenu, renderNews, setupChat } from './ui';
+import { addChatLine, addDm, chatOnline, setChatLog, setDmLog, closeMenu, closeSheet, feed, markUnread, menuOpen, openChat, openMenu, renderMenu, renderNews, setupChat } from './ui';
 import { icon } from './icons';
 import { makeEnemyTextures } from './enemyArt';
 import { flareBurst } from './flare';
@@ -197,6 +197,8 @@ let lastEquip = '';
 function onMsg(m: ServerMsg) {
   switch (m.t) {
     case 'chatlog': setChatLog(m.list); break;
+    case 'dmlog': setDmLog(m.list); break;
+    case 'dm': if (addDm(m.r)) { const r = m.r; feed(`[個人] ${r[2]}: ${r[5]}`, 'chat'); sfx('chat'); } break;
     case 'welcome':
       S.myId = m.id; S.name = m.name; S.color = m.color; S.myAcc = m.acc ?? 0; store.set('sf_token', m.token); store.set('sf_name', m.name); store.set('sf_color', m.color); myName = m.name; myColor = m.color; renderAccount(); $<HTMLInputElement>('#name').value = m.name;
       pending.length = 0; snaps.length = 0; havePred = false; clockOff = NaN; entState.clear(); S.you = null;
@@ -230,7 +232,7 @@ function onMsg(m: ServerMsg) {
     case 'made': showMade(m.items, m.dest, m.why); break;
     case 'pings': S.pings = m.list; S.pingsAt = Date.now(); drawMap(); break;
     case 'top': S.top = m.p; break;
-    case 'online': S.online = m.list; renderOnline(); break;
+    case 'online': S.online = m.list; renderOnline(); chatOnline(); break;
     case 'acct': if (m.k === 'changeId') fixAcct(m.ok !== false, m.m ?? ''); onAcct(m, () => { store.set('sf_token', ''); try { localStorage.removeItem('sf_lid'); } catch { /* なし */ } setTimeout(() => location.reload(), 900); }); break;
     case 'rank': S.rank = m; renderRank(); break;
     case 'toast': feed(m.m, m.ok ? 'ok' : 'bad'); if (!m.m.startsWith('製作')) sfx(m.ok ? (m.m.includes('クレジット') ? 'coin' : 'ui_ok') : 'ui_error');   // 製作は演出の方で鳴らす
@@ -1159,7 +1161,7 @@ class Space extends Phaser.Scene {
         if (e.id === S.myId) { sfx('ui_ok', { rate: 0.8 }); banner(`LEVEL UP!`, `レベル ${e.lv}`); vibrate([40, 40, 80]); }
       }
       if (e.k === 'ach') { sfx('ui_ok', { rate: 1.3 }); banner('実績達成', `${e.name}（${e.desc}）`); }
-      if (e.k === 'chat') { feed(`${e.d ? `[${e.d}] ` : ''}${e.lv ? `Lv${e.lv} ` : ''}${e.n}: ${e.m}`, 'chat'); addChatLine(e.at ?? Date.now(), e.n, e.lv ?? 1, e.m, e.d ?? ''); }
+      if (e.k === 'chat') { feed(`${e.d ? `[${e.d}] ` : ''}${e.lv ? `Lv${e.lv} ` : ''}${e.n}: ${e.m}`, 'chat'); addChatLine(e.at ?? Date.now(), e.n, e.lv ?? 1, e.m, e.d ?? '', e.a); }
     }
   }
 }

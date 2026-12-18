@@ -1,6 +1,6 @@
 // 格納庫（出撃準備）・製作・ショップ・取引所・コロシアム・飛行中の積荷パネル・チャット・お知らせ
 import { type Cargo, rarityOdds, CHEST_SLOTS, FUEL_KG, KIND_JA, LOADOUT_SLOTS, RARITY, RARITY_COLOR, SLOTS, SLOT_JA, item, ITEMS, RECIPES, SHOP_ALWAYS, dailyShop, fuelKg, isAmmo, itemName, shipStats, shopPrice } from '../shared/defs';
-import type { ChatRow } from '../shared/protocol';
+import type { ChatRow, DmRow } from '../shared/protocol';
 import { clearPick, paint, setupPick } from './pick';
 import { S, el, stn as st } from './state';
 import { icon } from './icons';
@@ -16,6 +16,12 @@ export const menuOpen = () => !$('#menu').classList.contains('hide');
  * 運営からのお知らせ（新しい順）。更新のたびに一番上へ足す。d = 日付
  */
 const NEWS: { d: string; t: string; m: string[] }[] = [
+  { d: '2026-12-19', t: '個人チャットを追加', m: [
+    'チャットに「公開」と「個人」の切り替えボタンを追加しました。個人チャットは相手を選んで、その人にだけ話せます',
+    '相手は、個人チャットの一覧（●＝いま参加中）から選ぶか、公開チャットの名前を押す、または参加者一覧の 💬 ボタンで選べます',
+    '相手がいない時に送っても残り、次に来た時に読めます（7日分を残します）。まだ読んでいない個人チャットは、チャットボタンの数字がピンクになり、タブに件数が出ます',
+    '最後に個人チャットで話していた場合は、次にチャットを開いた時もその相手との個人チャットが開きます',
+  ] },
   { d: '2026-12-19', t: 'レールガンを大幅に強化（見た目と音）', m: [
     'レールガンは押し続けると0.4秒エネルギーをためてから撃つようになりました。ため中は砲口に光が集まり、稲妻が走り、高くなっていく音が鳴ります',
     '撃つと一瞬で極太の光線が伸び、らせん状の光がほどけながら消えます。砲口と着弾点に衝撃波が出て、重い発射音とともに画面が揺れます（揺れは設定で切れます）。光線は岩や壁で止まります',
@@ -443,32 +449,111 @@ const dayOf = (t: number) => new Date(t).toLocaleDateString('ja-JP', { month: 'n
 /** 端末の札（PC / MO）。記録が古くて分からない時は出さない */
 const devTag = (d?: string) => d === 'PC' || d === 'MO' ? [el('b', { class: 'dvb ' + d.toLowerCase() }, d)] : [];
 function chatRow(r: ChatRow) {
-  return el('div', { class: 'cl' + (r[1] === S.name ? ' me' : '') }, el('time', {}, hhmm(r[0])), ...devTag(r[4]), el('b', { class: 'lvb' }, `Lv${r[2]}`), el('span', { class: 'cn' }, r[1]), el('span', {}, r[3]));
+  const nm = el('span', { class: 'cn' + (r[5] && r[5] !== S.myAcc ? ' lk' : '') }, r[1]);
+  if (r[5] && r[5] !== S.myAcc) { nm.title = `${r[1]} と個人チャット`; nm.onclick = () => dmWith(r[5]!, r[1]); }   // 名前を押すと、その人と個人チャット
+  return el('div', { class: 'cl' + (r[1] === S.name ? ' me' : '') }, el('time', {}, hhmm(r[0])), ...devTag(r[4]), el('b', { class: 'lvb' }, `Lv${r[2]}`), nm, el('span', {}, r[3]));
+}
+// ---- 公開チャットと個人チャット ----
+// mode と相手は端末に覚えておき、次に開いた時も同じ画面を出す
+type ChatMode = 'pub' | 'dm';
+const ls = { get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* 保存できなくても動く */ } } };
+let chatMode: ChatMode = ls.get('sf_chat_mode') === 'dm' ? 'dm' : 'pub';
+let dmTo = Number(ls.get('sf_chat_to')) || 0, dmToName = ls.get('sf_chat_ton') ?? '';
+const dmLines: DmRow[] = [];
+/** 相手ごとの、まだ読んでいない個人チャットの数 */
+const dmUnread = new Map<number, number>();
+const chatOpen = () => !$('#chat').classList.contains('hide');
+const partnerOf = (r: DmRow) => r[1] === S.myAcc ? r[3] : r[1];
+const partnerName = (r: DmRow) => r[1] === S.myAcc ? r[4] : r[2];
+function dmRow(r: DmRow) {
+  const mine = r[1] === S.myAcc;
+  return el('div', { class: 'cl dm' + (mine ? ' me' : '') }, el('time', {}, hhmm(r[0])), ...devTag(r[6]), el('span', { class: 'cn' }, mine ? 'あなた' : r[2]), el('span', {}, r[5]));
+}
+/** 話したことのある相手（新しい順）＋いま参加中の人 */
+function partners() {
+  const m = new Map<number, { name: string; at: number; on: boolean }>();
+  for (const r of dmLines) { const p = partnerOf(r); m.set(p, { name: partnerName(r), at: r[0], on: false }); }
+  for (const o of S.online) if (o[0] !== S.myAcc) { const e = m.get(o[0]); if (e) { e.on = true; e.name = o[1]; } else m.set(o[0], { name: o[1], at: 0, on: true }); }
+  if (dmTo && !m.has(dmTo)) m.set(dmTo, { name: dmToName || '?', at: 0, on: false });
+  return [...m.entries()].sort((a, b) => b[1].at - a[1].at || a[1].name.localeCompare(b[1].name, 'ja'));
+}
+function dmTotal() { let n = 0; for (const v of dmUnread.values()) n += v; return n; }
+function renderChatHead() {
+  $('#chPub').classList.toggle('on', chatMode === 'pub'); $('#chDm').classList.toggle('on', chatMode === 'dm');
+  const n = dmTotal(); $('#chDm').textContent = n ? `個人 (${n})` : '個人';
+  $('#chSub').textContent = chatMode === 'pub' ? '全員に届きます・24時間分を残しています' : '相手にだけ届きます・7日分を残しています';
+  const bar = $('#chDmBar'); bar.classList.toggle('hide', chatMode !== 'dm');
+  const sel = $('#chTo') as HTMLSelectElement; sel.textContent = '';
+  sel.append(el('option', { value: '0' }, '— 話す相手を選ぶ —'));
+  for (const [acc, p] of partners()) { const u = dmUnread.get(acc) ?? 0; const o = el('option', { value: String(acc) }, `${p.on ? '●' : '○'} ${p.name}${u ? `（未読${u}）` : ''}`) as HTMLOptionElement; if (acc === dmTo) o.selected = true; sel.append(o); }
+  ($('#chatIn') as HTMLInputElement).placeholder = chatMode === 'pub' ? 'みんなへのメッセージ（Enterで送信）' : dmTo ? `${dmToName} へのメッセージ（Enterで送信）` : '先に相手を選んでください';
+  ($('#chatIn') as HTMLInputElement).disabled = chatMode === 'dm' && !dmTo;
 }
 function renderChatLog() {
+  renderChatHead();
   const box = $('#chatLog'); box.textContent = ''; let day = '';
-  if (!chatLines.length) box.append(el('p', { class: 'note' }, 'まだ誰も話していません。'));
-  for (const r of chatLines) { const d = dayOf(r[0]); if (d !== day) { day = d; box.append(el('div', { class: 'cday' }, d)); } box.append(chatRow(r)); }
-  box.scrollTop = box.scrollHeight;
+  if (chatMode === 'pub') {
+    if (!chatLines.length) box.append(el('p', { class: 'note' }, 'まだ誰も話していません。'));
+    for (const r of chatLines) { const d = dayOf(r[0]); if (d !== day) { day = d; box.append(el('div', { class: 'cday' }, d)); } box.append(chatRow(r)); }
+  } else {
+    if (!dmTo) box.append(el('p', { class: 'note' }, '上で話す相手を選んでください（●＝いま参加中）。公開チャットの名前を押しても、その人と個人チャットを始められます。'));
+    else {
+      const rows = dmLines.filter(r => partnerOf(r) === dmTo);
+      if (!rows.length) box.append(el('p', { class: 'note' }, `${dmToName} とはまだ話していません。相手がいない時に送っても、次に来た時に読めます。`));
+      for (const r of rows) { const d = dayOf(r[0]); if (d !== day) { day = d; box.append(el('div', { class: 'cday' }, d)); } box.append(dmRow(r)); }
+      dmUnread.delete(dmTo);
+    }
+  }
+  box.scrollTop = box.scrollHeight; chatBadge();
+}
+function setMode(m: ChatMode) { chatMode = m; ls.set('sf_chat_mode', m); renderChatLog(); ($('#chatIn') as HTMLInputElement).focus(); }
+function setPartner(acc: number, name: string) { dmTo = acc; dmToName = name; ls.set('sf_chat_to', String(acc)); ls.set('sf_chat_ton', name); }
+/** その人との個人チャットを開く */
+export function dmWith(acc: number, name: string) {
+  if (!acc || acc === S.myAcc) return;
+  setPartner(acc, name); chatMode = 'dm'; ls.set('sf_chat_mode', 'dm');
+  if (!chatOpen()) openChat(); else { renderChatLog(); ($('#chatIn') as HTMLInputElement).focus(); }
 }
 /** サーバーから届いた24時間分 */
-export function setChatLog(list: ChatRow[]) { chatLines.length = 0; chatLines.push(...list); if (!$('#chat').classList.contains('hide')) renderChatLog(); }
-/** 新しい発言 */
+export function setChatLog(list: ChatRow[]) { chatLines.length = 0; chatLines.push(...list); if (chatOpen() && chatMode === 'pub') renderChatLog(); }
 /** まだ読んでいないチャットの数（チャットの画面を閉じている間に、ほかの人が話した分） */
 let chatUnread = 0;
-function chatBadge() { const b = document.getElementById('chatN'); if (!b) return; b.textContent = chatUnread > 99 ? '99+' : String(chatUnread); b.classList.toggle('hide', !chatUnread); }
-export function addChatLine(at: number, name: string, lv: number, m: string, dev = '') {
-  if ($('#chat').classList.contains('hide') && name !== S.name) { chatUnread++; chatBadge(); }
-  chatLines.push([at, name, lv, m, dev]); const cut = Date.now() - 24 * 3600_000; while (chatLines.length && (chatLines[0][0] < cut || chatLines.length > 500)) chatLines.shift();
-  if ($('#chat').classList.contains('hide')) return;
+function chatBadge() { const b = document.getElementById('chatN'); if (!b) return; const n = chatUnread + dmTotal(); b.textContent = n > 99 ? '99+' : String(n); b.classList.toggle('hide', !n); b.classList.toggle('dmn', dmTotal() > 0); }
+/** 新しい発言 */
+export function addChatLine(at: number, name: string, lv: number, m: string, dev = '', acc?: number) {
+  const seen = chatOpen() && chatMode === 'pub';
+  if (!seen && name !== S.name) { chatUnread++; chatBadge(); }
+  chatLines.push([at, name, lv, m, dev, acc]); const cut = Date.now() - 24 * 3600_000; while (chatLines.length && (chatLines[0][0] < cut || chatLines.length > 500)) chatLines.shift();
+  if (!seen) return;
   const box = $('#chatLog'), atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
   box.querySelector('.note')?.remove();
   const last = chatLines[chatLines.length - 2]; if (!last || dayOf(last[0]) !== dayOf(at)) box.append(el('div', { class: 'cday' }, dayOf(at)));
-  box.append(chatRow([at, name, lv, m, dev])); if (atEnd) box.scrollTop = box.scrollHeight;   // 読み返している時は勝手に下へ動かさない
+  box.append(chatRow([at, name, lv, m, dev, acc])); if (atEnd) box.scrollTop = box.scrollHeight;   // 読み返している時は勝手に下へ動かさない
+}
+/** 個人チャットの記録（入った時に7日分） */
+export function setDmLog(list: DmRow[]) { dmLines.length = 0; dmLines.push(...list); if (chatOpen()) renderChatLog(); }
+/** 個人チャットが届いた（自分が送った物も返ってくる）。戻り値: ほかの人から届いた物か */
+export function addDm(r: DmRow): boolean {
+  dmLines.push(r); while (dmLines.length > 600) dmLines.shift();
+  const p = partnerOf(r), mine = r[1] === S.myAcc;
+  if (!dmTo && !mine) setPartner(p, partnerName(r));   // 相手を選んでいなければ、届いた人を相手にしておく
+  if (p === dmTo) { dmToName = partnerName(r); ls.set('sf_chat_ton', dmToName); }
+  const seen = chatOpen() && chatMode === 'dm' && p === dmTo;
+  if (!mine && !seen) dmUnread.set(p, (dmUnread.get(p) ?? 0) + 1);
+  if (seen) {
+    const box = $('#chatLog'), atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+    box.querySelector('.note')?.remove(); box.append(dmRow(r)); if (atEnd || mine) box.scrollTop = box.scrollHeight;
+  } else if (chatOpen()) renderChatHead();
+  chatBadge();
+  return !mine;
 }
 export function setupChat() {
   const input = $('#chatIn') as HTMLInputElement;
-  const send = () => { if (input.value.trim()) S.send({ t: 'chat', m: input.value }); input.value = ''; };
+  const send = () => {
+    const m = input.value.trim(); if (!m) return;
+    if (chatMode === 'dm') { if (!dmTo) return; S.send({ t: 'dm', to: dmTo, m }); } else S.send({ t: 'chat', m });
+    input.value = '';
+  };
   input.onkeydown = e => {
     e.stopPropagation();
     if (e.key === 'Enter') { if (input.value.trim()) send(); else closeChat(); }
@@ -476,9 +561,21 @@ export function setupChat() {
   };
   $('#chatSend').onclick = () => { send(); input.focus(); };
   $('#chatClose').onclick = closeChat;
+  $('#chPub').onclick = () => setMode('pub');
+  $('#chDm').onclick = () => setMode('dm');
+  ($('#chTo') as HTMLSelectElement).onchange = e => {
+    const v = Number((e.target as HTMLSelectElement).value), p = partners().find(x => x[0] === v);
+    if (v && p) setPartner(v, p[1].name); else { dmTo = 0; ls.set('sf_chat_to', '0'); }
+    renderChatLog(); input.focus();
+  };
 }
 export function closeChat() { ($('#chatIn') as HTMLInputElement).blur(); $('#chat').classList.add('hide'); }
+/** 参加者が変わった時（個人チャットの相手の一覧の●を直す） */
+export function chatOnline() { if (chatOpen() && chatMode === 'dm') renderChatHead(); }
 export function openChat() {
-  if (!$('#chat').classList.contains('hide')) { closeChat(); return; }   // もう一度押すと閉じる
-  $('#chat').classList.remove('hide'); chatUnread = 0; chatBadge(); renderChatLog(); ($('#chatIn') as HTMLInputElement).focus();
+  if (chatOpen()) { closeChat(); return; }   // もう一度押すと閉じる
+  $('#chat').classList.remove('hide');
+  // 公開チャットを開いたら公開の未読は消える。個人は相手の画面を見た分だけ消える
+  if (chatMode === 'pub') chatUnread = 0;
+  renderChatLog(); ($('#chatIn') as HTMLInputElement).focus();
 }

@@ -75,7 +75,7 @@ export type GameEvent =
   | { k: 'ach'; name: string; desc: string; skin: number }
   | { k: 'skin'; id: number }
   | { k: 'msg'; m: string }
-  | { k: 'chat'; n: string; lv?: number; m: string; at?: number; d?: string };
+  | { k: 'chat'; n: string; lv?: number; m: string; at?: number; d?: string; /** アカウント */ a?: number };
 /** you は前回から変わった所だけ（毎回あるのは位置など）。e も変わった実体だけで、x は見えなくなった実体 */
 export interface SSnap { t: 'snap'; k: number; ack: number; you: YouState; e: Ent[]; g?: number[]; x?: number[]; ev?: GameEvent[]; }
 export interface SMarket { t: 'market'; list: { id: number; name: string; def: string; qty: number; price: number; mine: boolean }[]; }
@@ -104,7 +104,11 @@ export interface SMap { t: 'map'; found: [number, number, number][]; /** 攻略�
 /** 24時間分のチャット [時刻, 名前, レベル, 本文] */
 export interface SChatLog { t: 'chatlog'; list: ChatRow[] }
 /** チャット1行: [時刻, 名前, レベル, 発言, 端末 'PC' | 'MO' | ''(記録が古い)] */
-export type ChatRow = [number, string, number, string, string?];
+export type ChatRow = [number, string, number, string, string?, number?];
+/** 個人チャット: [時刻, 送った人のアカウント, 送った人の名前, 受け取る人のアカウント, 受け取る人の名前, 本文, 端末] */
+export type DmRow = [number, number, string, number, string, string, string];
+export interface SDm { t: 'dm'; r: DmRow }
+export interface SDmLog { t: 'dmlog'; list: DmRow[] }
 export interface SPong { t: 'pong'; c: number; s: number; }
 export interface SErr { t: 'err'; m: string; }
-export type ServerMsg = SWelcome | SRoom | SProf | SBox | SDrop | SFix | SFixErr | SRenamed | SSnap | SMarket | SToast | SMade | SRank | SPings | STop | SOnline | SAcct | SCode | SMap | SPong | SChatLog | SErr;
+export type ServerMsg = SWelcome | SRoom | SProf | SBox | SDrop | SFix | SFixErr | SRenamed | SSnap | SMarket | SToast | SMade | SRank | SPings | STop | SOnline | SAcct | SCode | SMap | SPong | SChatLog | SDm | SDmLog | SErr;

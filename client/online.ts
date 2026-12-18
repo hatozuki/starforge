@@ -1,6 +1,7 @@
 /** サーバーの参加者（いまログインしている人）の一覧 */
 import { COLOR_CSS as HEX, S, el } from './state';
 import { sfx } from './audio';
+import { dmWith } from './ui';
 
 const $ = (s: string) => document.querySelector(s) as HTMLElement;
 const PLACE: Record<string, [string, string]> = { safe: ['セーフティ', '#5be37d'], hazard: ['ハザード', '#ff6b6b'], dungeon: ['ダンジョン', '#b38cff'], arena: ['コロシアム', '#c77dff'], down: ['撃墜中', '#8a909a'] };
@@ -19,7 +20,8 @@ export function renderOnline() {
     const [pj, pc] = PLACE[place] ?? ['—', '#8a909a'];
     b.append(el('div', { class: 'orow' + (acc === S.myAcc ? ' me' : '') }, el('i', { style: `background:${HEX[color] ?? '#7fd4ff'}` }),
       el('span', { class: 'on' }, ...(dev === 'PC' || dev === 'MO' ? [el('b', { class: 'dvb ' + dev.toLowerCase() }, dev)] : []), el('b', { class: 'lvb' }, `Lv${lv ?? 1}`), name + (acc === S.myAcc ? '（あなた）' : '') + (S.top?.acc === acc ? ' 👑' : '')),
-      el('span', { class: 'op', style: `color:${pc};border-color:${pc}` }, pj), el('span', { class: 'orp' }, `${rating}pt`)));
+      el('span', { class: 'op', style: `color:${pc};border-color:${pc}` }, pj), el('span', { class: 'orp' }, `${rating}pt`),
+      ...(acc !== S.myAcc ? [Object.assign(el('button', { class: 'odm', title: `${name} と個人チャット` }, '💬'), { onclick: () => { closeOnline(); dmWith(acc, name); } })] : [])));
   }
   // 撃墜ログ（だれがだれを撃墜したか。参加してから見た分）
   b.append(el('h3', { class: 'okh' }, '撃墜ログ'));

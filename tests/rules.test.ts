@@ -761,6 +761,19 @@ assert.equal((await import('../server/rules.json', { with: { type: 'json' } })).
   store.addChat(1, 'てすと', 3, 'やあ'); store.addChat(1, 'てすと', 3, 'むかし', Date.now() - 25 * 3600_000); store.addChat(1, 'てすと', 3, 'またね');
   const log = store.chatLog(); assert.ok(log.some(r => r[3] === 'またね') && !log.some(r => r[3] === 'むかし'));
   ok('チャットは不適切な言葉だけ伏字にし、24時間分を残す'); }
+// --- 個人チャット ---
+{ const P = w.join(conn('dp'), undefined, undefined, 'おくるひと', 'red', 'arrow'), Q = w.join(conn('dq'), undefined, undefined, 'うけるひと', 'blue', 'arrow');
+  inbox.dp.length = 0; inbox.dq.length = 0; const others = Object.keys(inbox).filter(k => k !== 'dp' && k !== 'dq'), n0 = others.map(k => inbox[k].filter((m: any) => m.t === 'dm').length);
+  P.chatT = 0; w.dm(P, Q.acc, 'やあ、こんにちは');
+  assert.equal(last('dq', 'dm')?.r[5], 'やあ、こんにちは'); assert.equal(last('dp', 'dm')?.r[3], Q.acc);
+  assert.deepEqual(others.map(k => inbox[k].filter((m: any) => m.t === 'dm').length), n0, '関係ない人にも届いた');
+  ok('個人チャットは送った人と相手にだけ届く');
+  P.chatT = 0; w.dm(P, P.acc, '自分'); assert.ok(!store.dmsOf(P.acc).some(r => r[5] === '自分'));
+  const R = w.join(conn('dr'), undefined, undefined, 'るすのひと', 'green', 'arrow'), racc = R.acc; w.disconnect(R, R.conn as any); (w as any).players.delete(R.id);
+  P.chatT = 0; w.dm(P, racc, 'あとで読んでね'); assert.ok(store.dmsOf(racc).some(r => r[5] === 'あとで読んでね'));
+  inbox.dr.length = 0; w.join(conn('dr'), (R as any).token, undefined, 'るすのひと', 'green', 'arrow');
+  assert.ok(last('dr', 'dmlog')?.list.some((r: any) => r[5] === 'あとで読んでね'), 'いない間の個人チャットが届かない ' + JSON.stringify(inbox.dr.map((m: any) => m.t)) + JSON.stringify(last('dr', 'dmlog')));
+  ok('個人チャットは相手がいなくても残り、次に来た時に読める（自分あては送れない）'); }
 // --- 戦闘中は回復・燃料補給ができない ---
 { const F = w.join(conn('f'), undefined, undefined, 'たたかう', 'red', 'arrow');
   place(F, st.x + 9000, st.y + 6000); F.alive = true; F.hp = 50; F.cargo = { repair_kit: 2 }; F.fight = 8; F.useCd = {};

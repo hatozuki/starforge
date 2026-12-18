@@ -16,6 +16,8 @@ export class Refuse extends Error {}
 // アイテムの出入りは必ずトランザクションの中で「数を確かめてから」動かす。
 /** チャットを残す時間 */
 export const CHAT_KEEP_MS = 24 * 3600_000;
+/** 個人チャットを残す長さ（7日） */
+const DM_KEEP_MS = 7 * 24 * 3600_000;
 export class Store {
   db: Database.Database;
   /** file = DBファイルの場所。Buffer を渡すと、保存してあった中身からメモリ上に復元する */
@@ -74,6 +76,7 @@ export class Store {
     try { this.db.exec('ALTER TABLE accounts ADD COLUMN active_set INTEGER NOT NULL DEFAULT 0'); } catch { /* 追加済み */ }
     // v1.12: ログインID・パスワードと、端末ごとのログイン（PCとスマホで同じ口座を同時に使える）
     try { this.db.exec('ALTER TABLE accounts ADD COLUMN login_id TEXT'); } catch { /* 追加済み */ }
+    this.db.exec('CREATE TABLE IF NOT EXISTS dm_log(id INTEGER PRIMARY KEY, at INTEGER NOT NULL, from_acc INTEGER NOT NULL, to_acc INTEGER NOT NULL, from_name TEXT NOT NULL, to_name TEXT NOT NULL, m TEXT NOT NULL, dev TEXT NOT NULL DEFAULT \'\'); CREATE INDEX IF NOT EXISTS dm_from ON dm_log(from_acc, at); CREATE INDEX IF NOT EXISTS dm_to ON dm_log(to_acc, at);');
     try { this.db.exec("ALTER TABLE chat_log ADD COLUMN dev TEXT NOT NULL DEFAULT ''"); } catch { /* 追加済み・表がまだない */ }
     try { this.db.exec("ALTER TABLE accounts ADD COLUMN marks TEXT NOT NULL DEFAULT ''"); } catch { /* 追加済み */ }
     try { this.db.exec('ALTER TABLE accounts ADD COLUMN pw_hash TEXT'); } catch { /* 追加済み */ }
@@ -532,8 +535,19 @@ export class Store {
     this.db.prepare('DELETE FROM chat_log WHERE id<=(SELECT id FROM chat_log ORDER BY id DESC LIMIT 1 OFFSET 2000)').run();   // 荒らしで保存データが膨らまないよう、多くても2000件
   }
   /** 24時間分のチャット（古い順、多すぎる時は新しい物から） */
-  chatLog(now = Date.now()): [number, string, number, string, string][] {
-    return (this.db.prepare('SELECT at, name, lv, m, dev FROM chat_log WHERE at>=? ORDER BY id DESC LIMIT 500').all(now - CHAT_KEEP_MS) as { at: number; name: string; lv: number; m: string; dev: string }[]).reverse().map(r => [r.at, r.name, r.lv, r.m, r.dev ?? '']);
+  chatLog(now = Date.now()): [number, string, number, string, string, number][] {
+    return (this.db.prepare('SELECT at, name, lv, m, dev, account_id FROM chat_log WHERE at>=? ORDER BY id DESC LIMIT 500').all(now - CHAT_KEEP_MS) as { at: number; name: string; lv: number; m: string; dev: string; account_id: number }[]).reverse().map(r => [r.at, r.name, r.lv, r.m, r.dev ?? '', r.account_id]);
+  }
+  /** 個人チャットを残す（7日より古い物は消す） */
+  addDm(from: number, to: number, fromName: string, toName: string, m: string, at = Date.now(), dev = '') {
+    this.db.prepare('INSERT INTO dm_log(at,from_acc,to_acc,from_name,to_name,m,dev) VALUES(?,?,?,?,?,?,?)').run(at, from, to, fromName, toName, m, dev);
+    this.db.prepare('DELETE FROM dm_log WHERE at<?').run(at - DM_KEEP_MS);
+    this.db.prepare('DELETE FROM dm_log WHERE id<=(SELECT id FROM dm_log ORDER BY id DESC LIMIT 1 OFFSET 20000)').run();
+  }
+  /** その人が送った・受け取った個人チャット（7日分、古い順） */
+  dmsOf(acc: number, now = Date.now()): [number, number, string, number, string, string, string][] {
+    return (this.db.prepare('SELECT at, from_acc, from_name, to_acc, to_name, m, dev FROM dm_log WHERE (from_acc=? OR to_acc=?) AND at>=? ORDER BY id DESC LIMIT 400').all(acc, acc, now - DM_KEEP_MS) as any[])
+      .reverse().map(r => [r.at, r.from_acc, r.from_name, r.to_acc, r.to_name, r.m, r.dev ?? '']);
   }
   recentPos(since: number) {
     return this.db.prepare(`SELECT p.account_id AS acc, a.name, a.color, p.at, p.x, p.y, p.place FROM pos_log p JOIN accounts a ON a.id=p.account_id WHERE p.at>=? ORDER BY p.account_id, p.at DESC`)
