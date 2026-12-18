@@ -78,6 +78,8 @@ const mustFix = (p: { fix?: { name?: string; id?: string } }) => !!(p.fix?.name 
 const cleanName = (raw: unknown) => String(raw ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 12) || 'パイロット';
 const d2 = (a: { x: number; y: number }, b: { x: number; y: number }) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
 const R = Math.random;
+/** チャット（公開・個人）を続けて送れる間隔 */
+const CHAT_GAP_MS = 1000;
 const DUNGEONS_BY_SECTOR = new Map<string, Dungeon[]>();
 for (const d of DUNGEONS) { const k = sectorOf(d.x, d.y); (DUNGEONS_BY_SECTOR.get(k) ?? DUNGEONS_BY_SECTOR.set(k, []).get(k)!).push(d); }
 /** 曲がる弾（w: 回る速さ）・加速する弾（ac: 1秒ごとに初速の何倍ずつ速くなるか）の、出てから t 秒後の位置 */
@@ -185,7 +187,7 @@ export class World {
   }
   chat(p: Player, raw: unknown) {
     if (mustFix(p)) return;
-    const now = Date.now(); if (now - p.chatT < 1500) return; p.chatT = now;
+    const now = Date.now(); if (now - p.chatT < CHAT_GAP_MS) { this.toast(p, '送信が早すぎます。少し待ってから送ってください', false); return; } p.chatT = now;
     const m = String(raw ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 80);
     if (process.env.DEV === '1' && m.startsWith('/')) return this.devCommand(p, m);   // 開発用コマンド（本番では無効）
     if (!m) return;
@@ -199,7 +201,7 @@ export class World {
     if (mustFix(p)) return;
     const to = Number(toRaw); if (!Number.isInteger(to) || to <= 0) return;
     if (to === p.acc) return this.toast(p, '自分には送れません', false);
-    const now = Date.now(); if (now - p.chatT < 1000) return; p.chatT = now;
+    const now = Date.now(); if (now - p.chatT < CHAT_GAP_MS) { this.toast(p, '送信が早すぎます。少し待ってから送ってください', false); return; } p.chatT = now;
     const m = String(raw ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 80); if (!m) return;
     // 送れる相手: いま参加中の人か、前に個人チャットをしたことがある人だけ（でたらめな番号で、知らない人へ送ったり名前を調べたりできないように）
     const on = [...this.players.values()].find(q => q.acc === to && q.conn), acc = on ? null : this.store.dmTalked(p.acc, to) ? this.store.account(to) : null;

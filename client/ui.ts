@@ -16,6 +16,9 @@ export const menuOpen = () => !$('#menu').classList.contains('hide');
  * 運営からのお知らせ（新しい順）。更新のたびに一番上へ足す。d = 日付
  */
 const NEWS: { d: string; t: string; m: string[] }[] = [
+  { d: '2026-12-19', t: 'チャットの連続送信を修正', m: [
+    '公開チャット・個人チャットで、続けてすぐに送ると2回目以降が消えて送られない不具合を直しました。続けて送った分は1秒ずつ間を空けて、順番に必ず送られます',
+  ] },
   { d: '2026-12-19', t: 'アイテムをドラッグ&ドロップで動かせるように', m: [
     '持ち物・倉庫などのアイテムを、ドラッグ&ドロップで移動先の欄や装備の枠へ動かせるようになりました（PCはそのまま引っぱる。スマホは少し押さえて、アイテムが浮いてから引っぱる）',
     'これまでの「押して選ぶ → 移動先を押す」やり方もそのまま使えます。数の選択や、部品を付ける前の「どう変わるか」の確認も今まで通りです',
@@ -579,10 +582,20 @@ export function addDm(r: DmRow): boolean {
 }
 export function setupChat() {
   const input = $('#chatIn') as HTMLInputElement;
+  // 続けて送った時は、サーバーの間隔（1秒）を空けて順番に送る（すぐ送ると捨てられて消えてしまうため）
+  const queue: object[] = []; let lastSent = 0, qTimer = 0;
+  const flush = () => {
+    qTimer = 0; if (!queue.length) return;
+    const wait = lastSent + 1100 - Date.now(); if (wait > 0) { qTimer = window.setTimeout(flush, wait); return; }
+    S.send(queue.shift()!); lastSent = Date.now(); if (queue.length) qTimer = window.setTimeout(flush, 1100);
+  };
   const send = () => {
     const m = input.value.trim(); if (!m) return;
-    if (chatMode === 'dm') { if (!dmTo) return; S.send({ t: 'dm', to: dmTo, m }); } else S.send({ t: 'chat', m });
+    if (chatMode === 'dm' && !dmTo) return;
+    if (queue.length >= 5) { feed('送信待ちのメッセージが多すぎます。少し待ってください', 'bad'); return; }
+    queue.push(chatMode === 'dm' ? { t: 'dm', to: dmTo, m } : { t: 'chat', m });
     input.value = '';
+    if (!qTimer) flush();
   };
   input.onkeydown = e => {
     e.stopPropagation();
