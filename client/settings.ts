@@ -11,7 +11,7 @@ export interface Settings {
   hud: { scale: number; radar: number; ping: boolean; coords: boolean; feed: boolean; trim: number };
   /**
    * 操作のしかた（似たゲーム10本を参考に、好きな物を選べる）
-   * PC  move: tank 戦車式（Nova Drift・Cosmoteer）/ dir 方向式 / mouse マウス照準（Diep.io・ZombsRoyale）/ steer マウス操縦（Starsector・Starblast）
+   * PC  move: tank 戦車式（Nova Drift・Cosmoteer）/ dir 方向式 / steer マウス操作（Starsector・Starblast）
    * スマホ touchMove: smart おまかせ（Brawl Stars）/ tank 戦車式（Starblast）/ twin ツインスティック（ZombsRoyale・Diep.io）/ tap タップ移動（Brawl Stars・Galaxy Attack）
    * autoFire: off / sight 正面に敵が入ったら撃つ（Bullet Echo）/ stop 止まると近くの敵を撃つ（Archero）。autoLast は切り替えキーで戻す先
    */
@@ -22,7 +22,7 @@ export interface PcFire { l: number; r: number; k2: number; k3: number; c1: numb
 /** 初期: 左クリック=武器1、右クリックと武器2キー=武器2、武器3キー=武器3、統合キーは未設定 */
 export const DEFAULT_FIRE: PcFire = { l: 1, r: 2, k2: 2, k3: 4, c1: 0, c2: 0 };
 export const FIRE_JA: Record<keyof PcFire, string> = { l: '左クリック', r: '右クリック', k2: '武器2キー', k3: '武器3キー', c1: '統合キー1', c2: '統合キー2' };
-export type MoveMode = 'tank' | 'dir' | 'mouse' | 'steer';
+export type MoveMode = 'tank' | 'dir' | 'steer';
 export type TouchMode = 'smart' | 'tank' | 'twin' | 'tap';
 export type AutoFire = 'off' | 'sight' | 'stop';
 export const ACTION_JA: Record<Action, string> = {
@@ -61,6 +61,7 @@ function load(): Settings {
     const s = JSON.parse(localStorage.getItem('sf_settings') || '{}');
     for (const k of Object.keys(d) as (keyof Settings)[]) if (s[k] && typeof s[k] === 'object') Object.assign(d[k], s[k]);
     d.keys = { ...DEFAULT_KEYS, ...d.keys }; d.touch.layout = { ...JSON.parse(JSON.stringify(DEFAULT_LAYOUT)), ...d.touch.layout }; d.touch.combos = Array.isArray(d.touch.combos) ? [0, 1].map(i => (Number(d.touch.combos[i]) | 0) & 7) : [0, 0]; d.touch.hideMerged = !!d.touch.hideMerged;
+    if (!['tank', 'dir', 'steer'].includes(d.ctl.move)) d.ctl.move = 'steer';   // なくした「マウス照準」を選んでいた人は、似ている「マウス操作」へ
     const F = (d.ctl.fire ?? {}) as Partial<PcFire>; d.ctl.fire = { ...DEFAULT_FIRE }; for (const k of Object.keys(DEFAULT_FIRE) as (keyof PcFire)[]) if (Number.isInteger(F[k])) d.ctl.fire[k] = (F[k]! | 0) & 7;
   } catch { /* 壊れていたら初期値 */ }
   return d;

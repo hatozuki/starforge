@@ -140,17 +140,16 @@ function render(dir = 0) {
         const PC_NOTE = {
           tank: 'A・D で機首を回し、W・S で前進・後退（Nova Drift・Cosmoteer）',
           dir: '押した方向へ進み、機首も進む向きを向く',
-          mouse: '機首はいつもマウスの方。WASD は画面の上下左右へ動く（Diep.io・ZombsRoyale.io）',
           steer: '機首はマウスの方。W でその向きへ前進、S で後退、A・D で横へ平行移動（Starsector・Starblast.io）',
         } as const;
         body.append(row('PCの移動のしかた', PC_NOTE[C.move],
-          seg([['tank', '戦車式'], ['dir', '方向式'], ['mouse', 'マウス照準'], ['steer', 'マウス操縦']] as const, () => C.move, v => { C.move = v; saveSettings(); render(); })));
+          seg([['tank', '戦車式'], ['dir', '方向式'], ['steer', 'マウス操作']] as const, () => C.move, v => { C.move = v; saveSettings(); render(); })));
         // キー配置: 何をするキーかを種類ごとにまとめ、キーボードの図でどこに何があるかも見せる
         body.append(el('div', { class: 'kbhelp' }, el('b', {}, 'キーの変え方'), el('span', {}, '① 変えたい操作の右のキーを押す → ② 黄色く光ったら、使いたいキーを押す（Escでやめる）。ほかの操作と同じキーを選ぶと、2つのキーが入れ替わります。')));
         body.append(kbMap(C.move));
         const MOVE: Record<string, Partial<Record<Action, string>>> = {
           tank: { up: '前進', down: '後退', left: '左に旋回', right: '右に旋回' }, dir: { up: '上へ', down: '下へ', left: '左へ', right: '右へ' },
-          mouse: { up: '画面の上へ', down: '画面の下へ', left: '画面の左へ', right: '画面の右へ' }, steer: { up: 'マウスの方へ前進', down: '後退', left: '左へ平行移動', right: '右へ平行移動' },
+          steer: { up: 'マウスの方へ前進', down: '後退', left: '左へ平行移動', right: '右へ平行移動' },
         };
         const NOTE: Partial<Record<Action, string>> = {
           weapon2: '撃つ武器は下の「武器の割り当て」で選ぶ', weapon3: '撃つ武器は下の「武器の割り当て」で選ぶ', combo1: '好きな武器をまとめて撃つキー（下で選ぶ）', combo2: '好きな武器をまとめて撃つキー（下で選ぶ）', boost: '押している間ブースト（ワープ・ブリンクは押した瞬間）', autoFire: '機首の正面の敵などを自動で撃つ', lootAll: '開かずに全部取る', interact: 'ダンジョンに入る・宝箱を開ける',
@@ -238,7 +237,7 @@ function render(dir = 0) {
         el('p', {}, '「持ち物」で装備・弾薬・燃料を整えて出撃。ダンジョンで素材や部品を集めて拠点まで持ち帰り、物資保管倉庫にしまいます。ハザード（赤い場所）では他のプレイヤーに襲われ、撃墜されると戦利品・物資保管庫の中身を全部落とします（メモリーバンクの中身は守られます）。'),
         el('p', {}, '拠点には施設が分かれて並んでいます。円の中に入ると、その施設を使えます：物資保管倉庫・アウトフィッター（機体の組み合わせ・燃料）・ファブリケーター（製作）・トレーディングポスト（売買）・コロシアム（対戦）。'),
         section('キーボード・マウス'),
-        el('p', { class: 'keys' }, k('up'), k('left'), k('down'), k('right'), ' 移動（設定 → 操作 で 戦車式・方向式・マウス照準・マウス操縦 から選べる）　マウス 照準　左クリック 武器1　右クリック/', k('weapon2'), ' 武器2　', k('weapon3'), ' 武器3　', k('boost'), ' ブースト　',
+        el('p', { class: 'keys' }, k('up'), k('left'), k('down'), k('right'), ' 移動（設定 → 操作 で 戦車式・方向式・マウス操作 から選べる）　マウス 照準　左クリック 武器1　右クリック/', k('weapon2'), ' 武器2　', k('weapon3'), ' 武器3　', k('boost'), ' ブースト　',
           k('interact'), ' 入る・開ける　', k('inventory'), ' 持ち物　', k('facility'), ' 施設　', k('map'), ' マップ　', k('chat'), ' チャット　', k('autoFire'), ' 自動射撃の入／切'),
         section('狙い方'),
         el('p', {}, '機体は進む方向を向き、ほとんどの武器は機首の向きに撃ちます。向いている方向（左右20°ほど）に敵がいると、少しだけ自動でそちらへ向きます。手動照準砲だけは機首と関係なく、マウス・右スティックで狙った方向へ撃てます。'),

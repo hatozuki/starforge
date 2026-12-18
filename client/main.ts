@@ -499,12 +499,10 @@ function makeInput() {
     if (tank) { turn = R - L; fwd = U - D; }
     else if (pcMode === 'dir') { mx = R - L; my = D - U; if (mx || my) a = Math.atan2(my, mx); }
     else {
-      // マウス照準（Diep.io・ZombsRoyale）: 機首はいつもマウスの方。WASD は画面の上下左右へ動く
-      // マウス操縦（Starsector・Starblast）: 機首はマウスの方。W でその向きへ前進、S で後退、A・D で横へ平行移動
+      // マウス操作（Starsector・Starblast）: 機首はマウスの方。W でその向きへ前進、S で後退、A・D で横へ平行移動
       if (cdx * cdx + cdy * cdy > 30 * 30) a = t;   // 機体の真上にカーソルがある時は向きを変えない
       aiming = true;
-      if (pcMode === 'mouse') { mx = R - L; my = D - U; }
-      else { const f = U - D * 0.6, sd = (R - L) * 0.75; mx = Math.cos(a) * f - Math.sin(a) * sd; my = Math.sin(a) * f + Math.cos(a) * sd; }
+      const f = U - D * 0.6, sd = (R - L) * 0.75; mx = Math.cos(a) * f - Math.sin(a) * sd; my = Math.sin(a) * f + Math.cos(a) * sd;
       const m = Math.hypot(mx, my); if (m > 1) { mx /= m; my /= m; }
     }
     const F = settings.ctl.fire;   // クリック・キーごとに撃つ武器（設定で変えられる。複数をまとめて撃てる）
