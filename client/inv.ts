@@ -1,4 +1,5 @@
 // 持ち物欄（マイクラのインベントリ）と、拠点の倉庫（チェスト）
+import { confirmEquip } from './iteminfo';
 import { RARITY_LV, safeFor } from '../shared/progress';
 import { skinUrl } from './skins';
 import { BOX_SLOTS, MAX_BOXES, RARITY, RARITY_COLOR, item, KIND_JA, KIND_OF, CHIP_SLOTS, PART_KG, SLOT_JA, CHEST_SLOTS, fitsSlot, fuelKg, itemName, kg, shipStats, slotsUsed, stackOf, weaponGroups, type Cargo, type Slot } from '../shared/defs';
@@ -143,7 +144,7 @@ setSlotMenu(s => pickPart(s));
 function pickPart(slot: Slot) {
   const y = S.you, cur = S.prof.equip[slot]; if (!y) return;
   const cands = Object.keys(y.cargo).filter(d => y.cargo[d] > 0 && fitsSlot(d, slot) && d !== cur);
-  const acts = cands.map(d => ({ label: `${itemName(d)}${item(d)?.rarity !== undefined ? `［${RARITY[item(d)!.rarity!]}］` : ''}${cur ? 'に付け替え' : 'を付ける'}`, run: () => act('equip', { def: d, slot }), cls: 'pri' }));
+  const acts = cands.map(d => ({ label: `${itemName(d)}${item(d)?.rarity !== undefined ? `［${RARITY[item(d)!.rarity!]}］` : ''}${cur ? 'に付け替え' : 'を付ける'}`, run: () => { setTimeout(() => confirmEquip(d, slot, () => act('equip', { def: d, slot })), 0); }, cls: 'pri' }));
   if (cur) acts.push({ label: '外して保管庫へ', run: () => act('unequip', { slot }), cls: '' });
   const kind = KIND_OF[slot], hint = slot === 'defB' ? 'バリアかフレア' : kind === 'def' ? 'バリア（フレアは後部だけ）' : `${KIND_JA[kind]}の部品`;
   sheet(SLOT_JA[slot], cur ? `いま付けている: ${itemName(cur)}${cands.length ? '　（下のボタンで付け替え。付け替え候補の詳細は保管庫でタップ）' : ''}` :

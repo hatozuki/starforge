@@ -11,6 +11,7 @@ import { S, el } from './state';
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 const n1 = (v: number) => (Math.round(v * 10) / 10).toString();
+const x2 = (v: number) => `×${Math.round(v * 100) / 100}`;   // 倍率は小数2桁まで（1.16 を 1.2 と丸めない）
 const DIR = ['前（機首）', '右', '後ろ', '左'];
 const DEF_DIR: Partial<Record<Slot, number>> = { defC: 0, defR: 1, defB: 2, defL: 3 };
 
@@ -117,18 +118,18 @@ export function effectLines(it: ItemDef): string[] {
 }
 
 /** その部品を付けるならこの枠（空いている枠を優先） */
-function slotFor(key: string): Slot | null {
+export function slotFor(key: string): Slot | null {
   const eq = S.prof?.equip; if (!eq) return null;
   const c = SLOTS.filter(s => fitsSlot(key, s)); if (!c.length) return null;
   return c.find(s => !eq[s]) ?? c[0];
 }
 /** 今の装備と比べて、付けると何が変わるか */
-function compare(key: string): HTMLElement | null {
+export function compare(key: string, forSlot?: Slot): HTMLElement | null {
   const it = item(key), eq = S.prof?.equip; if (!it?.part || !eq) return null;
   const on = SLOTS.find(s => eq[s] === key);
-  if (on) return el('p', { class: 'note ion' }, `✓ いま「${SLOT_JA[on]}」に付けています`);
-  const slot = slotFor(key); if (!slot) return null;
-  const cur = eq[slot], lv = S.prof.lv ?? 1, a = shipStats(eq, lv), b = shipStats({ ...eq, [slot]: key }, lv);
+  if (on && !forSlot) return el('p', { class: 'note ion' }, `✓ いま「${SLOT_JA[on]}」に付けています`);
+  const slot = forSlot ?? slotFor(key); if (!slot) return null;
+  const cur = eq[slot], lv = S.prof.lv ?? 1, a = shipStats(eq, lv), b = shipStats({ ...eq, ...(on ? { [on]: cur } : {}), [slot]: key }, lv);   // 枠から枠へ動かす時は入れ替え
   const rows: [string, string, string, boolean][] = [];   // 名前・今・付けた後・良くなるか
   const add = (ja: string, x: number, y: number, f = (v: number) => n1(v), lowGood = false) => { if (Math.abs(x - y) > 1e-6) rows.push([ja, f(x), f(y), lowGood ? y < x : y > x]); };
   if (it.part === 'atk') {
@@ -139,9 +140,9 @@ function compare(key: string): HTMLElement | null {
   }
   const K: [keyof ShipStats, string, ((v: number) => string)?, boolean?][] = [
     ['speed', '巡航速度', v => String(Math.round(v))], ['boostSpeed', 'ブースト中の速さ', v => String(Math.round(v))], ['drain', 'ブーストの消費', v => String(Math.round(v)), true],
-    ['turn', '旋回', v => n1(v)], ['accel', '加速', v => `×${n1(v)}`], ['enRegen', 'エネルギー回復', v => `×${n1(v)}`], ['fuelEff', '燃料のもち', v => `×${n1(v)}`],
+    ['turn', '旋回', v => n1(v)], ['accel', '加速', x2], ['enRegen', 'エネルギー回復', x2], ['fuelEff', '燃料のもち', x2],
     ['hp', '最大HP', v => String(Math.round(v))], ['shield', 'バリアの耐久', v => String(Math.round(v))], ['regen', 'HP回復（毎秒）', v => n1(v)],
-    ['dmgMul', '武器の威力', v => `×${n1(v)}`], ['rofMul', '撃つ間隔', v => `×${n1(v)}`, true], ['magnet', '自動回収の範囲', v => String(Math.round(v))], ['autoDmg', '自動砲塔の威力', v => n1(v)],
+    ['dmgMul', '武器の威力', x2], ['rofMul', '撃つ間隔', x2, true], ['magnet', '自動回収の範囲', v => String(Math.round(v))], ['autoDmg', '自動砲塔の威力', v => n1(v)],
     ['jam', 'ミサイルに追われない距離', v => String(Math.round(v))], ['luck', 'レア運', v => n1(v)], ['radar', 'レーダー範囲', v => String(Math.round(v / 100))],
     ['cargoSlots', '保管庫のマス', v => String(v)], ['cargoCap', '保管庫の重さ', v => `${v}kg`], ['bankSlots', 'メモリーバンクのマス', v => String(v)], ['bankCap', 'メモリーバンクの重さ', v => `${v}kg`],
     ['tankSlots', '貯蔵タンクのマス', v => String(v)], ['tankCap', '貯蔵タンクの重さ', v => `${v}kg`], ['equipCap', '装備の重量限界', v => `${v}kg`],
@@ -219,4 +220,22 @@ export function itemInfo(key: string): HTMLElement {
   const wf = whereFrom(key); if (wf) box.append(wf);
   if (it.price) box.append(el('p', { class: 'note' }, `💰 売値 ${it.price} cr`));
   return box;
+}
+
+/** 部品を付ける・付け替える前の確認: 変わる数値を見せて、ボタンで決める */
+export function confirmEquip(key: string, slot: Slot, run: () => void) {
+  const eq = S.prof?.equip ?? {}, cur = eq[slot], it = item(key); if (!it) return;
+  const box = document.getElementById('sheetBody')!; box.textContent = '';
+  const r = it.rarity, over = (() => { const lv = S.prof.lv ?? 1, b = shipStats({ ...eq, [slot]: key }, lv); return b.equipKg > b.equipCap + 1e-9; })();
+  box.append(el('div', { class: 'eqc' },
+    el('h3', {}, cur ? '部品を付け替えますか？' : '部品を付けますか？'),
+    el('div', { class: 'eqswap' },
+      el('div', { class: 'eqp' }, el('small', {}, '今'), el('b', {}, cur ? itemName(cur) : '空き')),
+      el('span', { class: 'eqar' }, '→'),
+      el('div', { class: 'eqp new', style: r !== undefined ? `border-color:${RARITY_COLOR[r]}` : '' }, el('small', {}, `付けた後（${SLOT_JA[slot]}）`), el('b', {}, `${itemName(key)}${r !== undefined ? `［${RARITY[r]}］` : ''}`))),
+    compare(key, slot) ?? el('p', { class: 'note' }, '機体の数値は変わりません'),
+    el('div', { class: 'acts' },
+      el('button', { class: 'pri', disabled: over, onclick: () => { document.getElementById('sheet')!.classList.add('hide'); run(); } }, cur ? '入れ替える' : '付ける'),
+      el('button', { class: 'ghost', onclick: () => document.getElementById('sheet')!.classList.add('hide') }, 'やめる'))));
+  document.getElementById('sheet')!.classList.remove('hide');
 }

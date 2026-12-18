@@ -10,6 +10,7 @@ import { icon } from './icons';
 import { S, act, el, moveItem as move } from './state';
 import { viewSize } from './viewport';
 import { closeSheet, itemInfo, sheet } from './ui';
+import { confirmEquip, slotFor } from './iteminfo';
 import { sfx } from './audio';
 
 export type Loc = 'cargo' | 'safe' | 'ammo' | 'storage' | 'box' | 'drop' | 'equip';
@@ -78,7 +79,8 @@ function target(loc: Loc, slot?: Slot) {
   clearTimeout(pendingTap);
   pendingTap = window.setTimeout(() => qty(s, loc, have), 300);
 }
-function doMove(s: Sel, to: Loc, n: number, slot?: Slot) {
+function doMove(s: Sel, to: Loc, n: number, slot?: Slot, ok = false) {
+  if (to === 'equip' && slot && !ok) { const s0 = s; return confirmEquip(s.def, slot, () => doMove(s0, to, n, slot, true)); }   // 付ける前に、何がどう変わるかを見せて確認
   if (to === 'equip' && slot) {
     if (s.loc === 'equip' && s.slot) { act('unequip', { slot: s.slot }); act('equip', { def: s.def, slot }); }      // 枠から枠へ
     else { if (s.loc !== 'cargo') move(s.def, s.loc, 'cargo', 1); act('equip', { def: s.def, slot }); }            // 付けるのは保管庫を通す
@@ -125,7 +127,7 @@ export function paint() {
     el('span', { class: 'ph' }, s.loc === 'equip' ? '移す先（保管庫・ほかの枠）を押す' : '移す先を押す（2回押すと全部）'),
     s.loc === 'equip' && s.slot ? el('button', { onclick: () => { const sl = s.slot!; clearPick(); slotMenu(sl); } }, '付け替え') : null,
     s.loc === 'equip' && s.slot ? el('button', { onclick: () => { act('unequip', { slot: s.slot }); sfx('equip'); clearPick(); } }, '外す') : null,
-    it?.part && s.loc === 'cargo' ? el('button', { onclick: () => { act('equip', { def: s.def }); sfx('equip'); clearPick(); } }, '装備') : null,
+    it?.part && s.loc === 'cargo' ? el('button', { onclick: () => { const sl = slotFor(s.def); if (!sl) { act('equip', { def: s.def }); clearPick(); return; } confirmEquip(s.def, sl, () => { act('equip', { def: s.def, slot: sl }); sfx('equip'); clearPick(); }); } }, '装備') : null,
     it?.use && ['cargo', 'safe', 'ammo'].includes(s.loc) ? el('button', { class: 'pri', onclick: () => { act('use', { def: s.def }); clearPick(); } }, '使う') : null,
     s.loc === 'cargo' ? el('button', { onclick: () => sheet(itemName(s.def), '宇宙に捨てる数（拾われることがあります）', [{ label: '捨てる', run: k => { act('drop', { def: s.def, n: k }); clearPick(); } }], n, s.def) }, '捨てる') : null,
     el('button', { onclick: clearPick, 'aria-label': '選ぶのをやめる' }, '✕')));
