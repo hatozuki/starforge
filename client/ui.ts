@@ -16,6 +16,7 @@ export const menuOpen = () => !$('#menu').classList.contains('hide');
  */
 const NEWS: { d: string; t: string; m: string[] }[] = [
   { d: '2026-12-18', t: 'チャットの見直し・製作の個数', m: [
+    '読んでいないチャットがあると、チャットボタンに赤い数字が出るようにしました（チャットを開くと消えます）',
     'ファブリケーターで作る回数を自由に選べるようにしました（−・＋・最大。今の材料で作れる回数まで、1回に50回まで）。必要な材料の数もその回数に合わせて出ます',
     'PCにもチャットボタンを付けました。チャットは24時間分を残し、チャットの画面でさかのぼって読めます',
     'チャットの不適切な言葉は「＊」で伏せて表示します',
@@ -344,7 +345,11 @@ function renderChatLog() {
 /** サーバーから届いた24時間分 */
 export function setChatLog(list: [number, string, number, string][]) { chatLines.length = 0; chatLines.push(...list); if (!$('#chat').classList.contains('hide')) renderChatLog(); }
 /** 新しい発言 */
+/** まだ読んでいないチャットの数（チャットの画面を閉じている間に、ほかの人が話した分） */
+let chatUnread = 0;
+function chatBadge() { const b = document.getElementById('chatN'); if (!b) return; b.textContent = chatUnread > 99 ? '99+' : String(chatUnread); b.classList.toggle('hide', !chatUnread); }
 export function addChatLine(at: number, name: string, lv: number, m: string) {
+  if ($('#chat').classList.contains('hide') && name !== S.name) { chatUnread++; chatBadge(); }
   chatLines.push([at, name, lv, m]); const cut = Date.now() - 24 * 3600_000; while (chatLines.length && (chatLines[0][0] < cut || chatLines.length > 500)) chatLines.shift();
   if ($('#chat').classList.contains('hide')) return;
   const box = $('#chatLog'), atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
@@ -366,5 +371,5 @@ export function setupChat() {
 export function closeChat() { ($('#chatIn') as HTMLInputElement).blur(); $('#chat').classList.add('hide'); }
 export function openChat() {
   if (!$('#chat').classList.contains('hide')) { closeChat(); return; }   // もう一度押すと閉じる
-  $('#chat').classList.remove('hide'); renderChatLog(); ($('#chatIn') as HTMLInputElement).focus();
+  $('#chat').classList.remove('hide'); chatUnread = 0; chatBadge(); renderChatLog(); ($('#chatIn') as HTMLInputElement).focus();
 }
