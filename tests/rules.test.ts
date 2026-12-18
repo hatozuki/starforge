@@ -691,4 +691,10 @@ assert.equal((await import('../server/rules.json', { with: { type: 'json' } })).
   store.addChat(1, 'てすと', 3, 'やあ'); store.addChat(1, 'てすと', 3, 'むかし', Date.now() - 25 * 3600_000); store.addChat(1, 'てすと', 3, 'またね');
   const log = store.chatLog(); assert.ok(log.some(r => r[3] === 'またね') && !log.some(r => r[3] === 'むかし'));
   ok('チャットは不適切な言葉だけ伏字にし、24時間分を残す'); }
+// --- 戦闘中は回復・燃料補給ができない ---
+{ const F = w.join(conn('f'), undefined, undefined, 'たたかう', 'red', 'arrow');
+  place(F, st.x + 9000, st.y + 6000); F.alive = true; F.hp = 50; F.cargo = { repair_kit: 2 }; F.fight = 8; F.useCd = {};
+  assert.throws(() => w.useItem(F, 'repair_kit'), /戦闘中/); assert.equal(F.hp, 50);
+  F.fight = 0; F.combat = 0; w.useItem(F, 'repair_kit'); assert.ok(F.hp > 50);
+  ok('戦闘中（攻撃した・受けたあと8秒）は回復・燃料補給できない'); }
 store.close(); console.log('すべて合格');

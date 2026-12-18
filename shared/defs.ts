@@ -519,7 +519,7 @@ const DESC: Record<string, string> = {
   warp_drive: 'ブーストを押すと約2秒エネルギーをため、機首の向きへ一定の距離を瞬間移動する。ためている間は行き先とルートが表示される。壁や小惑星はすり抜けない',
   booster_blink: 'ブーストを押すと、進んでいる方向へ一瞬で飛び出す（Nova Drift のブリンク）。押し続けても加速はしない',
   cus_turret: '近くの敵を自動で撃つ小さな砲塔（Diep.io のオート砲）。自分の向きと関係なく撃つ',
-  cus_regen: 'しばらく攻撃を受けていないと、HPが少しずつ回復する（Everspace のナノボット）',
+  cus_regen: '戦闘が終わると、HPが少しずつ回復する（Everspace のナノボット）',
   cus_magnet: '近くのドロップ品を自動で吸い寄せて回収する（Everspace 2 のトラクタービーム）',
   cus_amp: '付けている全部の武器の威力が上がる',
   cus_overclock: '付けている全部の武器の連射が速くなる',
@@ -556,3 +556,7 @@ const DESC: Record<string, string> = {
   ammo_torpedo: '魚雷の弾',
 };
 for (const [k, v] of Object.entries(DESC)) if (ITEMS[k]) ITEMS[k].desc = v;
+
+/** 弾の見た目の種類（画面用）: 0ふつう 1炎 2プラズマ 3レールガン 4電撃 5パルス 6フラック 7散弾 */
+export const BULLET_FX: Record<string, number> = { flamethrower: 1, plasma_cannon: 2, railgun: 3, tesla: 4, ion_blaster: 4, pulse_beam: 5, flak: 6, shotgun: 7 };
+export const bulletFx = (def: string) => BULLET_FX[baseOf(def)] ?? 0;

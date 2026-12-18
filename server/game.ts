@@ -2,7 +2,7 @@ import { NG_MSG, isNg, maskNg } from '../shared/ngwords';
 import { AOI, BULLET_RADIUS, COLORS, COMBAT_FLAG_SEC, DT, INTERACT_RADIUS, SECTOR, SHIP, SNAP_EVERY, TICK_HZ } from '../shared/constants';
 import { WARP_COST, WARP_CD, warpDest, angDiff, collide, inWall, stepShip, type Input, type MoveEnv, type ShipState } from '../shared/physics';
 import { DUNGEONS, DUNGEON_LABEL, FAC_LABEL, STATIONS, WRECK_VARIANTS, facilityAt, propHit, propsNear, safeAt, sectorOf, type Dungeon, type FacKind } from '../shared/world';
-import { SHIELD_REGEN_SEC, RARITY, rollRarity, item, rollKey, baseOf, RECIPES, BOX_REVEAL_MIN, BOX_SLOTS, CHEST_SLOTS, MAX_BOXES, dailyShop, shopDay, DIR_SLOT, ITEMS, KIND_JA, LOADOUT_SLOTS, SLOT_JA, canFit, fitsSlot, fuelKg, isAmmo, itemName, kg, shipStats, slotsUsed, weaponGroups, type Cargo, type Equip, type ShipStats, type Slot, SLOTS } from '../shared/defs';
+import { bulletFx, SHIELD_REGEN_SEC, RARITY, rollRarity, item, rollKey, baseOf, RECIPES, BOX_REVEAL_MIN, BOX_SLOTS, CHEST_SLOTS, MAX_BOXES, dailyShop, shopDay, DIR_SLOT, ITEMS, KIND_JA, LOADOUT_SLOTS, SLOT_JA, canFit, fitsSlot, fuelKg, isAmmo, itemName, kg, shipStats, slotsUsed, weaponGroups, type Cargo, type Equip, type ShipStats, type Slot, SLOTS } from '../shared/defs';
 import { ARENA, ARENA_SPAWNS, SPACE, STYLE_JA, dungeonLayout, findDungeon, freeNear, type RoomLayout } from '../shared/rooms';
 import type { CAct, CStation, Ent, GameEvent, ServerMsg, YouState } from '../shared/protocol';
 import { Grid } from './grid';
@@ -32,11 +32,11 @@ export interface Player extends ShipState {
   hp: number; inv: number; alive: boolean; rs: number; wcd: Record<string, number>; flareCd: number; stun: number;
   cargo: Cargo; ammo: Cargo; safe: Cargo; equip: Equip; st: ShipStats; home: number; docked: boolean; fac: FacKind | ''; openBox: number; fuelLoad: number;
   inputs: Input[]; last: Input; ack: number; combat: number; conn: Conn | null; dcAt: number; ev: GameEvent[];
-  knownB: Set<number>; knownP: Set<number>; team: number; saveT: number; chatT: number; warnT: number; lastHitBy: number; credit: number; starve: number; owed?: number; idle?: number; rttMs?: number; bp?: number; /** 撃墜された時に残ったロストボックス（ドロップ品） */ lost?: { room: Room; id: number; x: number; y: number; exp: number; d: number }; pdCd?: number; autoT?: number; magT?: number; useCd?: Record<string, number>; openDrop?: number; /** 直してもらう必要がある名前・ID（あれば遊べない） */ fix?: { name?: string; id?: string }; renameT?: number; /** レベル・選んだスキン（輝く個体か）・出撃してからの撃墜数（ミシックの進化） */ lvl?: number; skin?: number; shiny?: boolean; streak?: number; /** シールドの残り（undefined=満タン）・割れているか・最後に攻撃を受けた時刻 */ sh?: number; shBroke?: boolean; hitAt?: number; token?: string; lagMs?: number; /** セーフティに入った時刻・透明化しているか */ safeIn?: number; cloak?: boolean; /** ワープ: ためている残り秒・前にブーストを押していたか・次に使えるまで */ warpT?: number; warpEnd?: number; wbp?: number; warpCd?: number;
+  knownB: Set<number>; knownP: Set<number>; team: number; saveT: number; chatT: number; warnT: number; lastHitBy: number; credit: number; starve: number; owed?: number; idle?: number; rttMs?: number; bp?: number; /** 撃墜された時に残ったロストボックス（ドロップ品） */ lost?: { room: Room; id: number; x: number; y: number; exp: number; d: number }; pdCd?: number; autoT?: number; magT?: number; useCd?: Record<string, number>; openDrop?: number; /** 直してもらう必要がある名前・ID（あれば遊べない） */ fix?: { name?: string; id?: string }; renameT?: number; /** レベル・選んだスキン（輝く個体か）・出撃してからの撃墜数（ミシックの進化） */ lvl?: number; skin?: number; shiny?: boolean; streak?: number; /** シールドの残り（undefined=満タン）・割れているか・最後に攻撃を受けた時刻 */ sh?: number; shBroke?: boolean; hitAt?: number; token?: string; lagMs?: number; /** セーフティに入った時刻・透明化しているか */ safeIn?: number; cloak?: boolean; /** ワープ: ためている残り秒・前にブーストを押していたか・次に使えるまで */ /** 戦闘中（攻撃した・受けた）の残り秒。この間は回復・燃料補給ができない */ fight?: number; warpT?: number; warpEnd?: number; wbp?: number; warpCd?: number;
   /** 前回その人に送った中身（変わっていない物は送らない） */ sentE?: Map<number, string>; sentY?: Record<string, string>; snapN?: number;
 }
 /** lag = 撃った人の画面の遅れ（tick）。敵には、その人の画面に見えていた位置でも当たる（ラグの補正） */
-interface Bullet { kind: 2; id: number; x: number; y: number; vx: number; vy: number; life: number; owner: number; fromPlayer: boolean; dmg: number; team: number; lag?: number;
+interface Bullet { kind: 2; id: number; /** 見た目の種類（bulletFx） */ fx?: number; x: number; y: number; vx: number; vy: number; life: number; owner: number; fromPlayer: boolean; dmg: number; team: number; lag?: number;
   /** 貫通できる残り・爆発範囲・止める秒・連鎖の数・もう当たった相手 */ pierce?: number; aoe?: number; stun?: number; chain?: number; hit?: number[]; }
 interface Mine { kind: 5; id: number; x: number; y: number; owner: number; arm: number; life: number; dmg: number; r: number; team: number; }
 interface Missile { kind: 6; id: number; x: number; y: number; vx: number; vy: number; a: number; life: number; owner: number; dmg: number; team: number; aoe?: number; }
@@ -52,6 +52,10 @@ const BOX_R = 46;
 /** 保管箱の番号はDBの番号なので、ほかの実体の番号と重ならないようにずらして送る */
 const BOX_ENT = 1_000_000_000;
 /** 敵が落とす部品の候補 */
+/** 攻撃した・受けたあと、回復・燃料補給・施設が使えない秒 */
+const FIGHT_SEC = 8;
+const fightLeft = (p: Player) => Math.max(p.combat, p.fight ?? 0);
+const inFight = (p: Player) => fightLeft(p) > 0;
 /** 1回の製作で作れる最大の回数 */
 const CRAFT_MAX = 50;
 const DROP_PARTS = Object.keys(ITEMS).filter(d => ITEMS[d].part && ITEMS[d].price > 0);
@@ -857,7 +861,7 @@ export class World {
         const fan = n > 1 && !st.twin, a = base + (fan ? off * ((st.spread ?? 0.2) * 2 / (n - 1)) : 0) + (R() - 0.5) * 2 * (fan ? 0.03 : st.spread ?? 0);
         const ca = Math.cos(a), sa = Math.sin(a), sp = st.speed ?? 900, px = st.twin ? -Math.sin(base) * off * 9 : 0, py = st.twin ? Math.cos(base) * off * 9 : 0;
         room.bullets.push({ kind: 2, id: this.id(), x: ox + ca * 6 + px, y: oy + sa * 6 + py, vx: ca * sp + p.vx * 0.3, vy: sa * sp + p.vy * 0.3, life: st.life ?? 0.9, owner: p.id, fromPlayer: true, dmg, team: p.team, lag,
-          pierce: st.pierce, aoe: st.aoe, stun: st.stunHit, chain: st.chain });
+          pierce: st.pierce, aoe: st.aoe, stun: st.stunHit, chain: st.chain, fx: bulletFx(def) || undefined });
       }
     } else if (st.kind === 'missile') {
       for (let k = 0; k < n; k++) {
@@ -894,7 +898,7 @@ export class World {
       }
     }
     // 自己修復: 5秒攻撃を受けていなければ少しずつ回復
-    if (st.regen && p.hp < st.hp && now - (p.hitAt ?? 0) > 5000) p.hp = Math.min(st.hp, p.hp + st.regen * DT);
+    if (st.regen && p.hp < st.hp && !inFight(p))   // 戦闘が終わってから回復 p.hp = Math.min(st.hp, p.hp + st.regen * DT);
     // 回収マグネット: 0.5秒ごとに近くのドロップ品を回収
     if (st.magnet && (p.magT = (p.magT ?? 0) - DT) <= 0) {
       p.magT = 0.5;
@@ -930,6 +934,7 @@ export class World {
     if ((cd[u.kind] ?? 0) > now) throw new Refuse(`まだ使えません（あと${Math.ceil(((cd[u.kind] ?? 0) - now) / 1000)}秒）`);
     const from = (['safe', 'cargo', 'ammo'] as const).find(l => ((l === 'safe' ? p.safe : l === 'cargo' ? p.cargo : p.ammo)[def] ?? 0) > 0);
     if (!from) throw new Refuse(`${it.name}を持っていません`);
+    if (u.kind !== 'energy' && inFight(p)) throw new Refuse(`戦闘中は${u.kind === 'fuel' ? '燃料補給' : '回復'}できません（あと${Math.ceil(fightLeft(p))}秒）`);
     if (u.kind === 'heal') { if (p.hp >= p.st.hp) throw new Refuse('HPは満タンです'); p.hp = Math.min(p.st.hp, p.hp + u.amount); }
     else if (u.kind === 'fuel') { if (p.fuel >= p.fuelLoad - 0.5) throw new Refuse(`燃料は積んでいる量（${p.fuelLoad}%）まで入っています`); p.fuel = Math.min(p.fuelLoad, p.fuel + u.amount); }
     else if (u.kind === 'shield') { if (!p.st.shield) throw new Refuse('バリアを付けていません'); if (p.sh === undefined && !p.shBroke) throw new Refuse('バリアは満タンです'); p.sh = undefined; p.shBroke = false; this.near(p.room, p, { k: 'shup', x: Math.round(p.x), y: Math.round(p.y), id: p.id }); }
@@ -987,7 +992,7 @@ export class World {
   }
   private stepPlayer(p: Player, now: number) {
     if (!p.conn && now - p.dcAt > rules.disconnectGraceSec * 1000) return this.remove(p);
-    p.combat = Math.max(0, p.combat - DT); p.stun = Math.max(0, p.stun - DT); p.inv = Math.max(0, p.inv - DT);
+    p.combat = Math.max(0, p.combat - DT); p.fight = Math.max(0, (p.fight ?? 0) - DT); p.stun = Math.max(0, p.stun - DT); p.inv = Math.max(0, p.inv - DT);
     if (!p.alive) { p.rs -= DT; if (p.rs <= 0) this.respawn(p); return; }
     const room = p.room;
     const i = p.inputs.shift() ?? p.last; p.last = i; p.ack = Math.max(p.ack, i.s);
@@ -1023,7 +1028,7 @@ export class World {
     }
     this.partEffects(p, room, now, !!safe);
     // 拠点の中心に入ったら修理・給油。倉庫（チェスト）への出し入れは自分で行う
-    const fac = safe && p.combat <= 0 ? facilityAt(p.x, p.y) : null;
+    const fac = safe && !inFight(p) ? facilityAt(p.x, p.y) : null;   // 戦闘中は施設（修理・給油も）を使えない
     p.fac = fac?.kind ?? '';
     const dockNow = fac?.kind === 'dock';
     if (dockNow && !p.docked) {
@@ -1158,7 +1163,7 @@ export class World {
     if (!v.alive || v.inv > 0 || afk(v) || mustFix(v)) return;   // 放置中・名前の直し待ちは無敵
     if (by && by.kind === 1) { if (!this.canHurt(room, by, v)) return; this.mark(by, v); v.lastHitBy = by.id; }
     else if (room === this.space && safeAt(v.x, v.y)) return;
-    v.hitAt = Date.now();
+    v.hitAt = Date.now(); v.fight = FIGHT_SEC; if (by && by.kind === 1) by.fight = FIGHT_SEC;
     if (src) {
       const rel = angDiff(Math.atan2(src.y - v.y, src.x - v.x), v.a);          // 0=前 +π/2=右 ±π=後ろ -π/2=左
       const dir = Math.abs(rel) < Math.PI / 4 ? 0 : Math.abs(rel) > Math.PI * 3 / 4 ? 2 : rel > 0 ? 1 : 3;
@@ -1179,6 +1184,7 @@ export class World {
     if (v.hp <= 0) this.killPlayer(room, v, by);
   }
   private hurtEnemy(room: Room, e: Enemy, dmg: number, by?: Player) {
+    if (by) by.fight = FIGHT_SEC;
     if (e.shielded) dmg *= 0.5;                       // シールド発生機の近くにいる間は半減
     e.hp -= dmg; if (e.hp > 0) return;
     room.enemies.delete(e.id);
@@ -1318,7 +1324,7 @@ export class World {
     p.conn?.send({ t: 'made', items: Object.entries(r.items).filter(([d]) => !rewardSpecial(d)), dest: 'storage', why: 'reward' });
   }
   private killPlayer(room: Room, v: Player, by: Player | Enemy | null) {
-    v.alive = false; v.hp = 0; v.vx = v.vy = 0; v.stun = 0;
+    v.alive = false; v.hp = 0; v.vx = v.vy = 0; v.stun = 0; v.fight = 0;
     const byName = !by ? '事故' : by.kind === 1 ? by.name : ENEMY_TYPES[by.t].name;
     this.near(room, v, { k: 'boom', x: Math.round(v.x), y: Math.round(v.y), big: 1, sk: by && by.kind === 1 && hasTracer(by.skin) ? by.skin : undefined });
     this.broadcastRoom(room, { k: 'kill', a: byName, v: v.name, x: Math.round(v.x), y: Math.round(v.y) });
@@ -1556,7 +1562,7 @@ export class World {
         const now = new Set<number>(), g: number[] = [];
         for (const b of bgrid.near(p.x, p.y, AOI + 300)) {
           now.add(b.id);
-          if (!p.knownB.has(b.id)) { p.knownB.add(b.id); e.push([b.id, 2, Math.round(b.x), Math.round(b.y), Math.round(b.vx), Math.round(b.vy), b.fromPlayer ? b.owner : 0]); keys.push(''); }
+          if (!p.knownB.has(b.id)) { p.knownB.add(b.id); e.push([b.id, 2, Math.round(b.x), Math.round(b.y), Math.round(b.vx), Math.round(b.vy), b.fromPlayer ? b.owner : 0, b.fx ?? 0]); keys.push(''); }
         }
         for (const id of p.knownB) if (!now.has(id)) { p.knownB.delete(id); g.push(id); }
         p.knownP = seenP;
@@ -1565,7 +1571,7 @@ export class World {
           x: +p.x.toFixed(2), y: +p.y.toFixed(2), vx: +p.vx.toFixed(2), vy: +p.vy.toFixed(2), a: +p.a.toFixed(3), en: +p.en.toFixed(2), fuel: +p.fuel.toFixed(2), bp: p.bp ? 1 : 0,
           hp: Math.ceil(p.hp), alive: p.alive ? 1 : 0, rs: +p.rs.toFixed(1), safe: room === this.space && safeAt(p.x, p.y) ? 1 : 0,
           docked: p.docked ? 1 : 0, afk: afk(p) ? 1 : 0, stg: isMythic(p.skin) ? stageOf(p.streak ?? 0) : 1,
-          sh: [Math.ceil(Math.min(p.sh ?? p.st.shield, p.st.shield)), p.st.shield, p.shBroke ? 1 : 0, p.sh === undefined ? 0 : Math.max(0, Math.ceil(SHIELD_REGEN_SEC - (Date.now() - (p.hitAt ?? 0)) / 1000))], inv: +p.inv.toFixed(1), cb: +p.combat.toFixed(1), stun: +p.stun.toFixed(1), wcd: weaponGroups(p.equip).map(g => +Math.max(...g.slots.map(s => p.wcd[s] ?? 0)).toFixed(1)),
+          sh: [Math.ceil(Math.min(p.sh ?? p.st.shield, p.st.shield)), p.st.shield, p.shBroke ? 1 : 0, p.sh === undefined ? 0 : Math.max(0, Math.ceil(SHIELD_REGEN_SEC - (Date.now() - (p.hitAt ?? 0)) / 1000))], inv: +p.inv.toFixed(1), cb: +fightLeft(p).toFixed(1), stun: +p.stun.toFixed(1), wcd: weaponGroups(p.equip).map(g => +Math.max(...g.slots.map(s => p.wcd[s] ?? 0)).toFixed(1)),
           wc: p.warpT ? Math.round(p.warpT * 100) / 100 : 0,
           ck: p.safeIn === undefined ? undefined : p.cloak ? 0 : Math.ceil(CLOAK_SEC - (Date.now() - p.safeIn) / 1000),
           cargo: p.cargo, ammo: p.ammo, safeHold: p.safe, near: this.nearHint(p), lt: this.canLootAll(p) ? 1 : 0, fac: p.fac, lost: this.lostOf(p),

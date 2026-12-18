@@ -15,6 +15,11 @@ export const menuOpen = () => !$('#menu').classList.contains('hide');
  * 運営からのお知らせ（新しい順）。更新のたびに一番上へ足す。d = 日付
  */
 const NEWS: { d: string; t: string; m: string[] }[] = [
+  { d: '2026-12-18', t: '戦闘中の回復制限・火炎放射器・売る画面', m: [
+    '戦闘中（攻撃した・攻撃を受けたあと8秒）は、修理キット・燃料缶・シールドセルを使えず、ドックでの修理・給油や施設も使えなくなりました。自己修復ナノマシンも戦闘が終わってから回復します',
+    '火炎放射器の弾を炎の見た目にしました（白→橙→赤に広がって消える）。プラズマ砲・レールガン・テスラコイル・パルスビーム・フラック砲・散弾砲も、それぞれ見た目を変えました',
+    '「売る」画面を1つずつのカードにして、名前・値段と「売る」ボタンを近くにまとめました',
+  ] },
   { d: '2026-12-18', t: 'チャットの見直し・製作の個数', m: [
     '読んでいないチャットがあると、チャットボタンに赤い数字が出るようにしました（チャットを開くと消えます）',
     'ファブリケーターで作る回数を自由に選べるようにしました（−・＋・最大。今の材料で作れる回数まで、1回に50回まで）。必要な材料の数もその回数に合わせて出ます',
@@ -255,14 +260,19 @@ export function renderMenu() {
     for (const [from, label, c] of groups) {
       const list = Object.entries(c).filter(([, n]) => n > 0); if (!list.length) continue; any = true;
       body.append(el('h3', {}, label));
+      // 1つずつのカードにして、名前・値段とボタンを近くにまとめる（横に離れてどれを売るか分からなくならないように）
+      const grid = el('div', { class: 'sellgrid' });
       for (const [d, n] of list) {
-        const it = item(d)!, rr = it.rarity;
-        body.append(row(el('img', { class: 'sicon', src: icon(d, it.name), alt: '', style: rr !== undefined ? `border-color:${RARITY_COLOR[rr]}` : undefined }),
-          el('b', { class: 'link', onclick: () => sheet(it.name, '', [], 1, d) }, `${it.name}${rr !== undefined ? `［${RARITY[rr]}］` : ''} ×${n}`),
-          el('span', { class: 'qtyv' }, it.price ? `1個 ${it.price} cr` : '売れない'),
-          btn('売る', () => sheet(it.name, `店に売る（1個 ${it.price} cr）`, [{ label: '売る', run: k => st('sell', { def: d, n: k, from }), cls: 'pri' }], n, d), 'pri', !it.price),
-          btn('出品…', () => sheet(it.name, '取引所に出品する数', [{ label: '次へ', run: k => setTimeout(() => listPrompt(d, k, from), 0), cls: 'pri' }], n, d))));
+        const it = item(d)!, rr = it.rarity, col = rr !== undefined ? RARITY_COLOR[rr] : '#55606c';
+        grid.append(el('div', { class: 'scard', style: `--rc:${col}` },
+          el('button', { class: 'shead', onclick: () => sheet(it.name, '', [], 1, d), 'aria-label': `${it.name}の詳細` },
+            el('img', { class: 'sicon', src: icon(d, it.name), alt: '' }),
+            el('div', {}, el('b', {}, it.name), el('small', {}, `${rr !== undefined ? `${RARITY[rr]}・` : ''}×${n}　${it.price ? `1個 ${it.price} cr（全部で ${it.price * n} cr）` : '売れない'}`))),
+          el('div', { class: 'sbtns' },
+            btn('売る', () => sheet(it.name, `店に売る（1個 ${it.price} cr）`, [{ label: '売る', run: k => st('sell', { def: d, n: k, from }), cls: 'pri' }], n, d), 'pri', !it.price),
+            btn('出品…', () => sheet(it.name, '取引所に出品する数', [{ label: '次へ', run: k => setTimeout(() => listPrompt(d, k, from), 0), cls: 'pri' }], n, d)))));
       }
+      body.append(grid);
     }
     if (!any) body.append(el('p', { class: 'note' }, '売れる物がありません。'));
   } else if (tab === 'market') {
