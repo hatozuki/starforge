@@ -16,6 +16,8 @@ export const menuOpen = () => !$('#menu').classList.contains('hide');
  */
 const NEWS: { d: string; t: string; m: string[] }[] = [
   { d: '2026-12-18', t: 'お知らせの切り替え', m: [
+    'スマホの画面を見直し: ファブリケーターの「作る」ボタンが縦に潰れるのを直し（回数のボタンの下に横長で）、上に固定した説明を1行に。使うアイテムのボタン（修理など）が上のメニューに重なるので、初期の位置を画面の下中央へ。ショップも売る画面と同じカード表示に',
+    'アイテムの説明・付け替えの確認などの窓は、外側（暗い所）を押すと閉じるようにしました（PC・スマホ）',
     'お知らせの画面を「運営からのお知らせ」と「あなたへのお知らせ」のタブで切り替えて見られるようにしました。まだ見ていない方には赤い印が付きます',
   ] },
   { d: '2026-12-18', t: '弾のすり抜け対策・軽量化', m: [
@@ -185,6 +187,8 @@ export function sheet(title: string, sub: string, actions: { label: string; run:
   s.classList.remove('hide');
 }
 export function closeSheet() { $('#sheet').classList.add('hide'); }
+// 説明・確認の窓の外（暗い所）を押したら閉じる
+setTimeout(() => { const sh = document.getElementById('sheet'); if (sh) sh.addEventListener('click', e => { if (e.target === sh) closeSheet(); }); }, 0);
 
 /* ---------- ファブリケーター ---------- */
 const FAB_CATS: [string, string, (d: string) => boolean][] = [
@@ -278,11 +282,17 @@ export function renderMenu() {
   } else if (tab === 'shop') {
     const today = dailyShop(P.shopDay || undefined), daily = new Set(today.slice(SHOP_ALWAYS.length));
     body.append(el('p', { class: 'note' }, `トレーディングポスト：品ぞろえは毎日（日本時間の0時）入れ替わります。★は今日だけの品。買った物は物資保管倉庫に入ります（${CHEST_SLOTS}マス。いっぱいなら戦利品・物資保管庫へ）。部品は買った時にレアリティと個体値が決まります。`));
+    // 売る画面と同じく1つずつのカード（名前・値段・買うボタンを近くに）
+    const grid = el('div', { class: 'sellgrid' });
     for (const id of today) {
       const it = ITEMS[id], price = shopPrice(id);
-      body.append(row(el('b', { class: 'link', onclick: () => sheet(it.name, it.part ? 'ショップで買う部品はコモン（個体値はランダム）。下は標準の性能です。' : '', [], 1, id) }, `${daily.has(id) ? '★ ' : ''}${it.name}`), el('small', { class: 'desc' }, `${it.desc ?? (isAmmo(it.id) ? '弾薬' : '')}　${it.weight}kg`), el('span', { class: 'qtyv' }, `${price} cr`),
-        btn('買う', () => st('buy', { def: it.id, n: 1 }), '', P.credits < price), isAmmo(it.id) ? btn('×10', () => st('buy', { def: it.id, n: 10 }), '', P.credits < price * 10) : null));
+      grid.append(el('div', { class: 'scard', style: `--rc:${daily.has(id) ? '#ffd36a' : '#55606c'}` },
+        el('button', { class: 'shead', onclick: () => sheet(it.name, it.part ? 'ショップで買う部品はコモン（個体値はランダム）。下は標準の性能です。' : '', [], 1, id), 'aria-label': `${it.name}の詳細` },
+          el('img', { class: 'sicon', src: icon(id, it.name), alt: '' }),
+          el('div', {}, el('b', {}, `${daily.has(id) ? '★ ' : ''}${it.name}`), el('small', {}, `${price} cr　${it.weight}kg${it.part ? `　${KIND_JA[it.part]}` : ''}`))),
+        el('div', { class: 'sbtns' }, btn('買う', () => st('buy', { def: it.id, n: 1 }), 'pri', P.credits < price), isAmmo(it.id) ? btn('×10', () => st('buy', { def: it.id, n: 10 }), '', P.credits < price * 10) : null)));
     }
+    body.append(grid);
   } else if (tab === 'sell') {
     // 物資保管倉庫と手持ち（戦利品・物資保管庫・メモリーバンク）の中身を、店に売るか取引所に出品する
     body.append(el('p', { class: 'note' }, '物資保管倉庫と、手持ち（戦利品・物資保管庫・メモリーバンク）の物を売れます。付けている部品は外してから。'));

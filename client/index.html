@@ -155,9 +155,9 @@ body.phone #chestBody{gap:6px}
 .link{cursor:pointer;text-decoration:underline dotted rgba(255,255,255,.4)}
 .sellgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:8px;margin-bottom:8px}.scard{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--line);border-left:3px solid var(--rc);background:rgba(255,255,255,.03)}.scard:hover{background:rgba(127,212,255,.08)}
 .scard .shead{flex:1;min-width:0;display:flex;align-items:center;gap:8px;background:none;border:0;padding:0;min-height:0;text-align:left;color:inherit}.scard .shead>div{min-width:0;display:flex;flex-direction:column}.scard .shead b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.scard .shead small{color:var(--mut);font-size:11px}.scard .sicon{width:38px;height:38px;flex:none;border:1px solid var(--rc)}.scard .sbtns{display:flex;gap:4px;flex:none}.scard .sbtns button{min-height:0;padding:6px 10px}
-.fqty{display:flex;align-items:center;gap:4px}.fqty button{min-height:0;min-width:32px;padding:4px 8px;white-space:nowrap}.fqty .fnum{min-width:30px;text-align:center;font-size:15px;font-variant-numeric:tabular-nums}.fbtn{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.fqty{display:flex;align-items:center;gap:4px}.fqty button{min-height:0;min-width:32px;padding:4px 8px;white-space:nowrap}.fqty .fnum{min-width:30px;text-align:center;font-size:15px;font-variant-numeric:tabular-nums}
 .odds{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;margin:2px 0 8px}
-.fabtop{position:sticky;top:-10px;z-index:3;margin:-10px -14px 8px;padding:10px 14px 8px;background:rgba(5,11,24,.97);border-bottom:1px solid var(--line)}.fabtop .note{margin-top:0}body.phone .fabtop .note{font-size:10.5px;margin-bottom:2px}body.phone .fabtop{padding:6px 10px 6px;margin:-10px -14px 6px}.fabcats{display:flex;gap:6px;flex-wrap:wrap}.fabcats button{min-height:32px;padding:0 12px;font-size:13px;border-radius:999px}.fabcats button.on{background:var(--acc);color:#201300;border-color:var(--acc)}
+.fabtop{position:sticky;top:-10px;z-index:3;margin:-10px -14px 8px;padding:10px 14px 8px;background:rgba(5,11,24,.97);border-bottom:1px solid var(--line)}.fabtop .note{margin-top:0}body.phone .fabtop .note{font-size:10.5px;margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}body.phone .fabtop .odds{font-size:10.5px}body.phone .fabtop{padding:6px 10px 6px;margin:-10px -14px 6px}.fabcats{display:flex;gap:6px;flex-wrap:wrap}.fabcats button{min-height:32px;padding:0 12px;font-size:13px;border-radius:999px}.fabcats button.on{background:var(--acc);color:#201300;border-color:var(--acc)}
 .fabgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:8px}
 .fabcard{display:grid;gap:6px;padding:8px;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.03);opacity:.72}.fabcard.can{opacity:1;border-color:rgba(255,181,71,.45)}
 .fabhead{display:grid;grid-template-columns:48px 1fr;gap:8px;align-items:center;text-align:left;background:none;border:0;padding:0;min-height:0;color:inherit;cursor:pointer}
@@ -166,7 +166,7 @@ body.phone #chestBody{gap:6px}
 .fdesc{margin:0;font-size:12px;color:#c9d6ea;line-height:1.4}.mats{display:flex;flex-wrap:wrap;gap:4px}
 .mat{display:inline-flex;align-items:center;gap:4px;font-size:11px;padding:2px 6px 2px 2px;border-radius:6px;background:rgba(91,227,125,.12);border:1px solid rgba(91,227,125,.35)}.mat img{width:20px;height:20px}.mat b{font-variant-numeric:tabular-nums}
 .mat.short{background:rgba(255,93,93,.12);border-color:rgba(255,93,93,.45)}.mat.short b{color:#ff8a8a}
-.fbtn{display:flex;gap:6px}.fbtn button{flex:1;min-height:34px}
+.fbtn{display:flex;flex-direction:column;align-items:stretch;gap:6px}.fbtn>button{width:100%;min-height:34px;white-space:nowrap}.fbtn .fqty{justify-content:center}.fbtn .fqty button{flex:none}.fbtn>small{text-align:center}
 body.phone .fabgrid{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
 body.phone .fdesc{display:none}
 .sicon{width:30px;height:30px;border-radius:6px;background:#16233a;border:1px solid var(--line)}
@@ -327,7 +327,7 @@ body.touch #hudL #wpn,body.touch #hudL #pos{display:none}
 body.phone .mi{width:40px;height:40px}body.phone .mi svg{width:19px;height:19px}
 
 body.phone #hudB{bottom:calc(178px + var(--sab))}
-body.phone .fabgrid{grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px}body.phone .fabcard{padding:6px;gap:4px}body.phone .fbtn button{min-height:30px}
+body.phone .fabgrid{grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px}body.phone .fabcard{padding:6px;gap:4px}body.phone .fbtn>button{min-height:30px}
 body.phone .fabhead{grid-template-columns:36px 1fr}body.phone .fabhead img{width:36px;height:36px}body.phone .fabcats button{min-height:28px;font-size:12px;padding:0 10px}
 body.phone #menuBody > .note:first-child{font-size:11px}
 

@@ -37,7 +37,7 @@ export const DEFAULT_KEYS: Record<Action, string> = {
 /** 画面の横・縦に対する位置（0〜1）と大きさ（1 = 標準） */
 export const DEFAULT_LAYOUT: Record<Ctl, Place> = {
   stick: { x: 0.13, y: 0.72, s: 1 }, atk0: { x: 0.925, y: 0.83, s: 1 }, atk1: { x: 0.81, y: 0.88, s: 1 },
-  atk2: { x: 0.835, y: 0.68, s: 1 }, cmb0: { x: 0.7, y: 0.85, s: 1 }, cmb1: { x: 0.72, y: 0.62, s: 1 }, boost: { x: 0.94, y: 0.6, s: 1 }, act: { x: 0.86, y: 0.4, s: 1 }, use: { x: 0.5, y: 0.09, s: 1 },
+  atk2: { x: 0.835, y: 0.68, s: 1 }, cmb0: { x: 0.7, y: 0.85, s: 1 }, cmb1: { x: 0.72, y: 0.62, s: 1 }, boost: { x: 0.94, y: 0.6, s: 1 }, act: { x: 0.86, y: 0.4, s: 1 }, use: { x: 0.5, y: 0.9, s: 1 },
 };
 export const PRESETS = {
   high: { particles: 3, bg: 'full', shake: true, fps: 60 },
