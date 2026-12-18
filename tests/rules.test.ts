@@ -89,9 +89,9 @@ stn(A, { t: 'st', k: 'fuel', n: 100 });
 
 // --- 製作・売買・装備と重量 ---
 stn(A, { t: 'st', k: 'craft', def: 'alloy', n: 1 });
-assert.equal(store.get(A.acc, 'storage').alloy, 1); assert.equal(store.get(A.acc, 'storage').ore_iron, 3); ok('製作: 鉄鉱石4 → 合金板1');
+assert.equal(A.cargo.alloy, 1); assert.equal(store.get(A.acc, 'cargo').alloy, 1); assert.equal(store.get(A.acc, 'storage').ore_iron, 3); ok('製作: 鉄鉱石4 → 合金板1（できた物は手元へ）');
 const c0 = store.account(A.acc).credits;
-stn(A, { t: 'st', k: 'sell', def: 'alloy', n: 1 });
+stn(A, { t: 'st', k: 'sell', def: 'alloy', n: 1, from: 'cargo' });
 assert.equal(store.account(A.acc).credits, c0 + ITEMS.alloy.price); ok('売却でクレジットが増える');
 store.addCredits(A.acc, 3000);   // 店は高いので、テスト用にお金を足す
 { const today = dailyShop(), notToday = Object.keys(ITEMS).find(d => ITEMS[d].part && !today.includes(d))!;
@@ -374,19 +374,19 @@ assert.ok(B.x > bx + 50, '再接続後、番号1からの操作が受け付け�
   assert.deepEqual(weaponGroups({ atkC: 'laser_mk1', atkL: 'laser_mk2', atkR: 'missile_launcher' } as any).map(g => g.slots.length), [2, 1]); ok('レーザーとレーザー Mk2 は同じボタン');
   // 製作で決まる
   if (!A.alive) run(16); A.combat = 0; wipe(A); (store as any).tx(() => { (store as any).add(A.acc, 'alloy', 'storage', 8, 'test'); (store as any).add(A.acc, 'circuit', 'storage', 2, 'test'); (store as any).add(A.acc, 'servo', 'storage', 3, 'test'); });
-  stn(A, { t: 'st', k: 'craft', def: 'minigun', n: 1 }); const made = Object.keys(store.get(A.acc, 'storage')).find(d => baseOf(d) === 'minigun')!;
+  stn(A, { t: 'st', k: 'craft', def: 'minigun', n: 1 }); const made = Object.keys(A.cargo).find(d => baseOf(d) === 'minigun')!;
   assert.ok(made && made.includes('~') && item(made)!.rarity! >= 0); ok('製作した部品はその場でレアリティと個体値が決まる');
   // 材料は倉庫と手持ち（保管庫・メモリーバンク）の両方から使える
   wipe(A); (store as any).tx(() => { (store as any).add(A.acc, 'ore_iron', 'storage', 3, 'test'); (store as any).add(A.acc, 'ore_iron', 'cargo', 4, 'test'); (store as any).add(A.acc, 'ore_iron', 'safe', 1, 'test'); });
   A.cargo = store.get(A.acc, 'cargo'); A.safe = store.get(A.acc, 'safe');
   stn(A, { t: 'st', k: 'craft', def: 'alloy', n: 2 });
-  assert.equal(store.get(A.acc, 'storage').alloy, 2); assert.equal(store.get(A.acc, 'storage').ore_iron, undefined); assert.equal(A.cargo.ore_iron, undefined); assert.equal(A.safe.ore_iron, undefined);
-  assert.deepEqual(store.get(A.acc, 'cargo'), {}); ok('製作の材料は 倉庫 → 戦利品・物資保管庫 → メモリーバンク の順に使う');
+  assert.equal(A.cargo.alloy, 2); assert.equal(store.get(A.acc, 'storage').ore_iron, undefined); assert.equal(A.cargo.ore_iron, undefined); assert.equal(A.safe.ore_iron, undefined);
+  assert.deepEqual(store.get(A.acc, 'cargo'), { alloy: 2 }); ok('製作の材料は 倉庫 → 戦利品・物資保管庫 → メモリーバンク の順に使う');
   stn(A, { t: 'st', k: 'craft', def: 'alloy', n: 1 }); assert.equal(last('a', 'toast').ok, false); assert.ok(/鉄鉱石が足りません/.test(last('a', 'toast').m)); ok('足りないときは何が何個足りないか出る');
-  // 倉庫がいっぱいなら手持ちへ
-  for (let i = 0; i < CHEST_SLOTS; i++) (store as any).tx(() => (store as any).add(A.acc, rollKey('flare', rnd, 0, 0), 'storage', 1, 'test'));
-  (store as any).tx(() => (store as any).add(A.acc, 'ore_iron', 'cargo', 4, 'test')); A.cargo = store.get(A.acc, 'cargo');
-  stn(A, { t: 'st', k: 'craft', def: 'alloy', n: 1 }); assert.equal(A.cargo.alloy, 1); ok('倉庫がいっぱいのときは、できた物を戦利品・物資保管庫に入れる');
+  // 手元がいっぱいなら倉庫へ
+  wipe(A); (store as any).tx(() => { for (let i = 0; i < A.st.cargoSlots; i++) (store as any).add(A.acc, rollKey('flare', rnd, 0, 0), 'cargo', 1, 'test'); (store as any).add(A.acc, 'ore_iron', 'storage', 4, 'test'); });
+  A.cargo = store.get(A.acc, 'cargo'); (w as any).recalc(A);
+  stn(A, { t: 'st', k: 'craft', def: 'alloy', n: 1 }); assert.equal(A.cargo.alloy, undefined); assert.equal(store.get(A.acc, 'storage').alloy, 1); ok('手元がいっぱいのときは、できた物を物資保管倉庫に入れる');
   // 売る・出品は手持ちからもできる
   wipe(A); (store as any).tx(() => { (store as any).add(A.acc, 'alloy', 'cargo', 4, 'test'); (store as any).add(A.acc, 'circuit', 'safe', 2, 'test'); }); A.cargo = store.get(A.acc, 'cargo'); A.safe = store.get(A.acc, 'safe');
   const cr0 = store.account(A.acc).credits as number;
@@ -655,7 +655,7 @@ assert.equal((await import('../server/rules.json', { with: { type: 'json' } })).
   w.act(A, { t: 'act', k: 'openBox', id: bx.id }); w.act(A, { t: 'act', k: 'move', def: 'ore_iron', from: 'cargo', to: 'box', n: 8 });
   assert.equal(store.get(A.acc, 'box:' + bx.id).ore_iron, 8);
   stn(A, { t: 'st', k: 'craft', def: 'alloy', n: 2 });
-  assert.ok((store.get(A.acc, 'storage').alloy ?? 0) >= 2); assert.ok(!w.boxes.has(bx.id), '空になった保管箱は消える');
+  assert.ok((A.cargo.alloy ?? 0) + (store.get(A.acc, 'storage').alloy ?? 0) >= 2); assert.ok(!w.boxes.has(bx.id), '空になった保管箱は消える');
   ok('製作の時は、自分が置いた保管箱の材料も使える'); wipe(A);
   // ロストボックス
   place(A, st.x + 9000, st.y + 6000); A.cargo = { scrap: 10 }; store.setLoc(A.acc, 'cargo', A.cargo); A.alive = true; A.inv = 0; A.idle = 0;

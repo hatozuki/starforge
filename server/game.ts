@@ -439,8 +439,8 @@ export class World {
     this.recalc(p);
   }
 
-  /** ファブリケーター: 材料は 物資保管倉庫 → 戦利品・物資保管庫 → メモリーバンク の順に使う。
-   *  できた物は倉庫へ。倉庫に入らなければ戦利品・物資保管庫へ。部品は1つずつレアリティと個体値が決まる */
+  /** ファブリケーター: 材料は 物資保管倉庫 → 保管箱 → 戦利品・物資保管庫 → メモリーバンク の順に使う。
+   *  できた物は手元（戦利品・物資保管庫）へ。手元に入らなければ物資保管倉庫へ。部品は1つずつレアリティと個体値が決まる */
   private craft(p: Player, id: string, n: number) {
     const r = RECIPES.find(x => x.id === id); if (!r) throw new Refuse('レシピがありません');
     const times = Math.max(1, Math.min(20, n | 0));
@@ -458,7 +458,7 @@ export class World {
     const outs: string[] = ITEMS[r.out]?.part ? Array.from({ length: r.n * times }, () => rollKey(r.out, R, 1)) : [];
     const addTo = (c: Cargo) => { if (outs.length) for (const k of outs) c[k] = (c[k] ?? 0) + 1; else c[r.out] = (c[r.out] ?? 0) + r.n * times; };
     const fits = (c: Cargo, slots: number, kgCap: number) => { const t = { ...c }; addTo(t); return slotsUsed(t) <= slots && kg(t) <= kgCap + 1e-9; };
-    const dest = fits(storage, CHEST_SLOTS, 1e9) ? 'storage' : fits(cargo, p.st.cargoSlots, p.st.cargoCap) ? 'cargo' : '';
+    const dest = fits(cargo, p.st.cargoSlots, p.st.cargoCap) ? 'cargo' : fits(storage, CHEST_SLOTS, 1e9) ? 'storage' : '';
     if (!dest) throw new Refuse(`できた物を入れる場所がありません（物資保管倉庫${CHEST_SLOTS}マスと戦利品・物資保管庫がいっぱい）`);
     addTo(dest === 'storage' ? storage : cargo);
     this.store.tx(() => {
@@ -480,7 +480,7 @@ export class World {
     for (const k of outs) this.foundPart(p, k);
     this.progress(p, 'crafts', times); this.gainXp(p, XP.craft * times);
     this.toast(p, `製作: ${itemName(r.out)}×${r.n * times}` + (outs.length ? `（${outs.map(k => RARITY[item(k)?.rarity ?? 0]).join('・')}）` : '')
-      + `${dest === 'cargo' ? '　→ 倉庫がいっぱいなので戦利品・物資保管庫へ' : '　→ 物資保管倉庫へ'}${from.length ? `（${from.join('・')}の材料も使った）` : ''}`);
+      + `${dest === 'cargo' ? '　→ 手元（戦利品・物資保管庫）へ' : '　→ 手元がいっぱいなので物資保管倉庫へ'}${from.length ? `（${from.join('・')}の材料も使った）` : ''}`);
   }
   /** 物資保管倉庫（20マス）に入るか。製作は材料が減る分も考える */
   /** 買った物を入れる場所: 物資保管倉庫に入ればそこ、いっぱいなら手持ちの戦利品・物資保管庫 */
@@ -1299,7 +1299,7 @@ export class World {
     this.store.claimReward(p.acc, id); this.toast(p, `報酬を受け取った: ${r.credits}クレジットとアイテム（物資保管倉庫へ）`);
     for (const [d, n] of Object.entries(r.items)) { if (d === REWARD_XP) this.gainXp(p, n); else if (isSkinItem(d)) this.giveSkin(p, skinOfItem(d), `${r.week}の週 ${r.rank}位の報酬`); }
     this.sendProf(p); this.sendRank(p);
-    p.conn?.send({ t: 'made', items: Object.entries(r.items).filter(([d]) => !rewardSpecial(d)), dest: 'storage' });
+    p.conn?.send({ t: 'made', items: Object.entries(r.items).filter(([d]) => !rewardSpecial(d)), dest: 'storage', why: 'reward' });
   }
   private killPlayer(room: Room, v: Player, by: Player | Enemy | null) {
     v.alive = false; v.hp = 0; v.vx = v.vy = 0; v.stun = 0;

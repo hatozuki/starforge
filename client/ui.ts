@@ -15,6 +15,10 @@ export const menuOpen = () => !$('#menu').classList.contains('hide');
  * 運営からのお知らせ（新しい順）。更新のたびに一番上へ足す。d = 日付
  */
 const NEWS: { d: string; t: string; m: string[] }[] = [
+  { d: '2026-12-18', t: '製作した物は手元に入るように', m: [
+    'ファブリケーターで作ったアイテム・部品は、手元の戦利品・物資保管庫に入るようにしました',
+    '手元のマスや重さがいっぱいの時は、物資保管倉庫に入ります',
+  ] },
   { d: '2026-12-18', t: 'ランキング報酬を新しいアイテムに対応', m: [
     '部品の報酬に、新しく増えた攻撃・防御・エンジン・ブースター・カスタム部品も出るようになりました',
     '報酬に修理キット・シールドセル・エネルギーセル・燃料缶・魚雷弾、上位には量子プロセッサやシールド発生器などの上級素材が入ります',
@@ -122,7 +126,7 @@ function haveOf(d: string) {
 }
 function renderFab(body: HTMLElement) {
   const odds = rarityOdds(1);
-  body.append(el('p', { class: 'note' }, '材料は 物資保管倉庫 → 自分が置いた保管箱（どこにあってもつながっています）→ 戦利品・物資保管庫 → メモリーバンク の順に使います。できた物は倉庫へ（いっぱいなら戦利品・物資保管庫へ）。部品は作ったときにレアリティと個体値が決まります。'),
+  body.append(el('p', { class: 'note' }, '材料は 物資保管倉庫 → 自分が置いた保管箱（どこにあってもつながっています）→ 戦利品・物資保管庫 → メモリーバンク の順に使います。できた物は手元の戦利品・物資保管庫へ（手元がいっぱいなら物資保管倉庫へ）。部品は作ったときにレアリティと個体値が決まります。'),
     el('div', { class: 'odds' }, ...RARITY.map((r, i) => el('span', { style: `color:${RARITY_COLOR[i]}` }, `${r} ${odds[i]}%`))));
   const chips = el('div', { class: 'fabcats' });
   for (const [k, label] of FAB_CATS) chips.append(el('button', { class: k === fabCat ? 'on' : '', onclick: () => { fabCat = k; renderMenu(); } }, label));

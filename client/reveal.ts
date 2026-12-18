@@ -36,7 +36,7 @@ function card() {
   const avg = ivs.length ? Math.round(ivs.reduce((a, b) => a + b, 0) / ivs.length) : null;
   const info = itemInfo(key);
   const c = el('div', { class: 'rcard' },
-    el('div', { class: 'rtop' }, el('span', { class: 'rlbl' }, why === 'buy' ? 'PURCHASED' : 'CRAFTED'), el('span', { class: 'rcount' }, queue.length > 1 ? `${idx + 1} / ${queue.length}` : '')),
+    el('div', { class: 'rtop' }, el('span', { class: 'rlbl' }, why === 'buy' ? 'PURCHASED' : why === 'reward' ? 'REWARD' : 'CRAFTED'), el('span', { class: 'rcount' }, queue.length > 1 ? `${idx + 1} / ${queue.length}` : '')),
     el('div', { class: 'rl' },
       el('div', { class: 'rico' }, el('img', { src: icon(key, itemName(key)), alt: '' })),
       el('h2', {}, itemName(key) + (n > 1 ? ` ×${n}` : '')),
@@ -47,7 +47,8 @@ function card() {
       idx < queue.length - 1 ? el('button', { class: 'pri', onclick: () => { idx++; card(); } }, `次へ（あと${queue.length - idx - 1}）`) : null,
       idx < queue.length - 1 ? el('button', { onclick: close }, 'まとめて閉じる') : el('button', { class: 'pri', onclick: close }, 'OK'),
     ),
-    el('p', { class: 'rdest' }, dest === 'cargo' ? '倉庫がいっぱいなので、戦利品・物資保管庫に入れました' : '物資保管倉庫に入れました'));
+    el('p', { class: 'rdest' }, why ? (dest === 'cargo' ? '倉庫がいっぱいなので、戦利品・物資保管庫に入れました' : '物資保管倉庫に入れました')
+      : dest === 'cargo' ? '手元（戦利品・物資保管庫）に入れました' : '手元がいっぱいなので、物資保管倉庫に入れました'));
   ov.append(rays, burst, c);
   ov.onclick = e => { if (e.target === ov) { if (idx < queue.length - 1) { idx++; card(); } else close(); } };
   // 個体値の数字を0から数え上げる

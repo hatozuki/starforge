@@ -87,7 +87,7 @@ export interface STop { t: 'top'; p: { acc: number; name: string; color: string;
 export interface SFix { t: 'fix'; name?: string; id?: string; cur: string; }
 export interface SFixErr { t: 'fixErr'; k: 'name' | 'id'; m: string; }
 export interface SRenamed { t: 'renamed'; name: string; }
-export interface SMade { t: 'made'; items: [string, number][]; dest: 'storage' | 'cargo'; /** buy = 購入（なければ製作） */ why?: 'buy' }
+export interface SMade { t: 'made'; items: [string, number][]; dest: 'storage' | 'cargo'; /** buy = 購入・reward = 報酬（なければ製作） */ why?: 'buy' | 'reward' }
 export interface SCode { t: 'code'; code: string; exp: number; }
 /** 発見済みのダンジョン一覧: [id, 入ったことがある(0/1), 攻略した回数] */
 export interface SMap { t: 'map'; found: [number, number, number][]; /** 攻略済みのダンジョン [id, リセットされる時刻(ms)] */ cl?: [number, number][]; }
