@@ -118,6 +118,11 @@ export function paint() {
     const loc = z.dataset.zone as Loc, slot = z.dataset.slot as Slot | undefined, ok = !!sel && accepts(loc, slot);
     z.classList.toggle('dropok', ok); z.classList.toggle('dropno', !!sel && !ok && !(loc === sel.loc && !slot));
   }
+  // 同じ物を選んだままなら、下のバーと詳細カードは作り直さない（HPや燃料が変わるたびに描き直すと、カードがちかちかする）
+  const k = sel ? `${sel.def}|${sel.loc}|${sel.slot ?? ''}|${amount(sel.def, sel.loc, sel.slot)}|${infoHidden ?? ''}` : '';
+  const bar = root.querySelector<HTMLElement>('#pickbar');
+  if (k && bar?.dataset.k === k && (infoHidden === sel!.def || root.querySelector('#pickinfo'))) return;
+  const again = k && k === lastPickKey; lastPickKey = k;
   root.querySelector('#pickbar')?.remove(); root.querySelector('#pickinfo')?.remove();
   if (!sel) return;
   const s = sel, it = item(s.def), n = amount(s.def, s.loc, s.slot), r = it?.rarity;
@@ -140,10 +145,13 @@ export function paint() {
         avg !== null ? el('div', { class: 'piv' }, el('small', {}, '個体値'), el('b', {}, String(avg))) : null,
         el('button', { class: 'pix', onclick: () => { infoHidden = s.def; paint(); }, 'aria-label': '詳細を閉じる' }, '✕')),
       itemInfo(s.def));
+    if (again) card.classList.add('noanim');   // 画面の描き直しで作り直した時は、出てくる動きをしない
     root.append(card); placeInfo(card); dragInfo(card);
   }
+  root.querySelector<HTMLElement>('#pickbar')!.dataset.k = k;
   void rerender;
 }
+let lastPickKey = '';
 /* ---------- 詳細カードは好きな場所へ動かせる（動かした場所をずっと使う） ---------- */
 const POS_KEY = 'sf_pickinfo';
 const rotated = () => document.documentElement.classList.contains('rot');
