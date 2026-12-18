@@ -176,3 +176,10 @@ function dragInfo(c: HTMLElement) {
   };
 }
 addEventListener('keydown', e => { if (e.code === 'Escape' && sel) { e.stopPropagation(); clearPick(); } }, true);
+// 関係のない所（欄の外・何もない所）を押したら、選ぶのをやめて説明のカードも閉じる（✕を押さなくてよい）
+document.addEventListener('click', e => {
+  if (!sel || !root) return;
+  const t = e.target as HTMLElement;
+  if (!root.contains(t) || t.closest('#pickinfo,#pickbar,[data-zone],.cell,#sheet,#reveal,button,input,select,a')) return;
+  clearPick();
+});
