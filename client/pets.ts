@@ -295,6 +295,240 @@ function drawPet(g: C, p: PetDef, blink: boolean) {
       }
       solid(g, ellP(64, 70, 9, 24), 40, 40, 70); eye(g, 59, 52, 4, blink, '#101820'); eye(g, 69, 52, 4, blink, '#101820'); break;
     }
+    // ---------------- 追加の30種（id 150〜299） ----------------
+    case 'core': {   // コアシェル: 光るコアを浮いた装甲片が包む
+      glowAt(g, 64, 64, 30, gc, 0.8);
+      for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 + 0.3, c = Math.cos(a), sn = Math.sin(a), r0 = 18, r1 = 40;
+        solid(g, polyP([[64 + c * r0 - sn * 10, 64 + sn * r0 + c * 10], [64 + c * r1 - sn * 14, 64 + sn * r1 + c * 14], [64 + c * (r1 + 4), 64 + sn * (r1 + 4)], [64 + c * r1 + sn * 14, 64 + sn * r1 - c * 14], [64 + c * r0 + sn * 10, 64 + sn * r0 - c * 10]]), h, s, L + 4, { metal: true, lw: 2.2 }); }
+      solid(g, ellP(64, 64, 15, 15), glowH, 90, 55, { gloss: false, rim: css(glowH, 100, 85, 0.9) });
+      if (!blink) { glowAt(g, 64, 64, 14, gc); g.fillStyle = '#fff'; g.beginPath(); g.arc(64, 64, 4, 0, 7); g.fill(); } else line(g, [[56, 64], [72, 64]], 3, '#0a0c14');
+      break;
+    }
+    case 'cleaner': {   // お掃除ディスク: 円盤・バンパー・ブラシ・顔の表示
+      for (const [x, y] of [[30, 98], [98, 98]]) { g.save(); g.translate(x, y); for (let i = 0; i < 6; i++) { g.rotate(Math.PI / 3); line(g, [[0, 0], [12, 0]], 2, css(h + 30, 60, 70)); } g.restore(); }
+      solid(g, ellP(64, 70, 48, 28), h, s * 0.3, 30, { metal: true }); solid(g, ellP(64, 64, 46, 26), h, s, L, { metal: true });
+      solid(g, ellP(64, 58, 26, 13), 0, 0, 18, { gloss: false, lw: 2 }); visor(g, ellP(64, 58, 22, 10), gc, blink);
+      if (!blink) { glowAt(g, 56, 57, 5, gc); glowAt(g, 72, 57, 5, gc); line(g, [[58, 63], [64, 65], [70, 63]], 1.8, gc); }
+      line(g, [[18, 70], [110, 70]], 2, 'rgba(0,0,0,.35)'); glowAt(g, 108, 66, 3.5, '#5dff8a'); rivets(g, [[26, 62], [102, 62]]); break;
+    }
+    case 'peeper': {   // ギョロメ魚: 体の半分が目
+      solid(g, polyP([[30, 64], [6, 44], [14, 64], [6, 84]]), h, s, L - 8, { lw: 2.4 });
+      solid(g, polyP([[60, 40], [72, 22], [84, 42]]), h, s, L - 4, { lw: 2.2 }); solid(g, polyP([[60, 88], [70, 104], [80, 86]]), h, s, L - 4, { lw: 2.2 });
+      const b = P(); b.ellipse(70, 64, 42, 30, 0, 0, 7); solid(g, b, h, s, L + 4);
+      g.save(); g.clip(b); for (let i = 0; i < 4; i++) line(g, [[44 + i * 8, 40], [40 + i * 8, 88]], 1.4, 'rgba(0,0,0,.18)'); g.restore();
+      eye(g, 88, 60, 19, blink, gc); line(g, [[108, 76], [114, 74]], 2.4, '#3a1010'); break;
+    }
+    case 'axolotl': {   // ソラウーパー: えらのふさ・にこにこ顔
+      solid(g, polyP([[36, 70], [6, 58], [10, 72], [4, 86]]), h, s, L - 6, { lw: 2.2 });
+      solid(g, ellP(54, 76, 30, 18), h, s, L); for (const x of [40, 64]) { line(g, [[x, 90], [x - 4, 104]], 6, css(h, s, L - 8)); }
+      for (const sg of [-1, 1]) for (let i = 0; i < 3; i++) {   // えらのふさ（頭の両脇に3本ずつ、羽のような枝）
+        const x0 = 72 + i * 4, y0 = 56 + sg * 12, a = sg * (1.2 + i * 0.35), x1 = x0 - Math.cos(a) * 6 - 14 + i * 6, y1 = y0 + sg * (16 + (2 - i) * 4) - 4;
+        line(g, [[x0, y0], [x1, y1]], 5, css(h + 15, s + 20, L - 6)); for (let j = 1; j <= 3; j++) { const fx = x0 + (x1 - x0) * j / 3.4, fy = y0 + (y1 - y0) * j / 3.4; line(g, [[fx, fy], [fx - 5, fy + sg * 4]], 2.6, css(h + 15, s + 25, L + 8)); }
+        glowAt(g, x1, y1, 3, gc, 0.6);
+      }
+      solid(g, ellP(88, 56, 28, 24), h, s, L + 6);
+      eye(g, 80, 52, 5, blink, '#101018'); eye(g, 100, 52, 5, blink, '#101018'); line(g, [[84, 66], [90, 70], [96, 66]], 2.2, '#3a1020');
+      g.fillStyle = 'rgba(255,110,150,.5)'; for (const x of [74, 106]) { g.beginPath(); g.ellipse(x, 62, 5, 3, 0, 0, 7); g.fill(); } break;
+    }
+    case 'fox': {   // 星狐: 星雲の尾
+      g.save(); g.globalCompositeOperation = 'lighter'; for (let i = 0; i < 5; i++) { const q = g.createRadialGradient(28 - i * 3, 56 - i * 6, 0, 28 - i * 3, 56 - i * 6, 22); q.addColorStop(0, css(glowH + i * 15, 100, 65, 0.5)); q.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = q; g.fillRect(0, 0, 128, 128); } g.restore();
+      const tail = P(); tail.moveTo(50, 76); tail.bezierCurveTo(30, 80, 8, 60, 18, 30); tail.bezierCurveTo(30, 44, 40, 58, 56, 64); tail.closePath(); solid(g, tail, h, s, L + 4, { rim: css(glowH, 100, 80, 0.9) });
+      solid(g, ellP(62, 78, 24, 16), h, s, L); for (const x of [50, 72]) line(g, [[x, 90], [x, 104]], 6, css(h, s, L - 14));
+      solid(g, polyP([[78, 44], [82, 18], [92, 40]]), h, s, L + 2, { lw: 2.2 }); solid(g, polyP([[96, 40], [108, 18], [108, 46]]), h, s, L + 2, { lw: 2.2 });
+      const head = P(); head.moveTo(72, 52); head.quadraticCurveTo(92, 34, 110, 50); head.lineTo(122, 64); head.quadraticCurveTo(100, 76, 78, 70); head.closePath(); solid(g, head, h, s, L + 6);
+      solid(g, polyP([[98, 66], [122, 64], [104, 74]]), h, s * 0.2, 92, { gloss: false, lw: 1.6 }); g.fillStyle = '#0a0c14'; g.beginPath(); g.arc(121, 63, 2.4, 0, 7); g.fill();
+      eye(g, 96, 54, 4.5, blink, gc); for (const [x, y] of [[14, 24], [26, 14], [6, 44]]) glowAt(g, x, y, 3.5, gc, 0.9); break;
+    }
+    case 'cat': {   // ヘルメットねこ: ガラスのヘルメット・耳・しっぽ
+      line(g, [[34, 96], [18, 92], [12, 74]], 6, css(h, s, L - 10));
+      solid(g, ellP(52, 92, 24, 16), 210, 20, 80, { metal: true }); glowAt(g, 52, 92, 4, gc, 0.8);
+      for (const x of [44, 84]) solid(g, polyP([[x - 10, 46], [x - 6, 26], [x + 6, 42]]), h, s, L, { lw: 2.2 });
+      solid(g, ellP(64, 56, 30, 24), h, s, L + 4);
+      eye(g, 54, 54, 6, blink, gc); eye(g, 76, 54, 6, blink, gc); solid(g, polyP([[62, 64], [66, 64], [64, 67]]), 350, 70, 70, { gloss: false, lw: 1.2 });
+      line(g, [[60, 70], [64, 72], [68, 70]], 1.8, '#1a1010'); for (const sg of [-1, 1]) { line(g, [[64 + sg * 12, 66], [64 + sg * 30, 62]], 1, 'rgba(255,255,255,.7)'); line(g, [[64 + sg * 12, 68], [64 + sg * 30, 70]], 1, 'rgba(255,255,255,.7)'); }
+      const hel = ellP(64, 54, 42, 36); g.fillStyle = 'rgba(160,220,255,.12)'; g.fill(hel); g.lineWidth = 3; g.strokeStyle = 'rgba(200,235,255,.75)'; g.stroke(hel);
+      g.save(); g.clip(hel); const gl = g.createLinearGradient(30, 20, 60, 50); gl.addColorStop(0, 'rgba(255,255,255,.6)'); gl.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gl; g.beginPath(); g.ellipse(46, 34, 14, 8, -0.6, 0, 7); g.fill(); g.restore(); break;
+    }
+    case 'robodog': {   // ロボわん: アンテナの耳・しっぽ・足
+      line(g, [[28, 58], [14, 44], [10, 32]], 4, css(h, s * 0.4, L - 10)); glowAt(g, 10, 30, 4, gc, 0.9);
+      for (const x of [36, 54, 72, 88]) { line(g, [[x, 78], [x, 102]], 6, css(h, s * 0.4, L - 22)); solid(g, ellP(x, 104, 6, 3.5), h, s, L - 10, { metal: true, lw: 1.4 }); }
+      solid(g, polyP([[26, 56], [96, 52], [100, 82], [30, 84]]), h, s, L, { metal: true }); rivets(g, [[36, 62], [86, 60], [40, 78], [88, 76]]);
+      solid(g, polyP([[88, 32], [116, 34], [124, 56], [112, 66], [88, 62]]), h, s, L + 6, { metal: true });
+      line(g, [[94, 34], [86, 14]], 3, '#3a4250'); line(g, [[108, 34], [114, 14]], 3, '#3a4250'); glowAt(g, 86, 13, 4, gc2); glowAt(g, 114, 13, 4, gc2);
+      visor(g, polyP([[96, 40], [118, 42], [120, 50], [98, 50]]), gc, blink); if (!blink) glowAt(g, 112, 46, 5, gc); g.fillStyle = '#0a0c14'; g.beginPath(); g.arc(122, 56, 3, 0, 7); g.fill(); break;
+    }
+    case 'balloon': {   // 熱気球ポッド: 縞の球皮・バーナー・かご
+      const bal = P(); bal.moveTo(64, 10); bal.bezierCurveTo(104, 10, 108, 52, 78, 74); bal.lineTo(50, 74); bal.bezierCurveTo(20, 52, 24, 10, 64, 10); bal.closePath(); solid(g, bal, h, s, L + 4);
+      g.save(); g.clip(bal); for (let i = -2; i <= 2; i += 2) { g.beginPath(); g.ellipse(64, 40, Math.abs(i) * 9 + 8, 40, 0, 0, 7); g.fillStyle = css(h + 180, s, L + 10, 0.55); if (i === 0) g.fill(); else { g.lineWidth = 6; g.strokeStyle = css(h + 180, s, L + 10, 0.55); g.stroke(); } } g.restore(); g.lineWidth = 3; g.strokeStyle = OUT; g.stroke(bal);
+      line(g, [[52, 74], [54, 92]], 1.6, '#3a3020'); line(g, [[76, 74], [74, 92]], 1.6, '#3a3020');
+      if (!blink) { glowAt(g, 64, 80, 10, 'rgba(255,170,60,.9)'); } solid(g, polyP([[50, 92], [78, 92], [74, 112], [54, 112]]), 30, 50, 40, { lw: 2.2 });
+      for (let i = 0; i < 3; i++) line(g, [[52 + i * 2, 98 + i * 5], [76 - i * 2, 98 + i * 5]], 1.2, 'rgba(0,0,0,.3)'); break;
+    }
+    case 'zeppelin': {   // 鋼鉄ツェッペリン: 装甲板・尾翼・砲塔・ゴンドラ
+      for (const sg of [-1, 1]) solid(g, polyP([[26, 64 + sg * 4], [6, 64 + sg * 26], [20, 64 + sg * 24], [36, 64 + sg * 8]]), h, s, L - 14, { metal: true, lw: 2.2 });
+      const hull = P(); hull.ellipse(66, 60, 54, 22, 0, 0, 7); solid(g, hull, h, s * 0.5, L, { metal: true });
+      g.save(); g.clip(hull); for (let i = 0; i < 7; i++) line(g, [[22 + i * 14, 36], [22 + i * 14, 84]], 1.4, 'rgba(0,0,0,.3)'); line(g, [[12, 60], [120, 60]], 1.4, 'rgba(255,255,255,.2)'); g.restore();
+      rivets(g, [[36, 50], [64, 46], [92, 50], [50, 70], [80, 70]]);
+      solid(g, polyP([[50, 80], [86, 80], [82, 92], [54, 92]]), h, s * 0.4, L - 16, { metal: true, lw: 2.2 }); for (let i = 0; i < 3; i++) glowAt(g, 58 + i * 10, 86, 3.5, blink ? 'rgba(80,80,80,.3)' : gc, 0.9);
+      solid(g, ellP(76, 38, 9, 6), h, s * 0.4, L - 8, { metal: true, lw: 2 }); line(g, [[80, 36], [98, 30]], 3, '#2a3038'); glowAt(g, 118, 60, 4, '#ff5d5d'); break;
+    }
+    case 'sailship': {   // 星帆船: 光の帆・船体・マスト
+      line(g, [[56, 86], [56, 14]], 3, '#4a3a28'); line(g, [[80, 86], [80, 30]], 2.6, '#4a3a28');
+      g.save(); g.globalCompositeOperation = 'lighter';
+      for (const [x, y0, y1, w] of [[56, 18, 70, 30], [80, 32, 72, 22]] as const) { const q = g.createLinearGradient(x, y0, x + w, y1); q.addColorStop(0, css(glowH, 100, 75, 0.85)); q.addColorStop(1, css(glowH + 40, 100, 55, 0.25)); g.fillStyle = q; g.beginPath(); g.moveTo(x + 2, y0); g.quadraticCurveTo(x + w * 1.3, (y0 + y1) / 2, x + 2, y1); g.closePath(); g.fill(); }
+      g.restore(); line(g, [[58, 18], [58 + 30 * 0.65, 44], [58, 70]], 1.2, 'rgba(255,255,255,.6)');
+      const hull = P(); hull.moveTo(14, 80); hull.lineTo(118, 78); hull.quadraticCurveTo(110, 100, 92, 104); hull.lineTo(34, 104); hull.quadraticCurveTo(18, 96, 14, 80); hull.closePath(); solid(g, hull, h, s, L - 4);
+      line(g, [[20, 88], [112, 86]], 2, 'rgba(255,220,150,.5)'); for (let i = 0; i < 4; i++) glowAt(g, 38 + i * 16, 94, 3.5, blink ? 'rgba(60,60,60,.3)' : gc, 0.9);
+      solid(g, polyP([[110, 80], [126, 70], [116, 84]]), h, s, L + 6, { lw: 2 }); glowAt(g, 56, 12, 4, gc2); break;
+    }
+    case 'rocket': {   // ちびロケット: まるい窓・ひれ・炎
+      if (!blink) { glowAt(g, 18, 64, 16, 'rgba(255,150,50,.9)'); glowAt(g, 8, 64, 9, gc, 0.6); }
+      for (const sg of [-1, 1]) solid(g, polyP([[40, 64 + sg * 14], [22, 64 + sg * 34], [24, 64 + sg * 16]]), h, s, L - 6, { lw: 2.4 });
+      const b = P(); b.moveTo(26, 52); b.lineTo(86, 46); b.quadraticCurveTo(120, 52, 124, 64); b.quadraticCurveTo(120, 76, 86, 82); b.lineTo(26, 76); b.closePath(); solid(g, b, 0, 0, 86, { metal: true });
+      g.save(); g.clip(b); g.fillStyle = css(h, s, L); g.fillRect(96, 30, 40, 70); g.fillRect(20, 30, 12, 70); g.restore(); g.lineWidth = 3; g.strokeStyle = OUT; g.stroke(b);
+      solid(g, polyP([[52, 64], [40, 64], [30, 64]]), h, s, L, { lw: 2 }); solid(g, ellP(72, 64, 11, 11), 210, 20, 70, { metal: true, lw: 2.4 }); visor(g, ellP(72, 64, 7.5, 7.5), gc, blink); if (!blink) glowAt(g, 72, 64, 6, gc);
+      rivets(g, [[50, 54], [50, 74], [92, 52], [92, 76]]); break;
+    }
+    case 'satellite': {   // スプートニク: 丸い本体と4本のアンテナ
+      for (const [ax, ay] of [[-1, -0.6], [-1, -0.2], [-1, 0.2], [-1, 0.6]]) line(g, [[56, 64 + ay * 20], [56 + ax * 50, 64 + ay * 70]], 2.2, '#c8ccd4');
+      solid(g, ellP(64, 64, 26, 26), h, s * 0.4, L + 10, { metal: true }); line(g, [[40, 64], [88, 64]], 2, 'rgba(0,0,0,.35)');
+      g.beginPath(); g.ellipse(64, 64, 26, 10, 0, 0, 7); g.lineWidth = 1.4; g.strokeStyle = 'rgba(0,0,0,.25)'; g.stroke();
+      eye(g, 76, 58, 5, blink, gc); if (!blink) for (let i = 0; i < 3; i++) { g.beginPath(); g.arc(92, 52, 8 + i * 8, -0.7, 0.3); g.lineWidth = 2; g.strokeStyle = css(glowH, 100, 70, 0.8 - i * 0.22); g.stroke(); }
+      rivets(g, [[50, 52], [52, 78], [64, 40]]); break;
+    }
+    case 'amoeba': {   // ぷよアメーバ: 透き通った体・核・小胞
+      const b = P(); b.moveTo(64, 22); b.bezierCurveTo(98, 16, 118, 44, 108, 70); b.bezierCurveTo(114, 98, 80, 112, 60, 104); b.bezierCurveTo(30, 112, 12, 86, 22, 62); b.bezierCurveTo(14, 36, 38, 24, 64, 22); b.closePath();
+      g.save(); g.globalAlpha = 0.75; solid(g, b, h, s, L + 12, { rim: css(glowH, 100, 85, 0.9) }); g.restore(); g.lineWidth = 2.4; g.strokeStyle = OUT; g.stroke(b);
+      solid(g, ellP(70, 58, 16, 14), h + 40, s, L - 10, { lw: 2 }); glowAt(g, 70, 58, 10, gc, 0.7);
+      for (const [x, y, r] of [[40, 80, 6], [86, 88, 5], [46, 44, 4], [92, 40, 3.5]]) { g.fillStyle = 'rgba(255,255,255,.25)'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 1; g.stroke(); }
+      eye(g, 62, 56, 4, blink, '#101018'); eye(g, 78, 56, 4, blink, '#101018'); break;
+    }
+    case 'tardigrade': {   // ソラクマムシ: むちむちの体・たくさんの足・丸い口
+      for (let i = 0; i < 4; i++) for (const sg of [-1, 1]) { line(g, [[34 + i * 18, 64 + sg * 16], [32 + i * 18, 64 + sg * 30]], 9, css(h, s, L - 8)); g.fillStyle = '#2a2018'; for (let j = -1; j <= 1; j++) { g.beginPath(); g.arc(32 + i * 18 + j * 3, 64 + sg * 35, 1.6, 0, 7); g.fill(); } }
+      const b = P(); b.moveTo(18, 64); for (let i = 0; i <= 4; i++) b.quadraticCurveTo(20 + i * 20, 34, 30 + i * 20, 38); b.quadraticCurveTo(122, 46, 120, 64); b.quadraticCurveTo(122, 82, 110, 90); for (let i = 4; i >= 0; i--) b.quadraticCurveTo(20 + i * 20, 94, 18 + i * 20, 88); b.closePath(); solid(g, b, h, s, L + 4);
+      g.save(); g.clip(b); for (let i = 0; i < 5; i++) line(g, [[28 + i * 20, 38], [28 + i * 20, 90]], 1.5, 'rgba(0,0,0,.18)'); g.restore();
+      solid(g, ellP(116, 64, 6, 7), h, s, L - 20, { gloss: false, lw: 1.8 }); eye(g, 104, 54, 3.5, blink, '#101018'); eye(g, 104, 74, 3.5, blink, '#101018'); break;
+    }
+    case 'spore': {   // 胞子ふわり: ふわふわの毛・光る芯
+      for (let i = 0; i < 18; i++) { const a = (i / 18) * Math.PI * 2; line(g, [[64 + Math.cos(a) * 22, 64 + Math.sin(a) * 22], [64 + Math.cos(a) * 44, 64 + Math.sin(a) * 44]], 1.4, css(h, s * 0.5, 85, 0.8)); glowAt(g, 64 + Math.cos(a) * 45, 64 + Math.sin(a) * 45, 3, gc, 0.7); }
+      solid(g, ellP(64, 64, 24, 24), h, s, L + 8, { rim: css(glowH, 100, 80, 0.9) }); glowAt(g, 64, 66, 14, gc, 0.5);
+      eye(g, 56, 62, 4.5, blink, '#101018'); eye(g, 72, 62, 4.5, blink, '#101018'); line(g, [[60, 72], [64, 74], [68, 72]], 1.8, '#1a1010'); break;
+    }
+    case 'eel': {   // イナズマウナギ: 長い体・光る斑点・電気
+      const pts: number[][] = []; for (let i = 0; i <= 12; i++) { const x = 8 + i * 9, y = 64 + Math.sin(i * 0.7) * 16; pts.push([x, y]); }
+      line(g, pts, 24, OUT); line(g, pts, 19, css(h, s, L)); line(g, pts.map(([x, y]) => [x, y - 4]), 6, css(h, s, L + 18, 0.6));
+      for (let i = 1; i < 11; i += 2) glowAt(g, pts[i][0], pts[i][1] + 3, 4, gc, 0.9);
+      solid(g, ellP(114, pts[12][1], 12, 11), h, s, L + 4); eye(g, 118, pts[12][1] - 3, 4, blink, gc);
+      if (!blink) for (const [x, y] of [[40, 34], [74, 92], [96, 36]]) line(g, [[x, y], [x + 6, y + 6], [x + 1, y + 9], [x + 8, y + 16]], 2, css(glowH, 100, 75, 0.9)); break;
+    }
+    case 'nautilus': {   // 星オウムガイ: うずまきの殻・触手
+      for (let i = 0; i < 6; i++) line(g, [[96, 58 + i * 3], [112 + (i % 2) * 6, 52 + i * 7], [122, 56 + i * 8]], 3, css(h + 20, s, L - 6));
+      solid(g, ellP(64, 64, 42, 40), h, s * 0.6, L + 12);
+      g.save(); g.clip(ellP(64, 64, 42, 40)); for (let i = 0; i < 8; i++) { const a = i * 0.8; line(g, [[64, 64], [64 + Math.cos(a) * 50, 64 + Math.sin(a) * 50]], 5, css(h, s, L - 8, 0.5)); } g.restore();
+      g.beginPath(); for (let t = 0; t < 14; t += 0.1) { const r = 3 + t * 2.6, x = 60 + Math.cos(t) * r, y = 64 + Math.sin(t) * r; t ? g.lineTo(x, y) : g.moveTo(x, y); } g.lineWidth = 2.4; g.strokeStyle = 'rgba(0,0,0,.45)'; g.stroke();
+      glowAt(g, 60, 64, 9, gc, 0.8); g.lineWidth = 3; g.strokeStyle = OUT; g.stroke(ellP(64, 64, 42, 40));
+      solid(g, ellP(100, 62, 10, 14), h + 20, s, L, { lw: 2 }); eye(g, 102, 56, 4, blink, gc); break;
+    }
+    case 'bat': {   // 星影コウモリ: 大きな耳と膜の翼
+      for (const sg of [-1, 1]) { const w = P(); w.moveTo(64, 60); w.quadraticCurveTo(64 + sg * 30, 30, 64 + sg * 60, 40); w.lineTo(64 + sg * 52, 58); w.lineTo(64 + sg * 44, 54); w.lineTo(64 + sg * 38, 72); w.lineTo(64 + sg * 28, 66); w.lineTo(64 + sg * 18, 80); w.closePath(); solid(g, w, h, s, L - 10, { lw: 2.4, rim: css(glowH, 100, 70, 0.7) });
+        line(g, [[64, 60], [64 + sg * 52, 42]], 1.4, 'rgba(0,0,0,.35)'); }
+      for (const sg of [-1, 1]) solid(g, polyP([[64 + sg * 4, 50], [64 + sg * 20, 22], [64 + sg * 18, 52]]), h, s, L, { lw: 2.2 });
+      solid(g, ellP(64, 64, 18, 20), h, s, L + 4); eye(g, 57, 60, 5, blink, gc); eye(g, 71, 60, 5, blink, gc);
+      solid(g, polyP([[60, 72], [62, 77], [64, 72]]), 0, 0, 95, { gloss: false, lw: 1 }); solid(g, polyP([[64, 72], [66, 77], [68, 72]]), 0, 0, 95, { gloss: false, lw: 1 }); break;
+    }
+    case 'snail': {   // 隕石カタツムリ: 岩の殻・光る跡・触角
+      g.save(); g.globalCompositeOperation = 'lighter'; const tr = g.createLinearGradient(0, 0, 40, 0); tr.addColorStop(0, 'rgba(0,0,0,0)'); tr.addColorStop(1, css(glowH, 100, 60, 0.5)); g.fillStyle = tr; g.fillRect(0, 92, 44, 8); g.restore();
+      const foot = P(); foot.moveTo(20, 100); foot.lineTo(104, 98); foot.quadraticCurveTo(118, 96, 116, 80); foot.quadraticCurveTo(112, 66, 100, 70); foot.lineTo(96, 88); foot.lineTo(24, 92); foot.closePath(); solid(g, foot, h, s, L + 6);
+      line(g, [[104, 72], [108, 48]], 3, css(h, s, L)); line(g, [[112, 74], [122, 52]], 3, css(h, s, L)); eye(g, 108, 46, 4, blink, gc); eye(g, 122, 50, 4, blink, gc);
+      const shell = polyP([[30, 90], [24, 64], [36, 38], [60, 30], [82, 40], [90, 64], [82, 90]]); solid(g, shell, h + 20, s * 0.4, L - 14, { metal: true });
+      g.beginPath(); for (let t = 0; t < 12; t += 0.1) { const r = 2 + t * 2.4, x = 58 + Math.cos(t) * r, y = 62 + Math.sin(t) * r; t ? g.lineTo(x, y) : g.moveTo(x, y); } g.lineWidth = 2.4; g.strokeStyle = css(glowH, 100, 65, 0.8); g.stroke(); glowAt(g, 58, 62, 6, gc, 0.8); break;
+    }
+    case 'golem': {   // ちびゴーレム: 岩の塊・光る割れ目と目
+      for (const [x, y, w, hh] of [[30, 64, 14, 18], [98, 64, 14, 18], [48, 104, 12, 10], [80, 104, 12, 10]]) solid(g, polyP([[x - w, y - hh * 0.6], [x - w * 0.3, y - hh], [x + w, y - hh * 0.4], [x + w * 0.8, y + hh * 0.7], [x - w * 0.5, y + hh]]), h, s * 0.4, L - 14, { metal: true, lw: 2.4 });
+      const body = polyP([[42, 36], [70, 26], [92, 40], [96, 74], [82, 96], [50, 98], [34, 76]]); solid(g, body, h, s * 0.4, L - 4, { metal: true });
+      line(g, [[50, 46], [60, 60], [54, 78], [64, 90]], 2.4, css(glowH, 100, 65)); line(g, [[80, 50], [74, 66], [84, 82]], 2.4, css(glowH, 100, 65)); glowAt(g, 60, 60, 8, gc, 0.6);
+      if (!blink) { glowAt(g, 58, 48, 6, gc); glowAt(g, 80, 48, 6, gc); } else { line(g, [[52, 48], [64, 48]], 3, '#0a0c14'); line(g, [[74, 48], [86, 48]], 3, '#0a0c14'); }
+      solid(g, polyP([[56, 26], [62, 12], [70, 26]]), glowH, 80, 60, { gloss: false, lw: 1.6, rim: css(glowH, 100, 85, 0.9) }); break;
+    }
+    case 'wisp': {   // ひのたま: ゆらめく炎の体
+      g.save(); g.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 5; i++) { const q = g.createRadialGradient(52 - i * 8, 64 - i * 2, 0, 52 - i * 8, 64, 30 - i * 4); q.addColorStop(0, css(h + 10, 100, 60, 0.55)); q.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = q; g.fillRect(0, 0, 128, 128); } g.restore();
+      const f = P(); f.moveTo(96, 64); f.bezierCurveTo(96, 88, 60, 96, 44, 80); f.bezierCurveTo(30, 70, 20, 60, 6, 56); f.bezierCurveTo(24, 50, 30, 44, 22, 30); f.bezierCurveTo(44, 40, 50, 28, 46, 18); f.bezierCurveTo(70, 26, 96, 36, 96, 64); f.closePath();
+      solid(g, f, h, s + 20, L + 6, { rim: css(h + 40, 100, 80, 0.9), lw: 2 });
+      solid(g, ellP(72, 64, 16, 15), h + 40, 100, 80, { gloss: false, lw: 0 }); glowAt(g, 72, 64, 14, gc, 0.7);
+      eye(g, 66, 62, 4.5, blink, '#301000'); eye(g, 80, 62, 4.5, blink, '#301000'); break;
+    }
+    case 'mushroom': {   // キノコ星人: 光るかさ・水玉・小さな体
+      solid(g, polyP([[50, 70], [78, 70], [82, 104], [46, 104]]), 40, 30, 88, { lw: 2.6 }); eye(g, 56, 84, 5, blink, '#101018'); eye(g, 72, 84, 5, blink, '#101018'); line(g, [[60, 94], [64, 96], [68, 94]], 1.8, '#3a1010');
+      for (const sg of [-1, 1]) line(g, [[64 + sg * 18, 88], [64 + sg * 28, 96]], 5, css(40, 30, 80));
+      const cap = P(); cap.moveTo(14, 70); cap.bezierCurveTo(16, 20, 112, 20, 114, 70); cap.quadraticCurveTo(64, 80, 14, 70); cap.closePath(); solid(g, cap, h, s, L, { rim: css(glowH, 100, 75, 0.8) });
+      g.save(); g.clip(cap); for (let i = 0; i < 9; i++) line(g, [[64, 74], [14 + i * 12.5, 20]], 1.2, 'rgba(0,0,0,.18)'); g.restore();
+      for (const [x, y, r] of [[40, 48, 5], [64, 36, 6], [88, 50, 4.5], [52, 62, 3.5], [78, 62, 4]]) glowAt(g, x, y, r + 5, gc, 0.95); break;
+    }
+    case 'octo': {   // タコ星人: 大きな頭・吸盤の足・ゴーグル
+      for (let i = 0; i < 6; i++) { const x0 = 38 + i * 10, sw = (i - 2.5) * 6; line(g, [[x0, 76], [x0 + sw, 96], [x0 + sw * 1.6, 112]], 8, OUT); line(g, [[x0, 76], [x0 + sw, 96], [x0 + sw * 1.6, 112]], 5.6, css(h, s, L - 4)); g.fillStyle = css(h, s * 0.4, 88); for (let j = 1; j < 3; j++) { g.beginPath(); g.arc(x0 + sw * j * 0.6, 84 + j * 9, 1.5, 0, 7); g.fill(); } }
+      solid(g, ellP(64, 50, 38, 36), h, s, L + 4);
+      for (const [x, y, r] of [[44, 30, 4], [80, 26, 3], [92, 44, 3.5]]) { g.fillStyle = 'rgba(0,0,0,.2)'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+      line(g, [[28, 58], [100, 58]], 5, '#2a3038'); for (const x of [52, 76]) { solid(g, ellP(x, 58, 11, 10), 210, 20, 60, { metal: true, lw: 2.2 }); visor(g, ellP(x, 58, 7.5, 7), gc, blink); if (!blink) glowAt(g, x, 58, 6, gc); } break;
+    }
+    case 'horned': {   // ツノ星人: 2本のツノ・とがった耳・マント
+      solid(g, polyP([[40, 70], [88, 70], [104, 112], [24, 112]]), h + 180, s * 0.6, 30, { lw: 2.6 }); solid(g, ellP(64, 76, 8, 5), 45, 80, 55, { metal: true, lw: 1.6 });
+      for (const sg of [-1, 1]) { solid(g, polyP([[64 + sg * 14, 30], [64 + sg * 34, 6], [64 + sg * 22, 30]]), h, s * 0.3, L + 20, { lw: 2.2 }); glowAt(g, 64 + sg * 33, 8, 5, gc); solid(g, polyP([[64 + sg * 26, 48], [64 + sg * 44, 40], [64 + sg * 28, 58]]), h, s, L, { lw: 2 }); }
+      solid(g, ellP(64, 50, 26, 24), h, s, L + 4); eye(g, 54, 50, 6, blink, gc); eye(g, 74, 50, 6, blink, gc);
+      line(g, [[48, 40], [58, 44]], 2.6, '#1a1010'); line(g, [[80, 40], [70, 44]], 2.6, '#1a1010'); line(g, [[58, 64], [70, 64]], 2, '#1a1010'); break;
+    }
+    case 'hamster': {   // ボールハムスター: 透明なボールの中のハムスター
+      solid(g, ellP(64, 72, 26, 20), h, s, L + 8); solid(g, ellP(64, 80, 14, 10), h, s * 0.3, 90, { gloss: false, lw: 0 });
+      for (const x of [48, 80]) solid(g, ellP(x, 52, 7, 7), h, s, L, { lw: 2 }); for (const x of [48, 80]) { g.fillStyle = 'rgba(255,140,160,.6)'; g.beginPath(); g.arc(x, 52, 3.5, 0, 7); g.fill(); }
+      eye(g, 56, 66, 4.5, blink, '#101018'); eye(g, 72, 66, 4.5, blink, '#101018'); g.fillStyle = '#ff8aa8'; g.beginPath(); g.arc(64, 72, 2.4, 0, 7); g.fill();
+      for (const x of [52, 76]) { g.fillStyle = 'rgba(255,120,150,.4)'; g.beginPath(); g.ellipse(x, 74, 4, 2.5, 0, 0, 7); g.fill(); }
+      const ball = ellP(64, 66, 50, 50); g.fillStyle = 'rgba(170,230,255,.12)'; g.fill(ball); g.lineWidth = 3; g.strokeStyle = css(glowH, 80, 75, 0.8); g.stroke(ball);
+      g.save(); g.clip(ball); line(g, [[16, 66], [112, 66]], 1.6, css(glowH, 80, 75, 0.35)); g.beginPath(); g.ellipse(64, 66, 18, 50, 0, 0, 7); g.lineWidth = 1.6; g.strokeStyle = css(glowH, 80, 75, 0.35); g.stroke();
+      const gl = g.createLinearGradient(20, 20, 60, 60); gl.addColorStop(0, 'rgba(255,255,255,.55)'); gl.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gl; g.beginPath(); g.ellipse(40, 36, 16, 9, -0.7, 0, 7); g.fill(); g.restore(); break;
+    }
+    case 'bee': {   // メカバチ: 縞の胴・透明な羽・針
+      for (const [y, r] of [[36, -0.5], [92, 0.5]] as const) { const w = ellP(56, y, 24, 12, r); g.fillStyle = 'rgba(200,235,255,.3)'; g.fill(w); g.lineWidth = 2; g.strokeStyle = 'rgba(220,240,255,.8)'; g.stroke(w); line(g, [[44, y], [70, y]], 1, 'rgba(255,255,255,.5)'); }
+      solid(g, polyP([[16, 64], [4, 62], [16, 60]]), 0, 0, 30, { metal: true, lw: 1.6 });
+      const ab = ellP(40, 64, 26, 18); solid(g, ab, h, s, L, { metal: true }); g.save(); g.clip(ab); for (let i = 0; i < 3; i++) { g.fillStyle = 'rgba(10,10,16,.85)'; g.fillRect(22 + i * 14, 40, 6, 50); } g.restore(); g.lineWidth = 3; g.strokeStyle = OUT; g.stroke(ab);
+      solid(g, ellP(76, 64, 14, 12), h, s * 0.4, L - 16, { metal: true }); solid(g, ellP(98, 64, 16, 15), h, s, L + 4, { metal: true });
+      visor(g, ellP(104, 62, 9, 9), gc, blink); if (!blink) glowAt(g, 104, 62, 7, gc);
+      line(g, [[96, 50], [102, 34]], 2, '#2a3038'); line(g, [[104, 50], [114, 36]], 2, '#2a3038'); glowAt(g, 102, 33, 3.5, gc2); glowAt(g, 114, 35, 3.5, gc2); break;
+    }
+    case 'monitor': {   // ガイドスフィア: 球の殻・ひとつ目・回る輪
+      g.beginPath(); g.ellipse(64, 64, 54, 14, -0.3, 0, 7); g.lineWidth = 3; g.strokeStyle = css(glowH, 100, 65, 0.7); g.stroke();
+      solid(g, ellP(64, 64, 32, 32), h, s * 0.3, L + 14, { metal: true });
+      g.save(); g.clip(ellP(64, 64, 32, 32)); line(g, [[32, 52], [96, 52]], 2, 'rgba(0,0,0,.3)'); line(g, [[32, 76], [96, 76]], 2, 'rgba(0,0,0,.3)'); line(g, [[64, 32], [64, 44]], 2, 'rgba(0,0,0,.3)'); g.restore();
+      solid(g, ellP(70, 64, 14, 14), 0, 0, 14, { gloss: false, lw: 2 });
+      if (!blink) { glowAt(g, 70, 64, 14, gc); g.fillStyle = '#fff'; g.beginPath(); g.arc(70, 64, 4, 0, 7); g.fill(); } else line(g, [[60, 64], [80, 64]], 2.6, css(glowH, 100, 60, 0.6));
+      g.beginPath(); g.ellipse(64, 64, 54, 14, -0.3, Math.PI * 1.05, Math.PI * 1.95); g.lineWidth = 3; g.strokeStyle = css(glowH, 100, 75, 0.95); g.stroke(); break;
+    }
+    case 'drill': {   // ドリルモグラ: 鼻先のドリル・爪・ゴーグル
+      const dr = polyP([[96, 46], [126, 64], [96, 82]]); solid(g, dr, 40, 20, 70, { metal: true, lw: 2.4 }); g.save(); g.clip(dr); for (let i = 0; i < 5; i++) line(g, [[96 + i * 7, 44], [104 + i * 7, 84]], 2, 'rgba(0,0,0,.35)'); g.restore();
+      for (const sg of [-1, 1]) { line(g, [[70, 64 + sg * 22], [84, 64 + sg * 36]], 7, css(h, s, L - 14)); for (let j = -1; j <= 1; j++) line(g, [[84, 64 + sg * 36], [92 + j * 3, 64 + sg * 44]], 2.4, '#d8d0c0'); }
+      solid(g, ellP(56, 64, 42, 30), h, s, L); g.save(); g.clip(ellP(56, 64, 42, 30)); g.fillStyle = 'rgba(0,0,0,.12)'; for (let i = 0; i < 40; i++) { g.beginPath(); g.arc(20 + (i * 37) % 76, 40 + (i * 53) % 50, 1.4, 0, 7); g.fill(); } g.restore();
+      line(g, [[60, 46], [96, 46]], 5, '#2a3038'); solid(g, ellP(80, 48, 9, 8), 210, 20, 60, { metal: true, lw: 2 }); visor(g, ellP(80, 48, 6, 5.5), gc, blink); if (!blink) glowAt(g, 80, 48, 5, gc);
+      g.fillStyle = 'rgba(255,140,160,.6)'; g.beginPath(); g.ellipse(88, 66, 5, 3.5, 0, 0, 7); g.fill(); break;
+    }
+    case 'holo': {   // ホロちゃん: ホログラムの小さなAI（半透明・走査線・投影台）
+      solid(g, ellP(64, 112, 22, 6), h, s * 0.3, 30, { metal: true, lw: 2 }); glowAt(g, 64, 110, 10, gc, 0.8);
+      g.save(); g.globalCompositeOperation = 'lighter'; const cone = g.createLinearGradient(0, 110, 0, 20); cone.addColorStop(0, css(glowH, 100, 60, 0.35)); cone.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = cone; g.beginPath(); g.moveTo(44, 110); g.lineTo(84, 110); g.lineTo(100, 20); g.lineTo(28, 20); g.closePath(); g.fill(); g.restore();
+      g.save(); g.globalAlpha = 0.8;
+      solid(g, polyP([[48, 64], [80, 64], [88, 100], [40, 100]]), glowH, 80, 62, { lw: 2, rim: css(glowH, 100, 85, 0.9) });
+      solid(g, ellP(64, 46, 20, 20), glowH, 80, 68, { lw: 2, rim: css(glowH, 100, 85, 0.9) }); g.restore();
+      solid(g, polyP([[44, 40], [64, 24], [84, 40], [82, 52], [76, 36], [52, 36], [46, 52]]), glowH, 90, 55, { lw: 1.6, gloss: false });
+      eye(g, 57, 48, 4, blink, '#ffffff'); eye(g, 71, 48, 4, blink, '#ffffff');
+      g.save(); g.globalCompositeOperation = 'lighter'; for (let y = 24; y < 102; y += 4) { g.fillStyle = css(glowH, 100, 80, 0.12); g.fillRect(34, y, 60, 1.5); } g.restore(); break;
+    }
+    case 'penguin': {   // ソラペンギン: 宇宙服のペンギン
+      for (const x of [52, 76]) solid(g, ellP(x, 110, 10, 5), 35, 95, 55, { lw: 2 });
+      solid(g, ellP(64, 76, 30, 34), h, s * 0.5, 22); solid(g, ellP(64, 82, 20, 26), 0, 0, 94, { gloss: false, lw: 0 });
+      for (const sg of [-1, 1]) solid(g, ellP(64 + sg * 30, 80, 7, 18, sg * 0.4), h, s * 0.5, 22, { lw: 2.2 });
+      solid(g, ellP(64, 44, 22, 20), h, s * 0.5, 22); solid(g, polyP([[58, 52], [70, 52], [64, 60]]), 35, 95, 55, { lw: 1.6 });
+      eye(g, 56, 44, 4.5, blink, '#101018'); eye(g, 72, 44, 4.5, blink, '#101018');
+      solid(g, polyP([[40, 66], [88, 66], [86, 72], [42, 72]]), h, s, L, { metal: true, lw: 2 }); glowAt(g, 64, 69, 4, gc, 0.9);
+      const hel = ellP(64, 44, 32, 30); g.fillStyle = 'rgba(160,220,255,.1)'; g.fill(hel); g.lineWidth = 3; g.strokeStyle = css(h, s, L + 20, 0.8); g.stroke(hel);
+      g.save(); g.clip(hel); g.fillStyle = 'rgba(255,255,255,.45)'; g.beginPath(); g.ellipse(48, 28, 10, 5, -0.6, 0, 7); g.fill(); g.restore(); break;
+    }
   }
 }
 
@@ -347,6 +581,12 @@ const KIND_ACTS: Partial<Record<PetShape, Act[]>> = {
   star: ['twinkle', 'spin', 'dance'], comet: ['loop', 'circle', 'zoom'], koi: ['loop', 'tail', 'nap'], owl: ['stare', 'peek', 'nap'], dragon: ['fire', 'tail', 'roll'],
   airship: ['nap', 'circle', 'yawn'], gearbot: ['gear', 'dance', 'shake'], turtle: ['nap', 'yawn', 'tumble'], manta: ['loop', 'roll', 'twinkle'], beetle: ['dust', 'hop', 'shake'],
   sprite: ['twinkle', 'peek', 'circle'], crab: ['snap', 'shake', 'tail'], whale: ['spout', 'loop', 'nap'], tank: ['scan', 'spin', 'fire'], moth: ['dust', 'circle', 'twinkle'],
+  core: ['scan', 'spin', 'twinkle'], cleaner: ['circle', 'spin', 'dust'], peeper: ['stare', 'zoom', 'peek'], axolotl: ['nap', 'wave', 'yawn'], fox: ['tail', 'hop', 'twinkle'],
+  cat: ['yawn', 'nap', 'stare'], robodog: ['tail', 'hop', 'scan'], balloon: ['nap', 'yawn', 'circle'], zeppelin: ['scan', 'fire', 'circle'], sailship: ['loop', 'circle', 'twinkle'],
+  rocket: ['zoom', 'loop', 'roll'], satellite: ['scan', 'spin', 'beam'], amoeba: ['shake', 'hop', 'tumble'], tardigrade: ['tumble', 'shake', 'hop'], spore: ['dust', 'spin', 'nap'],
+  eel: ['shake', 'loop', 'beam'], nautilus: ['spin', 'nap', 'ink'], bat: ['loop', 'peek', 'zoom'], snail: ['nap', 'peek', 'yawn'], golem: ['shake', 'stare', 'hop'],
+  wisp: ['twinkle', 'zoom', 'circle'], mushroom: ['dust', 'hop', 'dance'], octo: ['ink', 'wave', 'dance'], horned: ['stare', 'shake', 'beam'], hamster: ['roll', 'tumble', 'hop'],
+  bee: ['circle', 'zoom', 'dance'], monitor: ['scan', 'circle', 'stare'], drill: ['spin', 'dust', 'shake'], holo: ['dance', 'wave', 'twinkle'], penguin: ['hop', 'wave', 'tumble'],
 };
 const ACT_LEN: Partial<Record<Act, number>> = { nap: 6, dance: 3, loop: 2.2, circle: 2.6, stare: 2, peek: 3, tail: 2.4, yawn: 1.6, beam: 2, ink: 1.2, gear: 2, spout: 1.6, snap: 1.4, dust: 2, twinkle: 2, tumble: 1.4, hop: 1.6, wave: 1.6 };
 /** 2匹で遊ぶ場面 */
@@ -554,7 +794,7 @@ export class PetSim {
 }
 
 /** Phaser 用: ペット1匹（絵・影・光・粒・気持ちのマーク）。owner が消えたら destroy */
-export interface PetInst { id: number; update(dt: number, x: number, y: number, rot: number, moving: boolean, alpha: number): void; destroy(): void }
+export interface PetInst { id: number; update(dt: number, x: number, y: number, rot: number, moving: boolean, alpha: number): void; destroy(): void; /** 名前（空なら出さない） */ setName(n: string): void }
 const PET_SCALE = 0.34;   // 128px の絵を約44px で表示
 export function makePet(scene: Phaser.Scene, id: number): PetInst | null {
   const d = petDef(id); if (!d) return null;
@@ -565,22 +805,28 @@ export function makePet(scene: Phaser.Scene, id: number): PetInst | null {
   const img = scene.add.image(0, 0, kOpen).setDepth(3.9).setScale(PET_SCALE);
   const g = scene.add.graphics().setDepth(3.85).setBlendMode(Phaser.BlendModes.ADD);
   const emos: Phaser.GameObjects.Image[] = [];
+  let label: Phaser.GameObjects.Text | null = null, nm = '';
   return {
     id,
+    setName(n: string) {
+      if (n === nm) return; nm = n; label?.destroy(); label = null;
+      if (n) label = scene.add.text(0, 0, n, { fontSize: '11px', color: '#e8f4ff', fontFamily: 'sans-serif', stroke: '#000', strokeThickness: 3, resolution: Math.min(3, devicePixelRatio || 1) }).setOrigin(0.5, 0).setDepth(6.9);
+    },
     update(dt, x, y, rot, _moving, alpha) {
       sim.update(dt, x, y, rot);
       const v = scene.cameras.main.worldView, on = sim.x > v.x - 200 && sim.x < v.right + 200 && sim.y > v.y - 200 && sim.y < v.bottom + 200 && alpha > 0.02;
-      img.setVisible(on); shadow.setVisible(on); g.clear(); glow?.setVisible(on);
+      img.setVisible(on); shadow.setVisible(on); g.clear(); glow?.setVisible(on); label?.setVisible(on && settings.gfx.names);
       for (const e of emos) e.setVisible(false);
       if (!on) return;
       const sx = PET_SCALE * sim.sx * sim.face, sy = PET_SCALE * sim.sy, r = sim.tilt + sim.spin;
       img.setTexture(sim.blink ? kBlink : kOpen).setPosition(sim.x + sim.jx, sim.y + sim.jy).setScale(sx, sy).setRotation(r).setAlpha(alpha);
       shadow.setTexture(img.texture.key).setPosition(sim.x + 3, sim.y + 7).setScale(sx, sy).setRotation(r).setAlpha(0.3 * alpha);
+      label?.setPosition(sim.x, sim.y + 22).setAlpha(alpha);
       glow?.setPosition(sim.x, sim.y).setScale(1.3 + 0.12 * Math.sin(sim.t * 3)).setAlpha(0.32 * alpha);
       for (const q of sim.pts) { const k = q.life / q.max; g.fillStyle(q.c, k * alpha); g.fillCircle(q.x, q.y, q.r * (0.4 + 0.6 * k)); }
       sim.emos.forEach((q, i) => { const o = emos[i] ?? (emos[i] = scene.add.image(0, 0, emoKey(scene, q.e)).setDepth(7)); const k = q.life / q.max; o.setTexture(emoKey(scene, q.e)).setVisible(true).setPosition(q.x, q.y).setAlpha(Math.min(1, k * 2) * alpha).setScale(0.7 + 0.3 * (1 - k)); });
     },
-    destroy() { sim.dispose(); img.destroy(); shadow.destroy(); g.destroy(); glow?.destroy(); for (const e of emos) e.destroy(); },
+    destroy() { sim.dispose(); label?.destroy(); img.destroy(); shadow.destroy(); g.destroy(); glow?.destroy(); for (const e of emos) e.destroy(); },
   };
 }
 

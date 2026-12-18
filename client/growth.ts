@@ -135,7 +135,7 @@ export function petsPage(body: HTMLElement, send: (id: number) => void) {
     list.append(el('h3', { class: 'skser' }, el('span', {}, k.name, el('small', { class: 'tn' }, k.cat)), el('small', {}, `${PETS.filter(p => p.kind === k.id && own.has(p.id)).length}/5`)));
     list.append(el('div', { class: 'skgrid' }, ...items.map(p => {
       const has = own.has(p.id), b = el('button', { class: 'skcard' + (has ? '' : ' lock') + (pShown === p.id ? ' cur' : '') + (sel === p.id ? ' sel' : ''), style: `--tc:${TIER_COLOR[p.tier]}`, onclick: () => { pShown = p.id; rerender(); } },
-        el('img', { class: 'skthumb', alt: '', src: petUrl(p.id) }), el('b', {}, p.name.replace(/^.*「|」$/g, '')), el('small', {}, has ? TIER_JA[p.tier] : '未入手'));
+        el('img', { class: 'skthumb', alt: '', src: petUrl(p.id) }), el('b', {}, S.prof.petNames?.[p.id] ? `「${S.prof.petNames[p.id]}」` : p.name.replace(/^.*「|」$/g, '')), el('small', {}, has ? TIER_JA[p.tier] : '未入手'));
       if (sel === p.id) b.append(el('span', { class: 'eq' }, '使用中'));
       if (!has) b.append(el('span', { class: 'locktag' }, '🔒'));
       return b;
@@ -153,9 +153,10 @@ export function petsPage(body: HTMLElement, send: (id: number) => void) {
     stopPet = startPetPreview(cv, id, shipImg, buddy);
     side.append(el('div', { class: 'skstage', style: `--tc:${tc}` }, cv),
       el('div', { class: 'skmeta' }, el('span', { class: 'tierbadge', style: `background:${tc}` }, TIER_JA[p.tier]), el('small', {}, `${SRC[p.src]}・${k.cat}`)),
-      el('h2', { class: 'skname', style: `color:${tc}` }, p.kindName, el('span', {}, `「${p.name.replace(/^.*「|」$/g, '')}」`)),
+      el('h2', { class: 'skname', style: `color:${tc}` }, S.prof.petNames?.[id] ? `${S.prof.petNames[id]}（${p.kindName}）` : p.kindName, el('span', {}, `「${p.name.replace(/^.*「|」$/g, '')}」`)),
       el('p', { class: 'skdesc' }, k.desc),
       el('p', { class: 'skdesc' }, el('b', {}, `性格: ${TRAIT_JA[k.trait]}`), `　${TRAIT_DESC[k.trait]}`),
+      ...(has ? [petNameBox(id)] : []),
       has ? (sel === id ? el('div', { class: 'skuse on' }, '✓ 連れている') : el('button', { class: 'skuse', onclick: () => send(id) }, 'このペットを連れて歩く'))
         : el('div', { class: 'skhow' }, el('b', {}, '🔒 手に入れ方'), el('span', {}, petHow(id)), petPrice(id) ? buyBtn('pet', id, petPrice(id)) : null),
       el('div', { class: 'skperk' }, el('b', {}, 'このレア度の見た目'), el('ul', {}, ...PET_TIER_PERKS.slice(0, p.tier + 1).map(t => el('li', {}, t.replace(/^＋/, ''))))),
@@ -164,6 +165,14 @@ export function petsPage(body: HTMLElement, send: (id: number) => void) {
   body.append(list, side);
   requestAnimationFrame(() => { list.scrollTop = pTop; });
   list.addEventListener('scroll', () => { pTop = list.scrollTop; }, { passive: true });
+}
+/** ペットの名前をつける欄（10文字まで。空にすると名前なし。ほかの人にも見える） */
+function petNameBox(id: number) {
+  const cur = S.prof.petNames?.[id] ?? '';
+  const inp = el('input', { class: 'petnick', maxlength: '10', placeholder: '名前（10文字まで）', value: cur, 'aria-label': 'ペットの名前' }) as HTMLInputElement;
+  const save = () => { const v = inp.value.trim(); if (v !== cur) S.send({ t: 'act', k: 'petName', id, name: v }); };
+  inp.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') save(); };
+  return el('div', { class: 'petnamebox' }, el('b', {}, '名前'), inp, el('button', { onclick: save }, cur ? '変える' : 'つける'));
 }
 /** トレーディングポストの「スキン・ペット」: ショップで買えるスキンとペットの一覧 */
 export function cosShopPage(body: HTMLElement) {

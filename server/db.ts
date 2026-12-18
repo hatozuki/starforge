@@ -108,6 +108,7 @@ export class Store {
       CREATE TABLE IF NOT EXISTS stats(account_id INTEGER NOT NULL, k TEXT NOT NULL, v INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(account_id, k));
       CREATE TABLE IF NOT EXISTS achieved(account_id INTEGER NOT NULL, ach TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(account_id, ach));
       CREATE TABLE IF NOT EXISTS pets(account_id INTEGER NOT NULL, pet INTEGER NOT NULL, got_at INTEGER NOT NULL, PRIMARY KEY(account_id, pet));`);
+    try { this.db.exec('ALTER TABLE pets ADD COLUMN nick TEXT'); } catch { /* 追加済み */ }
     try { this.db.exec('ALTER TABLE accounts ADD COLUMN pet INTEGER NOT NULL DEFAULT -1'); } catch { /* 追加済み */ }
     this.db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS accounts_login ON accounts(login_id) WHERE login_id IS NOT NULL;
       CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY, account_id INTEGER NOT NULL, created_at INTEGER NOT NULL, last_seen INTEGER NOT NULL);
@@ -332,6 +333,10 @@ export class Store {
   petsOf(acc: number): number[] { return (this.db.prepare('SELECT pet FROM pets WHERE account_id=? ORDER BY got_at').all(acc) as any[]).map(r => r.pet); }
   /** 持っていなかったペットなら true */
   addPet(acc: number, pet: number) { return this.db.prepare('INSERT OR IGNORE INTO pets(account_id, pet, got_at) VALUES(?,?,?)').run(acc, pet, Date.now()).changes > 0; }
+  /** ペットにつけた名前（ペットの番号 → 名前） */
+  petNicks(acc: number): Record<number, string> { const o: Record<number, string> = {}; for (const r of this.db.prepare("SELECT pet, nick FROM pets WHERE account_id=? AND nick IS NOT NULL AND nick<>''").all(acc) as any[]) o[r.pet] = r.nick; return o; }
+  petNick(acc: number, pet: number): string { return pet < 0 ? '' : ((this.db.prepare('SELECT nick FROM pets WHERE account_id=? AND pet=?').get(acc, pet) as any)?.nick ?? ''); }
+  setPetNick(acc: number, pet: number, nick: string) { return this.db.prepare('UPDATE pets SET nick=? WHERE account_id=? AND pet=?').run(nick || null, acc, pet).changes > 0; }
   petSel(acc: number): number { return (this.db.prepare('SELECT pet FROM accounts WHERE id=?').get(acc) as any)?.pet ?? -1; }
   setPet(acc: number, pet: number) { this.db.prepare('UPDATE accounts SET pet=? WHERE id=?').run(pet, acc); }
   stat(acc: number, k: string): number { return (this.db.prepare('SELECT v FROM stats WHERE account_id=? AND k=?').get(acc, k) as any)?.v ?? 0; }
