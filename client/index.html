@@ -507,9 +507,9 @@ body.phone .diag .slotw .cell.eq{width:8.75cqw;height:8.75cqw}
   <div class="mhead"><b class="ttl">星図</b><span id="mapCoord" class="note"></span><button id="wpClear">目的地を消す</button><button id="mapListBtn">一覧</button><button id="mapClose" class="pri">閉じる</button></div>
   <div class="mapgrid">
     <div class="mapwrap"><canvas id="mapCanvas"></canvas>
-      <div class="mfilters"><button data-mf="station">拠点</button><button data-mf="dungeon">ダンジョン</button><button data-mf="cleared">攻略済み</button><button data-mf="box">保管箱</button><button data-mf="players">プレイヤー</button><button data-mf="marks">マーク</button></div>
+      <div class="mfilters"><button data-mf="station">拠点</button><button data-mf="dungeon">ダンジョン</button><button data-mf="cleared">攻略済み</button><button data-mf="box">保管箱</button><button data-mf="players">プレイヤー</button><button data-mf="marks">マーク</button><button data-mf="lv" title="ダンジョンのレベルの目安（拠点から遠いほど高い）">Lvの目安</button></div>
       <div class="mzoom"><button id="mapZoomIn" aria-label="拡大">＋</button><button id="mapZoomOut" aria-label="縮小">－</button><button id="mapAll" aria-label="全体">全体</button><button id="mapFollow" aria-label="現在地">◎</button></div>
-      <div class="mbottom"><p class="mhint">ドラッグで移動・ピンチ/ホイールで拡大・タップで情報</p><div class="mlegend"><span><i class="lg c"></i>惑星</span><span><i class="lg s"></i>ステーション</span><span><i class="lg t"></i>軍事</span><span><i class="lg d"></i>採掘</span><span><i class="lg h"></i>研究</span><span><i class="lg x"></i>廃棄</span><span>○入った ✓攻略</span></div></div>
+      <div class="mbottom"><p class="mhint">ドラッグで移動・ピンチ/ホイールで拡大・タップで情報</p><div class="mlegend"><span><i class="lg c"></i>惑星</span><span><i class="lg s"></i>ステーション</span><span><i class="lg t"></i>軍事</span><span><i class="lg d"></i>採掘</span><span><i class="lg h"></i>研究</span><span><i class="lg x"></i>廃棄</span><span>○入った ✓攻略</span><span>色 = ダンジョンのLv（拠点から遠いほど高い・最大10）</span></div></div>
       <div id="mapCard" class="hide"></div>
       
     </div>

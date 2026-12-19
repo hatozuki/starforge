@@ -36,6 +36,13 @@ export function safeAt(x: number, y: number): Station | null {
   return null;
 }
 
+/** ダンジョンのレベルが1上がる、いちばん近い拠点からの距離 */
+export const DUNGEON_LV_STEP = 9000, DUNGEON_LV_MAX = 10;
+/** その場所のダンジョンのレベル（いちばん近い拠点から遠いほど高い） */
+export function dungeonLvAt(x: number, y: number) {
+  const near = Math.min(...STATIONS.map(s => Math.hypot(s.x - x, s.y - y)));
+  return 1 + Math.min(DUNGEON_LV_MAX - 1, Math.floor(near / DUNGEON_LV_STEP));
+}
 export function genDungeons(count = 320): Dungeon[] {
   const r = rng(WORLD_SEED), out: Dungeon[] = [];
   let tries = 0;
@@ -44,8 +51,7 @@ export function genDungeons(count = 320): Dungeon[] {
     if (STATIONS.some(s => Math.hypot(s.x - x, s.y - y) < s.safeR + 2500)) continue;
     if (out.some(d => Math.hypot(d.x - x, d.y - y) < 3500)) continue;
     // 拠点から遠いほど高レベル
-    const near = Math.min(...STATIONS.map(s => Math.hypot(s.x - x, s.y - y)));
-    out.push({ id: out.length + 1, kind: DUNGEON_KINDS[Math.floor(r() * DUNGEON_KINDS.length)], x, y, level: 1 + Math.min(9, Math.floor(near / 9000)) });
+    out.push({ id: out.length + 1, kind: DUNGEON_KINDS[Math.floor(r() * DUNGEON_KINDS.length)], x, y, level: dungeonLvAt(x, y) });
   }
   return out;
 }

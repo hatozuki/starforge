@@ -3,7 +3,7 @@
 import { WORLD_SIZE } from '../shared/constants';
 import { DUNGEON_LOOT } from '../shared/loot';
 import { dungeonDropsEl } from './codex';
-import { DUNGEONS, DUNGEON_LABEL, FACILITIES, FAC_COLOR, FAC_DESC, FAC_LABEL, STATIONS, type DungeonKind } from '../shared/world';
+import { DUNGEONS, DUNGEON_LABEL, DUNGEON_LV_MAX, DUNGEON_LV_STEP, dungeonLvAt, FACILITIES, FAC_COLOR, FAC_DESC, FAC_LABEL, STATIONS, type DungeonKind } from '../shared/world';
 import { shipStats } from '../shared/defs';
 import { S, clearedLeftMin, clearedText, el, lostLeft, minSec } from './state';
 import { PIN_COLORS, STAMPS, MAX_STAMPS } from '../shared/constants';
@@ -23,7 +23,7 @@ const cam = { cx: WORLD_SIZE / 2, cy: WORLD_SIZE / 2, sc: 0, tcx: 0, tcy: 0, tsc
 let raf = 0, follow = true, listOpen = true;
 type Sel = { x: number; y: number; title: string; sub: string; color: string; kind: string; extra?: string; /** ダンジョンのレベル */ lv?: number; /** 自分のマーク（ピン・スタンプ）を選んだ時 */ mk?: { t: 'p' | 's'; i: number } } | null;
 let sel: Sel = null;
-const filters = { station: true, dungeon: true, cleared: true, box: true, players: true, marks: true };
+const filters = { station: true, dungeon: true, cleared: true, box: true, players: true, marks: true, lv: true };
 let toAppFn: (x: number, y: number) => { x: number; y: number } = (x, y) => ({ x, y });
 
 export const mapOpen = () => !$('#mapView').classList.contains('hide');
@@ -104,6 +104,36 @@ function paint(m: Me) {
   for (let v = Math.max(0, Math.floor(x0 / step) * step); v <= Math.min(WORLD_SIZE, x1); v += step) { const [px] = W2S(v, 0); g.strokeStyle = v % 20_000 ? 'rgba(140,170,220,.06)' : 'rgba(140,170,220,.14)'; g.beginPath(); g.moveTo(px, 0); g.lineTo(px, h); g.stroke(); g.textAlign = 'left'; g.fillText(String(v / 100), px + 3, 12); }
   for (let v = Math.max(0, Math.floor(y0 / step) * step); v <= Math.min(WORLD_SIZE, y1); v += step) { const [, py] = W2S(0, v); g.strokeStyle = v % 20_000 ? 'rgba(140,170,220,.06)' : 'rgba(140,170,220,.14)'; g.beginPath(); g.moveTo(0, py); g.lineTo(w, py); g.stroke(); g.textAlign = 'left'; g.fillText(String(v / 100), 3, py - 3); }
   const [bx, by] = W2S(0, 0); g.strokeStyle = 'rgba(255,93,93,.55)'; g.lineWidth = 2; g.setLineDash([8, 6]); g.strokeRect(bx, by, WORLD_SIZE * cam.sc, WORLD_SIZE * cam.sc); g.setLineDash([]);
+  // ダンジョンのレベルの目安: 拠点から遠いほど高い。色（緑→黄→赤）と、拠点の北側に「LvN」の札
+  if (filters.lv) {
+    const cell = 22, col = (L: number) => `hsla(${Math.round(140 - 140 * (L - 1) / (DUNGEON_LV_MAX - 1))},85%,52%,.12)`;
+    for (let sy = 0; sy < h; sy += cell) for (let sx = 0; sx < w; sx += cell) {
+      const [wx, wy] = S2W(sx + cell / 2, sy + cell / 2); if (wx < 0 || wy < 0 || wx > WORLD_SIZE || wy > WORLD_SIZE) continue;
+      g.fillStyle = col(dungeonLvAt(wx, wy)); g.fillRect(sx, sy, cell, cell);
+    }
+    // レベルの境目の線（いちばん近い拠点がその拠点の所だけ）
+    g.lineWidth = 1; g.setLineDash([4, 5]);
+    for (const s of STATIONS) for (let L = 1; L < DUNGEON_LV_MAX; L++) {
+      const R = DUNGEON_LV_STEP * L, N = 180; let on = false;
+      g.strokeStyle = `hsla(${Math.round(140 - 140 * L / (DUNGEON_LV_MAX - 1))},85%,62%,.35)`; g.beginPath();
+      for (let i = 0; i <= N; i++) {
+        const an = i / N * Math.PI * 2, wx = s.x + Math.cos(an) * R, wy = s.y + Math.sin(an) * R;
+        const mine = wx >= 0 && wy >= 0 && wx <= WORLD_SIZE && wy <= WORLD_SIZE && STATIONS.every(o => o === s || Math.hypot(o.x - wx, o.y - wy) >= R - 1);
+        const [px, py] = W2S(wx, wy);
+        if (mine) { if (on) g.lineTo(px, py); else g.moveTo(px, py); } on = mine;
+      }
+      g.stroke();
+    }
+    g.setLineDash([]);
+    g.font = 'bold 11px sans-serif'; g.textAlign = 'center'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.75)';
+    for (const s of STATIONS) for (let L = 2; L <= DUNGEON_LV_MAX; L++) {
+      const wy = s.y - DUNGEON_LV_STEP * (L - 1) - DUNGEON_LV_STEP / 2; if (wy < 0 || dungeonLvAt(s.x, wy) !== L) continue;
+      const [px, py] = W2S(s.x, wy); if (px < -40 || py < -20 || px > w + 40 || py > h + 20) continue;
+      if (DUNGEON_LV_STEP * cam.sc < 16) continue;   // 縮小しすぎて帯が細い時は札を出さない
+      const t = `Lv${L}`; g.strokeText(t, px, py + 4); g.fillStyle = `hsl(${Math.round(140 - 140 * (L - 1) / (DUNGEON_LV_MAX - 1))},85%,68%)`; g.fillText(t, px, py + 4);
+    }
+    g.textAlign = 'left';
+  }
   // 拠点（セーフティエリア）
   if (filters.station) for (const s of STATIONS) {
     const [x, y] = W2S(s.x, s.y), rr = Math.max(6, s.safeR * cam.sc);
