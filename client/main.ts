@@ -5,7 +5,7 @@ import Phaser from 'phaser';
 import '@fontsource/orbitron/latin-500.css'; import '@fontsource/orbitron/latin-700.css'; import '@fontsource/orbitron/latin-900.css';
 import '@fontsource/rajdhani/latin-500.css'; import '@fontsource/rajdhani/latin-600.css'; import '@fontsource/rajdhani/latin-700.css';
 import { COLORS, DT, PROTOCOL_VERSION, SHIP, SNAP_EVERY, TICK_HZ } from '../shared/constants';
-import { angDiff, stepShip, type Input, type MoveEnv, type ShipState } from '../shared/physics';
+import { WARP_MIN, angDiff, stepShip, warpAim, type Input, type MoveEnv, type ShipState } from '../shared/physics';
 import { cloakVis, DUNGEONS, DUNGEON_LABEL, FACILITIES, FAC_COLOR, FAC_DESC, FAC_LABEL, PCELL, STATIONS, propHit, propsInCell, propsNear, safeAt, type FacKind } from '../shared/world';
 import { bulletFx, DIR_SLOT, baseOf, item, itemName, kg, shipStats, weaponGroups } from '../shared/defs';
 import type { Ent, GameEvent, SSnap, ServerMsg } from '../shared/protocol';
@@ -22,7 +22,7 @@ import { icon } from './icons';
 import { makeEnemyTextures } from './enemyArt';
 import { flareBurst } from './flare';
 import { FX_LIFE, shotLook, styleShot, type ShotSkin } from './shots';
-import { drawWarp, warpActive, warpCharge, warpDone, warpJump } from './warp';
+import { drawWarp, warpActive, warpCharge, warpDone, warpJump, warpTarget } from './warp';
 import { closeCodex, codexOpen, openCodex, setEnemyArt, setupCodex } from './codex';
 import { Backdrop, FONT, FONT_HEAD, Fx, Muzzle, makeFxTextures } from './fx';
 import { Rail } from './railgun';
@@ -392,7 +392,16 @@ const mouse = { x: viewSize()[0] / 2, y: viewSize()[1] / 2, l: false, r: false }
 /** スマホの操作の状態。w = 押している攻撃ボタン(ビット)、manual = 引っぱって狙っている */
 const touch = { mx: 0, my: 0, aim: 0, w: 0, manual: false, boost: false,
   /** ツインスティック: 右の照準スティック（引いている間その向きへ撃つ） */ stick2: false, aim2: 0,
-  /** タップ移動: 目的地（ワールド座標）。hold = 指を置いたまま */ goal: null as { x: number; y: number } | null, hold: false };
+  /** タップ移動: 目的地（ワールド座標）。hold = 指を置いたまま */ goal: null as { x: number; y: number } | null, hold: false,
+  /** ワープドライブ: ブーストボタンを引っぱって決めた行き先（機体から）。upT = 指を離した時刻 */ wAim: null as { dx: number; dy: number } | null, upT: 0 };
+/** ワープの狙い（機体から）。PC = マウスの位置、スマホ = ブーストを引っぱった先。なければ null（機首の向きへ最大距離） */
+function myWarpAim(): { dx: number; dy: number } | null {
+  if (!(moveEnv().st.warp > 0) || !S.you?.alive) return null;
+  if (TOUCH) return touch.wAim;
+  if (!scene || menuOpen() || mapOpen() || invOpen() || chestOpen() || fixOpen()) return null;
+  const wp = scene.cameras.main.getWorldPoint(mouse.x * RES, mouse.y * RES);
+  return { dx: wp.x - (me.x + corr.x), dy: wp.y - (me.y + corr.y) };
+}
 const typing = (e: Event) => ['INPUT', 'SELECT', 'TEXTAREA'].includes((e.target as HTMLElement).tagName);
 addEventListener('keydown', e => {
   if (typing(e) || !game || settingsOpen()) return;
@@ -654,7 +663,9 @@ function makeInput() {
       if (shot) sfx(shot, { rate: 0.94 + Math.random() * 0.12, vol: 0.8 });
     });
   }
-  S.send([0, i.s, Math.round(i.mx * 100), Math.round(i.my * 100), Math.round(i.a * 1000), i.w, i.b, Math.round(t * 1000)]);   // 操作は数字の並びで送る（約半分の大きさ）
+  const wa = myWarpAim();
+  S.send(wa ? [0, i.s, Math.round(i.mx * 100), Math.round(i.my * 100), Math.round(i.a * 1000), i.w, i.b, Math.round(t * 1000), Math.round(wa.dx), Math.round(wa.dy)]
+    : [0, i.s, Math.round(i.mx * 100), Math.round(i.my * 100), Math.round(i.a * 1000), i.w, i.b, Math.round(t * 1000)]);   // 操作は数字の並びで送る（約半分の大きさ）
 }
 
 /** スマホの操作（ブロスタ・原神ふう）
@@ -741,8 +752,31 @@ function setupTouch() {
     b.onpointerup = up; b.onpointercancel = up;
   });
   const bb = $('#boostBtn');
-  bb.onpointerdown = e => { e.preventDefault(); touch.boost = true; bb.classList.add('on'); };
-  bb.onpointerup = bb.onpointercancel = bb.onpointerleave = () => { touch.boost = false; bb.classList.remove('on'); };
+  // ワープドライブを付けている時は、ブーストボタンを押したまま引っぱった方向・長さが行き先になる（引っぱらなければ機首の向きへ最大距離）
+  let bpid = -1, bcx = 0, bcy = 0;
+  bb.onpointerdown = e => {
+    e.preventDefault(); touch.boost = true; bb.classList.add('on');
+    if (moveEnv().st.warp > 0) {
+      bpid = e.pointerId; bb.setPointerCapture(bpid); touch.wAim = null;
+      const r = bb.getBoundingClientRect(), c = toApp(r.left + r.width / 2, r.top + r.height / 2); bcx = c.x; bcy = c.y;
+    }
+  };
+  bb.onpointermove = e => {
+    if (e.pointerId !== bpid) return;
+    const P = toApp(e.clientX, e.clientY), dx = P.x - bcx, dy = P.y - bcy, d = Math.hypot(dx, dy), wd = moveEnv().st.warp;
+    if (d < 20) return;
+    const k = Math.min(1, (d - 20) / 110), dist = WARP_MIN + (wd - WARP_MIN) * k;   // 引っぱるほど遠く（130pxで最大）
+    touch.wAim = { dx: (dx / d) * dist, dy: (dy / d) * dist };
+    ring.classList.remove('hide'); ring.style.left = bcx + 'px'; ring.style.top = bcy + 'px';
+    const kk = Math.min(d, 60) / d; (ring.firstElementChild as HTMLElement).style.transform = `translate(${dx * kk}px,${dy * kk}px)`;
+  };
+  const bUp = (e: PointerEvent) => {
+    if (bpid !== -1 && e.pointerId !== bpid) return;
+    if (bpid !== -1) { bpid = -1; touch.upT = performance.now(); if (!touch.w && !touch.stick2) ring.classList.add('hide'); }
+    touch.boost = false; bb.classList.remove('on');
+  };
+  bb.onpointerup = bb.onpointercancel = bUp;
+  bb.onpointerleave = e => { if (bpid === -1) bUp(e); };
   $('#fsBtn').onclick = () => lockLandscape();
   applyLayout();
 }
@@ -995,9 +1029,9 @@ class Space extends Phaser.Scene {
     const alive = !!y?.alive;
     this.meSpr.setVisible(alive).setPosition(mx, my).setRotation(me.a).setTexture(skinKey(this, S.prof.skin, S.color)).setAlpha((y?.inv ?? 0) > 0 && (performance.now() / 120 | 0) % 2 ? 0.4 : y?.ck === 0 ? 0.45 + 0.55 * cloakVis(mx, my) : 1);   // 透明化中は半透明（自分だけに見える）
     if (warpActive() || (y?.wc ?? 0) > 0) { // ワープドライブ: ためている機体の行き先とルート（だれもためていない時は何もしない）
-      const ships = [...(alive ? [{ id: S.myId, x: mx, y: my, a: me.a, mine: true }] : [])];
+      const myAim = myWarpAim(), ships: { id: number; x: number; y: number; a: number; mine: boolean; aim?: { dx: number; dy: number } | null }[] = [...(alive ? [{ id: S.myId, x: mx, y: my, a: me.a, mine: true, aim: myAim }] : [])];
       for (const [id, v] of this.views) if (v.t === 1 && v.spr.visible) ships.push({ id, x: v.spr.x, y: v.spr.y, a: v.spr.rotation, mine: false });
-      const env = moveEnv(); drawWarp(this.warpG, ships, env.st.warp, { ...env, rocks: S.layout.kind === 'space' ? propsNear(mx + Math.cos(me.a) * env.st.warp / 2, my + Math.sin(me.a) * env.st.warp / 2, env.st.warp / 2 + 300).filter(o => o.kind === 0) : undefined }, y?.wc, S.myId);
+      const env = moveEnv(); drawWarp(this.warpG, ships, env.st.warp, { ...env, rocks: S.layout.kind === 'space' ? propsNear(mx, my, env.st.warp + 300).filter(o => o.kind === 0) : undefined }, y?.wc, S.myId);
     } else if (this.warpG.commandBuffer.length) this.warpG.clear();
     // スキンのエフェクト（オーラ・炎・残像など）
     const myShiny = !!S.prof.skinInfo?.find(r => r[0] === S.prof.skin)?.[1], myFk = S.prof.skin + (myShiny ? 1000 : 0);
@@ -1012,9 +1046,13 @@ class Space extends Phaser.Scene {
     this.meFlame.setVisible(alive && Math.hypot(me.vx, me.vy) > 40).setTexture(me.bst ? 'flameB' : 'flame').setPosition(mx - Math.cos(me.a) * 22, my - Math.sin(me.a) * 22).setRotation(me.a);
     { // ワープをためている間は、行き先まで見えるようにカメラを寄せて少し引く
       const wd = moveEnv().st.warp, on = alive && (y?.wc ?? 0) > 0 && wd > 0;
+      if (touch.wAim && !touch.boost && !on && performance.now() - touch.upT > 600) touch.wAim = null;   // ワープし終わったら、引っぱった行き先は忘れる
       this.warpView += ((on ? 1 : 0) - this.warpView) * Math.min(1, dt * 10);
-      const k = this.warpView, half = wd / 2, ox = Math.cos(me.a) * half * k, oy = Math.sin(me.a) * half * k;
-      const need = Math.min((cam.width / 2 - 80) / (Math.abs(Math.cos(me.a)) * half + 90), (cam.height / 2 - 80) / (Math.abs(Math.sin(me.a)) * half + 90));
+      // PC: カーソルの下が行き先なので、機体を真ん中のまま、どの向きでも最大距離まで見えるように引く
+      // スマホ: 引っぱった行き先の方へカメラを寄せる
+      const k = this.warpView, wa = TOUCH ? warpAim(me.a, wd, touch.wAim?.dx, touch.wAim?.dy) : null, half = (wa?.d ?? 0) / 2, ox = wa ? Math.cos(wa.a) * half * k : 0, oy = wa ? Math.sin(wa.a) * half * k : 0;
+      const need = wa ? Math.min((cam.width / 2 - 80) / (Math.abs(Math.cos(wa.a)) * half + 90), (cam.height / 2 - 80) / (Math.abs(Math.sin(wa.a)) * half + 90))
+        : (Math.min(cam.width, cam.height) / 2 - 60) / (wd + 90);
       cam.setZoom(this.baseZoom + (Math.max(0.3, Math.min(this.baseZoom, need)) - this.baseZoom) * k);
       cam.centerOn(mx + ox, my + oy);
     }
@@ -1186,6 +1224,7 @@ class Space extends Phaser.Scene {
       }
       else if (e.k === 'rch') { if (e.id !== S.myId) { const id = e.id, sd = e.s; this.rail.charge('p' + id + ':' + sd, e.t, () => { const v = this.views.get(id); if (!v || !v.spr.visible) return null; const a = v.spr.rotation, c = Math.cos(a), sn = Math.sin(a);
         return { x: v.spr.x + c * (sd ? 22 : 34) - sn * sd * 22, y: v.spr.y + sn * (sd ? 22 : 34) + c * sd * 22, a }; }, railCol(pmeta.get(id)?.skin)); } }
+      else if (e.k === 'wtg') { if (e.id !== S.myId) warpTarget(e.id, e.dx, e.dy); }
       else if (e.k === 'wch') { warpCharge(e.id, e.t, e.d); if (e.t > 0 && e.id === S.myId) sfx('shield', { rate: 0.5, vol: 0.5 }); }
       else if (e.k === 'tp') { warpDone(e.id); warpJump(this, e.x, e.y, e.x2, e.y2, e.id === S.myId); if (e.id === S.myId) { me.x = e.x2; me.y = e.y2; } }
       else if (e.k === 'warp') { warpFx(this, e.x, e.y, e.sk); sfx('discover', { x: e.x, y: e.y, rate: 1.4, vol: 0.6 }); }

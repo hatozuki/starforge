@@ -1,20 +1,22 @@
 /**
  * ワープドライブの見た目
- * - ためている間: 機体の周りに溜まっていく輪、機首の向きの行き先（照準の輪と機体の影）と、そこまでのルート（点線）
+ * - ためている間: 機体の周りに溜まっていく輪、狙った所（PCはマウスの位置・スマホはブーストを引っぱった先。なければ機首の向き）の行き先（照準の輪と機体の影）と、そこまでのルート（点線）
  * - ワープした瞬間: 出た所が吸い込まれるように光り、ルートに光の筋、着いた所がはじける
  */
 import Phaser from 'phaser';
-import { warpDest, type Rect } from '../shared/physics';
+import { warpAim, warpDest, type Rect } from '../shared/physics';
 import { sfx } from './audio';
 
-const charging = new Map<number, { end: number; total: number; d: number }>();
+const charging = new Map<number, { end: number; total: number; d: number; aim?: { dx: number; dy: number } }>();
 /** 誰かがためはじめた・やめた（t=0） */
 export function warpCharge(id: number, t: number, d = 1500) { if (t > 0) charging.set(id, { end: performance.now() + t * 1000, total: t, d }); else charging.delete(id); }
 export const warpDone = (id: number) => charging.delete(id);
+/** ほかの人の狙い（機体から）が動いた */
+export function warpTarget(id: number, dx: number, dy: number) { const c = charging.get(id); if (c) c.aim = { dx, dy }; }
 /** だれかがためているか（いなければ描かない） */
 export const warpActive = () => charging.size > 0;
 
-interface Ship { id: number; x: number; y: number; a: number; mine: boolean }
+interface Ship { id: number; x: number; y: number; a: number; mine: boolean; /** 狙い（機体から）。なければ機首の向き */ aim?: { dx: number; dy: number } | null }
 /** 毎フレーム描く。ships = 画面にいる機体、left = 自分の残り秒（サーバーの値） */
 export function drawWarp(g: Phaser.GameObjects.Graphics, ships: Ship[], myDist: number, env: { w: number; h: number; walls: Rect[]; rocks?: { x: number; y: number; r: number }[] }, myLeft: number | undefined, myId: number) {
   g.clear();
@@ -25,7 +27,8 @@ export function drawWarp(g: Phaser.GameObjects.Graphics, ships: Ship[], myDist: 
     const c = charging.get(s.id); if (!c) continue;
     const left = Math.max(0, (c.end - now) / 1000), k = 1 - left / c.total;
     if (left <= 0 && now - c.end > 600) { charging.delete(s.id); continue; }
-    const d = warpDest(s.x, s.y, s.a, s.mine ? myDist : c.d, env), col = s.mine ? 0x9fd8ff : 0xff9adf, pulse = 0.5 + 0.5 * Math.sin(now / 70);
+    const aim = s.mine ? s.aim : c.aim, wa = warpAim(s.a, s.mine ? myDist : c.d, aim?.dx, aim?.dy);
+    const d = warpDest(s.x, s.y, wa.a, wa.d, env), col = s.mine ? 0x9fd8ff : 0xff9adf, pulse = 0.5 + 0.5 * Math.sin(now / 70);
     // ルート: 流れる点線（行き先へ向かって動く）
     const len = Math.hypot(d.x - s.x, d.y - s.y), ux = (d.x - s.x) / (len || 1), uy = (d.y - s.y) / (len || 1), seg = 26, off = (now / 12) % seg;
     g.lineStyle(3, col, 0.35 + 0.4 * k);

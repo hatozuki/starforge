@@ -67,6 +67,7 @@ export type GameEvent =
   | { k: 'heal'; x: number; y: number; id: number }
   | { k: 'pemote'; id: number; /** エモートの番号 */ e: number }
   | { k: 'rch'; id: number; /** どの枠から（-1 左 0 中央 1 右） */ s: number; /** ためる秒 */ t: number }
+  | { k: 'wtg'; id: number; /** ワープの狙い（機体から） */ dx: number; dy: number }
   | { k: 'wch'; id: number; /** ため終わるまでの秒（0=やめた）・ワープの距離 */ t: number; d?: number }
   | { k: 'tp'; id: number; x: number; y: number; x2: number; y2: number }
   | { k: 'flare'; x: number; y: number; /** 機体の向き・撃った人 */ a?: number; id?: number }

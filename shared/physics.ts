@@ -6,7 +6,14 @@ export interface ShipState { x: number; y: number; vx: number; vy: number; a: nu
 export const DASH_COST = 40;
 /** ワープドライブ: 使うエネルギー・使ったあと次に使えるまでの秒 */
 export const WARP_COST = 60, WARP_CD = 3;
-/** ワープの行き先: 機首の向きへ dist だけ。ダンジョンの壁・世界の端は越えられない。小惑星は飛び越えるが、中には着かない（サーバーと画面で同じ） */
+/** ワープの一番近い距離（カーソルが機体の真上でも少しは飛ぶ） */
+export const WARP_MIN = 120;
+/** ワープの向きと距離: 狙い（wx, wy）があればその方向へ、その距離（最大 max）。なければ機首の向きへ最大まで */
+export function warpAim(a: number, max: number, wx?: number, wy?: number) {
+  if (wx === undefined || wy === undefined || !Number.isFinite(wx) || !Number.isFinite(wy) || wx * wx + wy * wy < 1) return { a, d: max };
+  return { a: Math.atan2(wy, wx), d: Math.max(Math.min(WARP_MIN, max), Math.min(max, Math.hypot(wx, wy))) };
+}
+/** ワープの行き先: 向き a へ dist だけ。ダンジョンの壁・世界の端は越えられない。小惑星は飛び越えるが、中には着かない（サーバーと画面で同じ） */
 export function warpDest(x: number, y: number, a: number, dist: number, env: { w: number; h: number; walls: Rect[]; rocks?: { x: number; y: number; r: number }[] }, R = SHIP.radius) {
   const cx = Math.cos(a), cy = Math.sin(a), step = 20;
   let far = 0;
@@ -21,7 +28,7 @@ export function warpDest(x: number, y: number, a: number, dist: number, env: { w
 }
 /** w = 押している武器ボタン（1つ目=1, 2つ目=2, 3つ目=4） */
 /** a = 機首を向ける方向（移動の向き＋少しのオートエイム）、t = 手動照準砲で狙う方向（マウス・右スティック） */
-export interface Input { s: number; mx: number; my: number; a: number; w: number; b: 0 | 1; t?: number; }
+export interface Input { s: number; mx: number; my: number; a: number; w: number; b: 0 | 1; t?: number; /** ワープの狙い（機体からの距離。マウスの位置・スマホはブーストを引っぱった先） */ wx?: number; wy?: number; }
 export interface Rect { x: number; y: number; w: number; h: number; }
 /** 移動計算に必要な周りの情報。サーバーと画面で同じものを渡せば、同じ結果になる。 */
 export interface MoveEnv { w: number; h: number; walls: Rect[]; st: ShipStats; burnFuel: boolean; stunned: boolean; /** 船が通れない丸（小惑星） */ rocks?: { x: number; y: number; r: number }[]; }

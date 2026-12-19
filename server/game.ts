@@ -1,6 +1,6 @@
 import { NG_MSG, isNg, maskNg } from '../shared/ngwords';
 import { AOI, BULLET_RADIUS, COLORS, COMBAT_FLAG_SEC, DT, INTERACT_RADIUS, SECTOR, SHIP, SNAP_EVERY, TICK_HZ } from '../shared/constants';
-import { WARP_COST, WARP_CD, warpDest, angDiff, collide, inWall, stepShip, type Input, type MoveEnv, type ShipState } from '../shared/physics';
+import { WARP_COST, WARP_CD, warpAim, warpDest, angDiff, collide, inWall, stepShip, type Input, type MoveEnv, type ShipState } from '../shared/physics';
 import { DUNGEONS, DUNGEON_LABEL, FAC_LABEL, STATIONS, WRECK_VARIANTS, facilityAt, propHit, propsNear, safeAt, cloakVis, sectorOf, type Dungeon, type FacKind } from '../shared/world';
 import { REGEN_CAP, REGEN_POOL, bulletFx, SHIELD_REGEN_SEC, RARITY, rollRarity, item, rollKey, baseOf, RECIPES, BOX_REVEAL_MIN, BOX_SLOTS, CHEST_SLOTS, MAX_BOXES, dailyShop, shopDay, DIR_SLOT, ITEMS, KIND_JA, LOADOUT_SLOTS, SLOT_JA, canFit, fitsSlot, fuelKg, isAmmo, itemName, kg, shipStats, slotsUsed, weaponGroups, type Cargo, type Equip, type ShipStats, type Slot, SLOTS, EXTRA_PARENT, isExpander, slotOpen } from '../shared/defs';
 import { ARENA, ARENA_SPAWNS, SPACE, STYLE_JA, dungeonLayout, findDungeon, freeNear, type RoomLayout } from '../shared/rooms';
@@ -34,7 +34,7 @@ export interface Player extends ShipState {
   hp: number; inv: number; alive: boolean; rs: number; wcd: Record<string, number>; chg?: Record<string, number>; flareCd: number; stun: number;
   cargo: Cargo; ammo: Cargo; safe: Cargo; equip: Equip; st: ShipStats; home: number; docked: boolean; fac: FacKind | ''; openBox: number; fuelLoad: number;
   inputs: Input[]; last: Input; ack: number; combat: number; conn: Conn | null; dcAt: number; ev: GameEvent[];
-  knownB: Set<number>; knownP: Set<number>; team: number; saveT: number; chatT: number; warnT: number; lastHitBy: number; credit: number; starve: number; owed?: number; idle?: number; rttMs?: number; bp?: number; /** 撃墜された時に残ったロストボックス（ドロップ品） */ lost?: { room: Room; id: number; x: number; y: number; exp: number; d: number }; pdCd?: number; autoT?: number; magT?: number; useCd?: Record<string, number>; openDrop?: number; /** 直してもらう必要がある名前・ID（あれば遊べない） */ fix?: { name?: string; id?: string }; renameT?: number; /** レベル・選んだスキン（輝く個体か）・出撃してからの撃墜数（ミシックの進化） */ lvl?: number; skin?: number; shiny?: boolean; streak?: number; /** 連れているペット（-1 なし）・その子につけた名前・付けているアクセサリー */ pet?: number; petNick?: string; petDeco?: Deco[]; /** 最後にペットのエモートをした時刻 */ emoT?: number; /** この1分で実際に操作していた秒（好感度は遊んでいる時だけ上がる） */ actSec?: number; /** この出撃で自己修復が直した量 */ regenUsed?: number; /** シールドの残り（undefined=満タン）・割れているか・最後に攻撃を受けた時刻 */ sh?: number; shBroke?: boolean; hitAt?: number; token?: string; lagMs?: number; /** セーフティに入った時刻・透明化しているか */ safeIn?: number; cloak?: boolean; /** ワープ: ためている残り秒・前にブーストを押していたか・次に使えるまで */ /** 戦闘中（攻撃した・受けた）の残り秒。この間は回復・燃料補給ができない */ fight?: number; /** 拠点の外で使った回数（修理キット・燃料缶）。拠点に戻ると0 */ uses?: { heal: number; fuel: number }; /** 過去の位置（弾の当たり判定の巻き戻し用） */ tr?: Float32Array; warpT?: number; warpEnd?: number; wbp?: number; warpCd?: number;
+  knownB: Set<number>; knownP: Set<number>; team: number; saveT: number; chatT: number; warnT: number; lastHitBy: number; credit: number; starve: number; owed?: number; idle?: number; rttMs?: number; bp?: number; /** 撃墜された時に残ったロストボックス（ドロップ品） */ lost?: { room: Room; id: number; x: number; y: number; exp: number; d: number }; pdCd?: number; autoT?: number; magT?: number; useCd?: Record<string, number>; openDrop?: number; /** 直してもらう必要がある名前・ID（あれば遊べない） */ fix?: { name?: string; id?: string }; renameT?: number; /** レベル・選んだスキン（輝く個体か）・出撃してからの撃墜数（ミシックの進化） */ lvl?: number; skin?: number; shiny?: boolean; streak?: number; /** 連れているペット（-1 なし）・その子につけた名前・付けているアクセサリー */ pet?: number; petNick?: string; petDeco?: Deco[]; /** 最後にペットのエモートをした時刻 */ emoT?: number; /** この1分で実際に操作していた秒（好感度は遊んでいる時だけ上がる） */ actSec?: number; /** この出撃で自己修復が直した量 */ regenUsed?: number; /** シールドの残り（undefined=満タン）・割れているか・最後に攻撃を受けた時刻 */ sh?: number; shBroke?: boolean; hitAt?: number; token?: string; lagMs?: number; /** セーフティに入った時刻・透明化しているか */ safeIn?: number; cloak?: boolean; /** ワープ: ためている残り秒・前にブーストを押していたか・次に使えるまで */ /** 戦闘中（攻撃した・受けた）の残り秒。この間は回復・燃料補給ができない */ fight?: number; /** 拠点の外で使った回数（修理キット・燃料缶）。拠点に戻ると0 */ uses?: { heal: number; fuel: number }; /** 過去の位置（弾の当たり判定の巻き戻し用） */ tr?: Float32Array; warpT?: number; warpEnd?: number; /** ワープの狙い（機体から）と、まわりに知らせた狙い */ wTx?: number; wTy?: number; wSent?: [number, number]; wSentT?: number; wbp?: number; warpCd?: number;
   /** 前回その人に送った中身（変わっていない物は送らない） */ sentE?: Map<number, string>; sentY?: Record<string, string>; snapN?: number;
 }
 /** lag = 撃った人の画面の遅れ（tick）。敵には、その人の画面に見えていた位置でも当たる（ラグの補正） */
@@ -181,6 +181,7 @@ export class World {
   input(p: Player, m: any) {
     const n = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
     const a = n(m.a, p.a), i: Input = { s: n(m.s, 0) | 0, mx: n(m.mx, 0), my: n(m.my, 0), a, w: n(m.w, 0) & 7, b: m.b ? 1 : 0, t: n(m.t2, a) };
+    if (typeof m.wx === 'number' && typeof m.wy === 'number' && Number.isFinite(m.wx) && Number.isFinite(m.wy)) { i.wx = Math.max(-5000, Math.min(5000, m.wx)); i.wy = Math.max(-5000, Math.min(5000, m.wy)); }
     if (i.s <= p.ack) return;
     if (mustFix(p)) { i.mx = i.my = 0; i.w = 0; i.b = 0; }   // 名前・IDを直すまでは動けない
     p.inputs.push(i);
@@ -1136,11 +1137,19 @@ export class World {
       else if (p.warpCd <= 0 && p.en >= WARP_COST && p.stun <= 0 && p.fuel > 0 && !p.docked) { p.warpT = p.st.warpCharge || 2; p.warpEnd = Date.now() + p.warpT * 1000; this.near(room, p, { k: 'wch', id: p.id, t: Math.round(p.warpT * 100) / 100, d: Math.round(p.st.warp) }); }
       else if (p.en < WARP_COST) this.toast(p, `ワープのエネルギーが足りません（${WARP_COST}必要）`, false);
     }
+    if (i.wx !== undefined && i.wy !== undefined) { p.wTx = i.wx; p.wTy = i.wy; } else if (!p.warpT || press) { p.wTx = p.wTy = undefined; }
     if (!p.warpT) return;
     if (p.stun > 0 || !p.alive) return stop();
+    { // 狙いが動いたら、まわりの人にも行き先を知らせる（0.2秒に1回まで）
+      const now = Date.now(), s = p.wSent;
+      if (p.wTx !== undefined && p.wTy !== undefined && now - (p.wSentT ?? 0) > 200 && (!s || Math.hypot(s[0] - p.wTx, s[1] - p.wTy) > 30)) {
+        p.wSent = [Math.round(p.wTx), Math.round(p.wTy)]; p.wSentT = now; this.near(room, p, { k: 'wtg', id: p.id, dx: p.wSent[0], dy: p.wSent[1] });
+      }
+    }
     p.warpT = Math.max(0.01, ((p.warpEnd ?? 0) - Date.now()) / 1000); if (Date.now() < (p.warpEnd ?? 0)) return;   // 時計で数える（入力が詰まっても同じ長さ）
-    const L = room.layout, dist = p.st.warp, mx = p.x + Math.cos(p.a) * dist / 2, my = p.y + Math.sin(p.a) * dist / 2;
-    const d = warpDest(p.x, p.y, p.a, dist, { w: L.w, h: L.h, walls: L.walls, rocks: room === this.space ? propsNear(mx, my, dist / 2 + 300).filter(o => o.kind === 0) : undefined });
+    const L = room.layout, aim = warpAim(p.a, p.st.warp, p.wTx, p.wTy), dist = aim.d, mx = p.x + Math.cos(aim.a) * dist / 2, my = p.y + Math.sin(aim.a) * dist / 2;
+    p.wSent = undefined; p.wTx = p.wTy = undefined;
+    const d = warpDest(p.x, p.y, aim.a, dist, { w: L.w, h: L.h, walls: L.walls, rocks: room === this.space ? propsNear(mx, my, dist / 2 + 300).filter(o => o.kind === 0) : undefined });
     const x0 = Math.round(p.x), y0 = Math.round(p.y);
     p.warpT = 0; p.warpCd = WARP_CD; p.en = Math.max(0, p.en - WARP_COST);
     p.x = d.x; p.y = d.y; p.vx *= 0.3; p.vy *= 0.3;

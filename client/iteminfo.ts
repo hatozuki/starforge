@@ -81,7 +81,7 @@ export function effectLines(it: ItemDef): string[] {
     if (s.accelMul) L.push(`加速・減速 ×${s.accelMul}（止まる・切り返すのが速い）`);
     if (it.weight < 1) L.push(`重さ ${it.weight}kg と軽い`);
   } else if (it.part === 'booster') {
-    if (s.warp) { L.push(`ブーストを押すと${n1(s.warpCharge ?? 2)}秒エネルギーをため、機首の向きへ ${s.warp} 先へ瞬間移動する`); L.push(`ためている間は、行き先（輪）とルート（点線）が出る。向きを変えれば行き先も変わる。もう一度押すとやめる`); L.push(`エネルギー ${WARP_COST} を使い、使ったあと ${WARP_CD}秒は使えない。壁・小惑星の手前で止まり、止められている間はためられない`); L.push('ブースト中の加速はない（ワープ専用）'); }
+    if (s.warp) { L.push(`ブーストを押すと${n1(s.warpCharge ?? 2)}秒エネルギーをため、狙った所へ瞬間移動する（最大 ${s.warp}）`); L.push(`PCはマウスの位置へ。スマホはブーストボタンを押したまま引っぱった方向へ（引っぱるほど遠く。引っぱらなければ機首の向きへ最大距離）`); L.push(`ためている間は、行き先（輪）とルート（点線）が出る。狙いを動かせば行き先も変わる。もう一度押すとやめる`); L.push(`エネルギー ${WARP_COST} を使い、使ったあと ${WARP_CD}秒は使えない。壁・小惑星の手前で止まり、止められている間はためられない`); L.push('ブースト中の加速はない（ワープ専用）'); }
     if (s.dash) L.push(`ブーストを押すと、進んでいる方向へ一瞬で飛び出す（速さ ${s.dash}・エネルギー ${DASH_COST}）。押し続けても加速しない`);
     if (s.boost) L.push(`ブースト中の速さ ×${s.boost}`);
     if (s.drain) L.push(`ブースト中のエネルギー消費 毎秒${s.drain}（エネルギーは止めると回復）`);

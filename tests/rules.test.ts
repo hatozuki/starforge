@@ -820,6 +820,17 @@ assert.equal((await import('../server/rules.json', { with: { type: 'json' } })).
   T.warpEnd = Date.now() - 1; for (let k = 0; k < 3; k++) { hold(T, { b: 1, a: 0 }); w.step(); }
   const tp = inbox.t.flatMap((m: any) => m.ev ?? []).find((e: any) => e.k === 'tp'); assert.ok(tp && tp.x2 - tp.x > 300, `ワープしていない ${JSON.stringify(tp)}`); assert.ok(T.en < 60, 'エネルギーを使っていない');
   ok('ワープドライブ: ブーストで2秒ためて、機首の向きへ瞬間移動'); }
+{ const W = w as any, T = w.join(conn('t2'), undefined, undefined, 'ワーパー2', 'blue', 'arrow');
+  T.equip.booster = 'warp_drive'; W.recalc(T); T.warpCd = 0;
+  place(T, st.x + 9000, st.y - 6000); T.a = 0; T.en = 100; T.stun = 0; T.alive = true; T.fuel = 100;
+  const x0 = T.x, y0 = T.y; hold(T, { b: 1, wx: 0, wy: 500 }); w.step(); assert.ok(T.warpT > 0, 'ためはじめない');
+  T.warpEnd = Date.now() - 1; for (let k = 0; k < 3; k++) { hold(T, { b: 1, a: 0, wx: 0, wy: 500 }); w.step(); }
+  assert.ok(Math.abs(T.x - x0) < 60 && Math.abs(T.y - y0 - 500) < 60, `狙った所に着いていない ${T.x - x0},${T.y - y0}`);
+  // 遠すぎる狙いは最大距離まで
+  T.warpCd = 0; T.en = 100; T.wbp = 0; const x1 = T.x, y1 = T.y; hold(T, { b: 1, wx: -90000, wy: 0 }); w.step(); hold(T, { b: 0, wx: -90000, wy: 0 }); w.step();
+  T.warpEnd = Date.now() - 1; hold(T, { b: 0, wx: -90000, wy: 0 }); w.step();
+  assert.ok(x1 - T.x <= T.st.warp + 1 && x1 - T.x > T.st.warp * 0.8 && Math.abs(T.y - y1) < 30, `最大距離になっていない ${x1 - T.x}`);
+  ok('ワープドライブ: 狙った所（マウス・引っぱった先）へ。遠すぎる時は最大距離まで'); }
 // --- チャット: 伏字と24時間の記録 ---
 { const { maskNg } = await import('../shared/ngwords');
   assert.equal(maskNg('お前しね'), 'お前＊＊');
