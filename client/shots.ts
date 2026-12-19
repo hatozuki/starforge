@@ -7,8 +7,9 @@ import { hasTracer } from '../shared/progress';
 import { ensureTracer, skinAccent, skinGlow } from './skins';
 
 /** 画面側で寿命が分からない他人の弾のための目安（秒） */
-export const FX_LIFE: Record<number, number> = { 1: 0.3, 4: 0.32, 5: 0.28, 7: 0.42 };
+export const FX_LIFE: Record<number, number> = { 1: 0.46, 4: 0.32, 5: 0.28, 7: 0.42, 9: 0.7, 10: 0.42, 11: 0.42, 12: 0.75, 13: 0.85, 14: 0.7, 15: 0.9 };
 const TEX: Record<number, 'glow' | 'laser' | 'estar'> = { 1: 'glow', 2: 'glow', 3: 'laser', 4: 'glow', 5: 'laser', 6: 'glow', 7: 'laser',
+  8: 'laser', 9: 'laser', 10: 'glow', 11: 'glow', 12: 'glow', 13: 'glow', 14: 'laser', 15: 'estar',
   // 敵の弾（21〜28）
   21: 'laser', 22: 'glow', 23: 'glow', 24: 'glow', 25: 'estar', 26: 'laser', 27: 'glow', 28: 'glow' };
 /** 星形の弾の絵（4つの光のとげ） */
@@ -41,13 +42,23 @@ const lerpC = (a: number, b: number, t: number) => {
 export function styleShot(img: Phaser.GameObjects.Image, fx: number, k: number, seed: number, ang: number, sk?: ShotSkin): [number, number] {
   const now = performance.now();
   switch (fx) {
-    case 1: {   // 火炎: 出た所は白っぽく小さく、広がりながら橙→赤になって消える
-      const kk = Math.min(1, Math.max(0, k)), wob = Math.sin(now / 40 + seed * 9) * (6 + 22 * kk);
-      img.setScale((0.22 + 0.95 * kk) * (0.85 + 0.3 * Math.sin(seed * 31 + now / 55)))
-        .setTint(sk ? (kk < 0.35 ? lerpC(0xffffff, sk.g, kk / 0.35) : lerpC(sk.g, sk.a, (kk - 0.35) / 0.65)) : kk < 0.35 ? lerpC(0xfff6c8, 0xffb03a, kk / 0.35) : lerpC(0xffb03a, 0xd8301a, (kk - 0.35) / 0.65))   // スキンの炎はスキンの色
-        .setAlpha(Math.max(0, 1 - kk * kk * 0.95)).setRotation(seed * 6 + now / 300);
+    case 1: {   // 火炎: 出た所は青白く細く、広がりながら黄→橙→赤になり、最後は暗くゆらいで消える（射程が長くなったので大きく広げる）
+      const kk = Math.min(1, Math.max(0, k)), wob = Math.sin(now / 38 + seed * 9) * (4 + 30 * kk) + Math.sin(now / 17 + seed * 23) * 6 * kk;
+      const base = kk < 0.1 ? lerpC(0xbfe0ff, 0xfff6c8, kk / 0.1) : kk < 0.35 ? lerpC(0xfff6c8, 0xffb03a, (kk - 0.1) / 0.25) : kk < 0.75 ? lerpC(0xffb03a, 0xd8301a, (kk - 0.35) / 0.4) : lerpC(0xd8301a, 0x5a1408, (kk - 0.75) / 0.25);
+      img.setScale((0.18 + 1.45 * Math.pow(kk, 0.8)) * (0.85 + 0.3 * Math.sin(seed * 31 + now / 55)), (0.16 + 1.25 * Math.pow(kk, 0.8)) * (0.85 + 0.3 * Math.cos(seed * 17 + now / 47)))
+        .setTint(sk ? (kk < 0.35 ? lerpC(0xffffff, sk.g, kk / 0.35) : lerpC(sk.g, sk.a, (kk - 0.35) / 0.65)) : base)   // スキンの炎はスキンの色
+        .setAlpha(Math.max(0, (kk < 0.08 ? 0.6 + kk * 5 : 1) * (1 - kk * kk * 0.92))).setRotation(seed * 6 + now / 260);
       return [-Math.sin(ang) * wob, Math.cos(ang) * wob];
     }
+    // ---- 2026-12-19 追加の武器の弾 ----
+    case 8: { const p = 0.5 + 0.5 * Math.sin(now / 30 + seed * 5); img.setScale(2.2 + 1.4 * Math.min(1, k * 1.6), 0.5 + 0.12 * p).setTint(sk ? lerpC(sk.g, 0xffffff, 0.4) : lerpC(0x8fd8ff, 0xffffff, p * 0.6)); return [0, 0]; }   // ガウス: 速くなるほど長く伸びる
+    case 9: img.setScale(1.1, 0.42).setTint(sk?.g ?? 0xffd27a); return [0, 0];                                     // バルカン: 曳光弾
+    case 10: { const p = Math.floor(now / 90 + seed * 9) % 2; img.setScale(0.42).setTint(p ? 0xff5a3a : 0xffc080); return [0, 0]; }   // クラスター: 点滅する親弾
+    case 11: img.setScale(0.26 + Math.random() * 0.06).setTint(Math.random() < 0.5 ? 0xffb060 : 0xfff0c0); return [0, 0];   // クラスターの破片
+    case 12: { const kk = Math.min(1, Math.max(0, k)); img.setScale(0.55 + 0.1 * Math.sin(now / 35 + seed * 7)).setTint(lerpC(0xfff0b0, 0xff5a1a, kk)).setRotation(now / 80); return [0, 0]; }   // ナパーム: 燃える塊
+    case 13: { const p = 0.5 + 0.5 * Math.sin(now / 45 + seed * 3); img.setScale(0.5 + 0.12 * p).setTint(lerpC(0x5a20c0, 0xe0c0ff, p)); return [0, 0]; }   // 重力弾: 脈打つ紫の玉
+    case 14: img.setScale(1.0, 0.36).setTint(sk?.g ?? 0x7fffe0); return [0, 0];                                     // オプションの光弾
+    case 15: img.setScale(0.5).setTint(0xfff0a0).setRotation(now / 60 + seed * 6); return [0, 0];                   // 跳ね返された弾
     case 2: img.setScale(0.62 + 0.08 * Math.sin(now / 60 + seed * 7)).setTint(sk?.g ?? 0xc79bff); return [0, 0];   // プラズマ: 大きな光の玉
     case 3: img.setScale(3.2, 0.55).setTint(sk ? lerpC(sk.g, 0xffffff, 0.35) : 0xd6fbff); return [0, 0];                                  // レールガン: 細長い光線
     case 4: img.setScale(0.22 + Math.random() * 0.12).setTint(sk?.g ?? 0x9fe4ff).setAlpha(0.6 + Math.random() * 0.4); return [(Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6];   // 電撃

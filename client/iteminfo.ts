@@ -3,7 +3,7 @@
  * 「どんな物か」「何ができて、付けると機体がどう変わるか」「性能と個体値」「使い道・手に入る場所」を1か所にまとめる
  */
 import { sellPrice, REGEN_CAP, REGEN_POOL, FRAME, KIND_JA, RARITY, RARITY_COLOR, RECIPES, SHIELD_HP, SHIELD_REGEN_SEC, SHOP_ALWAYS, SLOTS, SLOT_JA, STAT_JA, fitsSlot, slotOpen, isAmmo, item, itemName, ITEMS, shipStats, shopPrice, type ItemDef, type ShipStats, type Slot } from '../shared/defs';
-import { DASH_COST, WARP_COST, WARP_CD } from '../shared/physics';
+import { ADREN_MUL, DASH_COST, KICK_COST, WARP_COST, WARP_CD } from '../shared/physics';
 import { RARITY_LV, safeFor } from '../shared/progress';
 import { DUNGEON_LOOT, ENEMY_LOOT, LOOT_KIND_JA } from '../shared/loot';
 import { DUNGEON_LABEL, type DungeonKind } from '../shared/world';
@@ -48,6 +48,24 @@ export function effectLines(it: ItemDef): string[] {
       if (s.aoe) L.push(`当たると半径${s.aoe}が爆発し、周りの敵にも威力の60%${it.base === 'flak' || it.id === 'flak' ? '。当たらなくても射程の端で炸裂（80%）' : ''}`);
       if (s.chain) L.push(`当たると近くの敵へ電撃が${s.chain}回まで飛び移る（1回ごとに威力70%）`);
       if (s.stunHit) L.push(`当てた相手を${s.stunHit}秒止める（武器・ブーストが使えなくなる）`);
+      if (s.spinUp) L.push(`押し続けると砲身が回り、${n1(s.spinUp)}秒で撃つ間隔が ${n1(s.cdMin ?? 0)}秒（1秒に約${n1(1 / (s.cdMin || 1))}回）まで速くなる。離すと元に戻る`);
+      if (s.acc) L.push(`飛ぶほど速くなる（1秒で速さ ×${n1(1 + s.acc)}）。遠くの相手ほど避けにくい`);
+      if (s.frag) L.push(`${n1(s.frag)}秒飛ぶと${s.fragN}個の小爆弾に割れる（1つの威力 ${n1(s.fragDmg ?? 0)}・半径${s.aoe}の爆発）`);
+      if (s.zone === 'fire') L.push(`当たった所・届いた所に半径${s.zoneR}の炎の海が${s.zoneT}秒残り、中の相手を毎秒${n1(s.zoneDps ?? 0)}で燃やし続ける`);
+      if (s.zone === 'grav') L.push(`当たった所・届いた所に半径${s.zoneR}の重力の渦が${s.zoneT}秒できる。中の敵を引き寄せて毎秒${n1(s.zoneDps ?? 0)}で押しつぶし、最後に弾ける（ボスは引き寄せない）`);
+    } else if (s.kind === 'beam') {
+      L.push(`押している間、機首の向きへ長さ${s.range}の光線を照射し続ける。最初に当たった相手を焼く`);
+      L.push(`${n1(s.cd ?? 0)}秒ごとに威力 ${n1(s.dmg ?? 0)}（照射し続けると毎秒 約${Math.round((s.dmg ?? 0) / (s.cd || 1))}ダメージ）。壁・小惑星で止まる`);
+    } else if (s.kind === 'homing') {
+      L.push(`曲がりながら敵を追う細いレーザーを${s.pellets ?? 1}本まとめて撃つ（弾薬はいらない）`);
+      L.push(`1本の威力 ${n1(s.dmg ?? 0)}、撃つ間隔 ${n1(s.cd ?? 0)}秒。約${n1(s.life ?? 0)}秒飛ぶ（射程 約${Math.round((s.speed ?? 0) * (s.life ?? 0))}）`);
+      L.push('相手のフレア・迎撃レーザーでは撃ち落とされない（ミサイルではない）');
+    } else if (s.kind === 'disc') {
+      L.push('回るノコギリ刃を投げる。約0.5秒飛ぶと減速して、自分の所へ戻ってくる');
+      L.push(`行きも帰りも、触れた相手を何度でも切る（威力 ${n1(s.dmg ?? 0)}・同じ相手には0.3秒に1回）。撃つ間隔 ${n1(s.cd ?? 0)}秒`);
+    } else if (s.kind === 'nova') {
+      L.push(`機体の周り半径${s.radius}へ衝撃波を放つ（威力 最大${n1(s.dmg ?? 0)}・遠いほど弱い）。${n1(s.cd ?? 0)}秒に1回`);
+      L.push('当たった敵を吹き飛ばして、一瞬よろめかせる（ボスは吹き飛ばない）');
     } else if (s.kind === 'missile') {
       L.push('近くの敵を自動で追いかけるミサイル（狙わなくてよい）');
       L.push(`威力 ${n1(s.dmg ?? 0)}${(s.pellets ?? 1) > 1 ? ` × 1回に${s.pellets}発` : ''}、撃つ間隔 ${n1(s.cd ?? 0)}秒`);
@@ -70,7 +88,15 @@ export function effectLines(it: ItemDef): string[] {
       L.push(`耐久 ${s.shieldHp ?? SHIELD_HP}: 合計でこれだけ防ぐと割れる。${SHIELD_REGEN_SEC}秒攻撃を受けなければ元に戻る（シールドセルですぐ戻せる）`);
       if (s.reflect) L.push(`受けたダメージの${pct(s.reflect)}を、撃ってきた相手に返す`);
       if (s.absorb) L.push(`防いだダメージの${n1(s.absorb)}倍を、ブーストのエネルギーに変える`);
-    } else if (s.kind === 'armor') L.push(`付けた向きから受けるダメージを${pct(s.guard ?? 0)}減らす。何発受けても割れない`);
+      if (s.deflect) L.push(`その向きから来た弾を、${pct(s.deflect)}の確率で撃った相手へ跳ね返す（威力80%）`);
+    } else if (s.kind === 'armor') {
+      L.push(`付けた向きから受けるダメージを${pct(s.guard ?? 0)}減らす。何発受けても割れない`);
+      if (s.reactCd) L.push(`その向きから強い攻撃（12以上）を受けると表面が爆発し、その一撃を65%減らして、半径${s.radius}の敵に威力${n1(s.dmg ?? 0)}で反撃する（${n1(s.reactCd)}秒に1回）`);
+      if (s.ram) L.push(`ぶつかった相手に威力${n1(s.ram)}を与えて押し返す（同じ相手には0.5秒に1回）。どの向きに付けても全周に効く`);
+    }
+    else if (s.kind === 'phase') L.push(`${n1(s.phaseCd ?? 0)}秒に1回、受けた攻撃を丸ごと消す（自動）。どの向きに付けても全周に効く`);
+    else if (s.kind === 'osh') L.push(`耐久${s.osh}の全方位シールド。どの向きの攻撃も先に受け止める。${n1(s.oshDelay ?? 6)}秒攻撃を受けなければ、約2秒で元に戻る`);
+    else if (s.kind === 'gdrone') L.push(`機体の周りを回るドローンが、近く（${s.radius}）に来た相手の弾を${n1(s.cd ?? 0)}秒ごとに1発撃ち落とす`);
     else if (s.kind === 'pd') L.push(`半径${s.radius}に近づいたミサイル・地雷を、${n1(s.cd ?? 0)}秒ごとに1つ自動で撃ち落とす`);
     else if (s.kind === 'hull') L.push(`最大HPが${s.addHp}増える（どの向きに付けても同じ）`);
     else if (s.kind === 'flare') L.push(`半径${s.radius}に入った敵のミサイルを、全部まとめて撃ち落とす（${n1(s.cd ?? 0)}秒ごと・自動）`);
@@ -82,7 +108,12 @@ export function effectLines(it: ItemDef): string[] {
     if (it.weight < 1) L.push(`重さ ${it.weight}kg と軽い`);
   } else if (it.part === 'booster') {
     if (s.warp) { L.push(`ブーストを押すと${n1(s.warpCharge ?? 2)}秒エネルギーをため、狙った所へ瞬間移動する（最大 ${s.warp}）`); L.push(`PCはマウスの位置へ。スマホはブーストボタンを押したまま引っぱった方向へ（引っぱるほど遠く。引っぱらなければ機首の向きへ最大距離）`); L.push(`ためている間は、行き先（輪）とルート（点線）が出る。狙いを動かせば行き先も変わる。もう一度押すとやめる`); L.push(`エネルギー ${WARP_COST} を使い、使ったあと ${WARP_CD}秒は使えない。壁・小惑星の手前で止まり、止められている間はためられない`); L.push('ブースト中の加速はない（ワープ専用）'); }
-    if (s.dash) L.push(`ブーストを押すと、進んでいる方向へ一瞬で飛び出す（速さ ${s.dash}・エネルギー ${DASH_COST}）。押し続けても加速しない`);
+    if (s.dash) L.push(`ブーストを押すと、進んでいる方向へ一瞬で飛び出す（速さ ${s.dash}・エネルギー ${s.dashCost ?? DASH_COST}）。押し続けても加速しない`);
+    if (s.phase) L.push(`ダッシュした瞬間から${n1(s.phase)}秒間は無敵（攻撃をすり抜ける）`);
+    if (s.kick) L.push(`ブーストを押した瞬間に速さ${s.kick}まで一気に加速する（エネルギー ${KICK_COST}）。押し続けるとふつうのブースト`);
+    if (s.ramB) L.push(`ブースト中は、ぶつかった相手に威力${n1(s.ramB)}を与えて押し返す`);
+    if (s.bguard) L.push(`ブースト中は受けるダメージを${pct(s.bguard)}減らす`);
+    if (s.cruise) L.push('ブースト中は武器を撃てない（そのかわり、とても速い）');
     if (s.boost) L.push(`ブースト中の速さ ×${s.boost}`);
     if (s.drain) L.push(`ブースト中のエネルギー消費 毎秒${s.drain}（エネルギーは止めると回復）`);
     if (s.enRegen) L.push(`エネルギーの回復 ×${s.enRegen}`);
@@ -99,6 +130,12 @@ export function effectLines(it: ItemDef): string[] {
     if (s.enRegen) L.push(`ブーストのエネルギー回復 ×${s.enRegen}`);
     if (s.jam) L.push(`敵の追跡ミサイルは、${s.jam}より近づくまで追ってこない`);
     if (s.luck) L.push(`敵が落とす部品のレアリティが上がりやすい（+${s.luck}）`);
+    if (s.options) L.push(`機体の両横に子機が${s.options}つつく。武器を撃っている間、子機も光弾を撃つ（威力 ${n1(s.dmg ?? 0)}・${n1(s.cd ?? 0)}秒ごと）`);
+    if (s.orbit) L.push(`半径${s.radius}を3枚の刃が回り、触れた相手を切る（威力 ${n1(s.orbit)}・同じ相手には0.45秒に1回）`);
+    if (s.overdrive) L.push(`HPが40%を下回ると、全部の武器の威力 ×${s.overdrive}・撃つ間隔 ×0.8`);
+    if (s.leech) L.push(`与えたダメージの${pct(s.leech)}だけHPが回復する（1回の出撃で最大HPの30%まで。拠点に戻るとまた使える）`);
+    if (s.crit) L.push(`弾・ビーム・刃が${pct(s.crit)}の確率で会心（2倍のダメージ）になる`);
+    if (s.adren) L.push(`敵を倒すと、ブーストのエネルギーが35回復し、${n1(s.adren)}秒間 速さ ×${ADREN_MUL}`);
     if (s.addSlots) L.push(`戦利品・物資保管庫 +${s.addSlots}マス`);
     if (s.addCargo) L.push(`戦利品・物資保管庫 +${s.addCargo}kg`);
     if (s.addBankSlots) L.push(`メモリーバンク +${s.addBankSlots}マス`);

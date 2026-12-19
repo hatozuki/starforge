@@ -235,7 +235,9 @@ export function railFire(x?: number, y?: number, big = 1) {
 }
 
 // ---- 武器ごとの音（その場で作る）----
-export type WpnSnd = 'flame' | 'plasma' | 'plasmaHit' | 'zap' | 'pulse' | 'flak' | 'flakBurst' | 'shotgun' | 'cannon';
+export type WpnSnd = 'flame' | 'plasma' | 'plasmaHit' | 'zap' | 'pulse' | 'flak' | 'flakBurst' | 'shotgun' | 'cannon'
+  // 2026-12-19 追加の装備
+  | 'beam' | 'vulcan' | 'gauss' | 'cluster' | 'napalm' | 'fireZone' | 'grav' | 'gravEnd' | 'homing' | 'disc' | 'nova' | 'dash' | 'rocket' | 'phase' | 'osh' | 'oshBreak' | 'deflect' | 'crit' | 'ram' | 'react' | 'adren' | 'drone';
 let wpnLive = 0;
 /** 武器の音。x,y があれば距離で小さくする（自分の音は x,y なし） */
 export function wpnSound(k: WpnSnd, x?: number, y?: number) {
@@ -280,5 +282,73 @@ export function wpnSound(k: WpnSnd, x?: number, y?: number) {
       const o = osc('sine', 200, 50, 0.22); o.connect(env(0.45 * G, 0.003, 0.24)); o.start(t); o.stop(t + 0.28);
       const n = nz('bandpass', 1000, 0.8); n.b.connect(env(0.3 * G, 0.002, 0.12)); n.s.start(t, Math.random(), 0.15); break;
     }
+    // ---- 2026-12-19 追加 ----
+    case 'beam': {   // ビィィィ（照射中の唸り。短い音を重ねて途切れずに聞こえる）
+      const o = osc('sawtooth', 190 + Math.random() * 8, 185, 0.16), o2 = osc('sine', 760, 740, 0.16), lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1500;
+      o.connect(lp).connect(env(0.09 * G, 0.02, 0.14)); o2.connect(env(0.05 * G, 0.02, 0.14)); o.start(t); o2.start(t); o.stop(t + 0.18); o2.stop(t + 0.18); break;
+    }
+    case 'vulcan': {   // ダッ（重めの連射音）
+      const n = nz('bandpass', 1300 + Math.random() * 400, 1.2); n.b.connect(env(0.32 * G, 0.001, 0.05)); n.s.start(t, Math.random(), 0.07);
+      const o = osc('square', 140, 60, 0.05); o.connect(env(0.12 * G, 0.001, 0.05)); o.start(t); o.stop(t + 0.07); break;
+    }
+    case 'gauss': {   // キィン…ドゥン（上がっていく電磁音と破裂）
+      const o = osc('sawtooth', 300, 2400, 0.12), hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 400; o.connect(hp).connect(env(0.12 * G, 0.005, 0.14)); o.start(t); o.stop(t + 0.16);
+      const o2 = osc('sine', 140, 40, 0.35); o2.connect(env(0.55 * G, 0.003, 0.35)); o2.start(t + 0.02); o2.stop(t + 0.4);
+      const n = nz('highpass', 3500, 1); n.b.connect(env(0.3 * G, 0.001, 0.08)); n.s.start(t, Math.random(), 0.1); break;
+    }
+    case 'cluster': {   // ポン（迫撃砲）
+      const o = osc('sine', 260, 90, 0.18); o.connect(env(0.5 * G, 0.003, 0.2)); o.start(t); o.stop(t + 0.24);
+      const n = nz('lowpass', 900); n.b.connect(env(0.25 * G, 0.003, 0.15)); n.s.start(t, Math.random(), 0.18); break;
+    }
+    case 'napalm': {   // ボフッ（火の玉）
+      const n = nz('lowpass', 1100, 0.8); n.b.frequency.exponentialRampToValueAtTime(400, t + 0.35); n.b.connect(env(0.5 * G, 0.01, 0.35)); n.s.start(t, Math.random(), 0.4);
+      const o = osc('sine', 120, 50, 0.3); o.connect(env(0.35 * G, 0.005, 0.3)); o.start(t); o.stop(t + 0.35); break;
+    }
+    case 'fireZone': {   // ゴォォ…パチパチ（燃え広がる）
+      const n = nz('bandpass', 500, 0.5); n.b.connect(env(0.45 * G, 0.04, 0.9)); n.s.start(t, Math.random(), 1);
+      for (let i = 0; i < 6; i++) { const ti = t + 0.1 + Math.random() * 0.8, k = nz('highpass', 3000, 2); k.b.connect(env(0.12 * G, 0.001, 0.03, ti)); k.s.start(ti, Math.random(), 0.04); }
+      break;
+    }
+    case 'grav': {   // ウォォン（重く沈む低音）
+      const o = osc('sine', 90, 30, 1.2), o2 = osc('triangle', 480, 120, 1.0); o.connect(env(0.6 * G, 0.05, 1.2)); o2.connect(env(0.08 * G, 0.05, 1)); o.start(t); o2.start(t); o.stop(t + 1.3); o2.stop(t + 1.1); break;
+    }
+    case 'gravEnd': {   // ドッ…パァン（つぶれて弾ける）
+      const o = osc('sine', 60, 200, 0.12); o.connect(env(0.5 * G, 0.005, 0.12)); o.start(t); o.stop(t + 0.15);
+      const n = nz('lowpass', 2400); n.b.connect(env(0.7 * G, 0.003, 0.5, t + 0.1)); n.s.start(t + 0.1, Math.random(), 0.55);
+      const o2 = osc('sine', 110, 30, 0.6); o2.connect(env(0.6 * G, 0.003, 0.6, t + 0.1)); o2.start(t + 0.1); o2.stop(t + 0.75); break;
+    }
+    case 'homing': {   // ピュルルッ（上がる電子音を数本）
+      for (let i = 0; i < 3; i++) { const ti = t + i * 0.035, o = c.createOscillator(); o.type = 'triangle'; o.frequency.setValueAtTime(900 + i * 200, ti); o.frequency.exponentialRampToValueAtTime(2600 + i * 300, ti + 0.12); o.connect(env(0.08 * G, 0.003, 0.12, ti)); o.start(ti); o.stop(ti + 0.15); }
+      break;
+    }
+    case 'disc': {   // シュィィン（回る刃）
+      const o = osc('sawtooth', 600, 1200, 0.3), bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2200; bp.Q.value = 4; o.connect(bp).connect(env(0.16 * G, 0.01, 0.3)); o.start(t); o.stop(t + 0.35);
+      const n = nz('highpass', 4000, 1); n.b.connect(env(0.12 * G, 0.005, 0.2)); n.s.start(t, Math.random(), 0.25); break;
+    }
+    case 'nova': {   // ドォン…ゴォッ（全方位の衝撃波）
+      const o = osc('sine', 120, 28, 0.8); o.connect(env(0.8 * G, 0.003, 0.8)); o.start(t); o.stop(t + 0.9);
+      const n = nz('lowpass', 3000); n.b.frequency.exponentialRampToValueAtTime(300, t + 0.6); n.b.connect(env(0.6 * G, 0.003, 0.6)); n.s.start(t, Math.random(), 0.7);
+      const o2 = osc('triangle', 1800, 300, 0.3); o2.connect(env(0.08 * G, 0.003, 0.3)); o2.start(t); o2.stop(t + 0.35); break;
+    }
+    case 'dash': case 'rocket': {   // シュッ / ドシュウッ
+      const big = k === 'rocket', n = nz('bandpass', big ? 900 : 2200, 0.8); n.b.frequency.exponentialRampToValueAtTime(big ? 300 : 700, t + (big ? 0.45 : 0.18)); n.b.connect(env((big ? 0.55 : 0.3) * G, 0.005, big ? 0.45 : 0.18)); n.s.start(t, Math.random(), big ? 0.5 : 0.22);
+      if (big) { const o = osc('sine', 110, 40, 0.4); o.connect(env(0.45 * G, 0.003, 0.4)); o.start(t); o.stop(t + 0.45); }
+      break;
+    }
+    case 'phase': {   // フィィン（ずれる音）
+      const o = osc('sine', 1600, 400, 0.25), o2 = osc('sine', 1650, 420, 0.25); o.connect(env(0.12 * G, 0.003, 0.25)); o2.connect(env(0.12 * G, 0.003, 0.25)); o.start(t); o2.start(t); o.stop(t + 0.3); o2.stop(t + 0.3); break;
+    }
+    case 'osh': case 'oshBreak': {   // ボン（泡が受け止める）/ パリーン（割れる）
+      const br = k === 'oshBreak', o = osc('sine', br ? 900 : 520, br ? 120 : 300, br ? 0.4 : 0.12); o.connect(env((br ? 0.3 : 0.2) * G, 0.002, br ? 0.4 : 0.12)); o.start(t); o.stop(t + 0.45);
+      if (br) for (let i = 0; i < 5; i++) { const ti = t + i * 0.03, n = nz('highpass', 4000 + i * 600, 3); n.b.connect(env(0.12 * G, 0.001, 0.08, ti)); n.s.start(ti, Math.random(), 0.1); }
+      break;
+    }
+    case 'deflect': { const o = osc('triangle', 2400, 3200, 0.1); o.connect(env(0.18 * G, 0.001, 0.15)); o.start(t); o.stop(t + 0.18); break; }   // キンッ
+    case 'crit': { const o = osc('square', 1800, 1800, 0.06), o2 = osc('sine', 2700, 2700, 0.12); o.connect(env(0.06 * G, 0.001, 0.06)); o2.connect(env(0.12 * G, 0.001, 0.14)); o.start(t); o2.start(t); o.stop(t + 0.08); o2.stop(t + 0.16); break; }   // チャキーン
+    case 'ram': { const n = nz('lowpass', 1800); n.b.connect(env(0.6 * G, 0.002, 0.18)); n.s.start(t, Math.random(), 0.2); const o = osc('sine', 90, 40, 0.2); o.connect(env(0.5 * G, 0.002, 0.2)); o.start(t); o.stop(t + 0.25); break; }   // ガシャン
+    case 'react': { const n = nz('bandpass', 1500, 0.7); n.b.connect(env(0.65 * G, 0.002, 0.25)); n.s.start(t, Math.random(), 0.3); const o = osc('sine', 150, 45, 0.3); o.connect(env(0.5 * G, 0.002, 0.3)); o.start(t); o.stop(t + 0.35); break; }   // バシュッ
+    case 'adren': { for (let i = 0; i < 2; i++) { const ti = t + i * 0.11, o = c.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(70, ti); o.connect(env(0.5 * G, 0.003, 0.1, ti)); o.start(ti); o.stop(ti + 0.12); } break; }   // ドクン・ドクン
+    case 'drone': { const o = osc('square', 3000, 1500, 0.05); o.connect(env(0.06 * G, 0.001, 0.05)); o.start(t); o.stop(t + 0.07); break; }   // ピッ
+
   }
 }

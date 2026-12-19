@@ -898,4 +898,107 @@ assert.equal((await import('../server/rules.json', { with: { type: 'json' } })).
   w.act(X, { t: 'act', k: 'unequip', slot: 'cusL' } as any); assert.equal(X.equip.cusL, 'cus_expand', '下に部品があるのに増設ユニットが外れた');
   const s0 = shipStats({ cusL1: 'cus_amp' } as any); assert.equal(s0.dmgMul, 1, '親がないのに増設枠が効いた');
   ok('カスタム増設ユニット: 下に2枠増え、別のカスタムが付けられる（増設ユニットは不可・外す時は下から）'); }
+// --- 2026-12-19 追加の武器・防御・カスタム・エンジン・ブースター ---
+{ // 小惑星のない広い場所（弾やビームが岩に止められないように）
+  let cx = st.x + 14000, cy = st.y - 9000;
+  for (let k = 0; k < 400 && propsNear(cx, cy, 900).length; k++) { cx += 1700; if (cx > st.x + 40000) { cx = st.x + 14000; cy += 1700; } }
+  const P = w.join(conn('nw'), undefined, undefined, 'しんそうび', 'red', 'arrow'), W = w as any, sp = W.space;
+  const gear = (e: object) => { P.equip = e as any; W.recalc(P); P.wcd = {}; P.spin = {}; };
+  const reset = () => { place(P, cx, cy); P.inputs = []; P.bp = 0; P.a = 0; P.alive = true; P.hp = P.st.hp; P.stun = 0; P.en = 100; P.fuel = 100; P.inv = 0; sp.enemies.clear(); sp.bullets.length = 0; sp.missiles.clear(); sp.zones.length = 0; };
+  const foe = (dx: number, dy: number, t = 'rustbot') => { W.spawnEnemy(sp, cx + dx, cy + dy, 1, t); const e = [...sp.enemies.values()].at(-1)!; e.hp = e.max = 5000; e.stun = 99; e.vx = e.vy = 0; e.cds = e.cds.map(() => 99); return e; };
+  const fire = (n: number, extra: object = {}) => { for (let k = 0; k < n; k++) { hold(P, { a: 0, w: 1, ...extra }); w.step(); } };
+  const evs = () => { const out: any[] = []; for (const m of inbox.nw) for (const e of m.ev ?? []) out.push(e); return out; };
+
+  gear({ atkC: 'beam_laser' }); reset(); let e = foe(320, 0); inbox.nw.length = 0;
+  fire(30); P.conn = conn('nw') as any;
+  assert.ok(e.hp < 5000 - 15 && e.hp > 5000 - 40, `ビームのダメージがおかしい ${5000 - e.hp}`);
+  ok('ビームレーザー: 押している間、最初に当たった相手を焼き続ける');
+
+  gear({ atkC: 'nova' }); reset(); e = foe(150, 0); fire(1);
+  assert.ok(e.hp < 5000 && e.vx > 100, `ノヴァで傷つかない・吹き飛ばない hp=${e.hp} vx=${e.vx}`);
+  ok('ノヴァブラスト: 周りの敵を傷つけて吹き飛ばす');
+
+  gear({ atkC: 'cluster' }); reset(); fire(1); for (let k = 0; k < 14; k++) { hold(P); w.step(); }
+  assert.equal(sp.bullets.filter((b: any) => b.fx === 11 && b.owner === P.id).length, 8, 'クラスターが8つに割れない');
+  ok('クラスター砲: 飛ぶ途中で8つの小爆弾に割れる');
+
+  gear({ atkC: 'napalm' }); reset(); e = foe(220, 0); fire(1); for (let k = 0; k < 20; k++) { hold(P); w.step(); }
+  assert.equal(sp.zones.length, 1, '炎の海ができない'); const h0 = e.hp; for (let k = 0; k < 30; k++) { hold(P); w.step(); }
+  assert.ok(e.hp < h0, '炎の海の中の敵が燃えない'); ok('ナパーム弾: 炎の海が残り、中の敵を燃やし続ける');
+
+  gear({ atkC: 'gravity_bomb' }); reset(); fire(1); for (let k = 0; k < 30; k++) { hold(P); w.step(); }
+  assert.equal(sp.zones.length, 1, '重力の渦ができない'); const z = sp.zones[0]; e = foe(z.x - cx + 120, z.y - cy); e.stun = 0; for (let k = 0; k < 3; k++) { hold(P); w.step(); }
+  assert.ok(e.vx < -50, `重力の渦で引き寄せられない vx=${e.vx}`); for (let k = 0; k < 90; k++) { hold(P); w.step(); }
+  assert.equal(sp.zones.length, 0, '渦が消えない'); ok('グラビティボム: 渦が敵を引き寄せ、時間が来ると弾けて消える');
+
+  gear({ atkC: 'gauss' }); reset(); fire(1); const gb = sp.bullets.find((b: any) => b.owner === P.id)!; const v0 = Math.hypot(gb.vx, gb.vy);
+  for (let k = 0; k < 10; k++) { hold(P); w.step(); } assert.ok(Math.hypot(gb.vx, gb.vy) > v0 * 2, 'ガウスの弾が加速しない'); ok('ガウスキャノン: 飛ぶほど速くなる');
+
+  gear({ atkC: 'ripper' }); reset(); e = foe(250, 0); fire(1);
+  const disc = [...sp.missiles.values()].find((m: any) => m.v === 2); assert.ok(disc, 'ノコギリが出ない');
+  for (let k = 0; k < 70 && sp.missiles.size; k++) { hold(P); w.step(); }
+  assert.ok(e.hp < 5000 && !sp.missiles.size, `ノコギリが当たらない・戻らない hp=${e.hp} 残り=${sp.missiles.size}`); ok('リッパーディスク: 切りつけて自分の所へ戻ってくる');
+
+  gear({ atkC: 'vulcan' }); reset(); fire(1); const cd0 = P.wcd.atkC; fire(50); P.wcd.atkC = 0; fire(1);
+  assert.ok(P.wcd.atkC < cd0 * 0.5, `ガトリングが速くならない ${cd0} → ${P.wcd.atkC}`); ok('ガトリングバルカン: 押し続けるほど連射が速くなる');
+
+  gear({ atkC: 'homing_laser' }); reset(); fire(1);
+  assert.equal([...sp.missiles.values()].filter((m: any) => m.v === 1).length, 4, 'ホーミングレーザーが4本出ない'); ok('ホーミングレーザー: 曲がるレーザーを4本まとめて撃つ');
+
+  // 防御
+  gear({ atkC: 'laser_mk1', defC: 'deflector' }); reset(); P.st.deflect = [1, 1, 1, 1];
+  const eb = { kind: 2, id: 99999, x: cx + 30, y: cy, vx: -900, vy: 0, life: 1, owner: 1, fromPlayer: false, dmg: 10, team: -1 };
+  assert.ok(W.deflect(sp, eb, P), '跳ね返さない'); const back = sp.bullets.at(-1); assert.ok(back.vx > 0 && back.owner === P.id && back.fx === 15, '跳ね返した弾がおかしい');
+  ok('デフレクター: 前から来た弾を撃った相手の方へ跳ね返す');
+
+  gear({ defC: 'phase_shield' }); reset(); W.hurtPlayer(sp, P, 30, null, { x: cx + 100, y: cy }); assert.equal(P.hp, P.st.hp, '位相シールドで消えない');
+  W.hurtPlayer(sp, P, 30, null, { x: cx + 100, y: cy }); assert.ok(P.hp < P.st.hp, '2回目も消えた（待ち時間がない）'); ok('位相シールド: 数秒に1回、攻撃を丸ごと消す');
+
+  gear({ defC: 'overshield' }); reset(); W.hurtPlayer(sp, P, 30, null, { x: cx + 100, y: cy });
+  assert.equal(P.hp, P.st.hp, 'オーバーシールドで受け止めない'); assert.equal(P.oshV, 15);
+  W.hurtPlayer(sp, P, 30, null, { x: cx - 100, y: cy }); assert.equal(P.hp, P.st.hp - 15, '後ろからの攻撃も先に受け止め、超えた分だけ受ける');
+  P.oshT = Date.now() - 7000; for (let k = 0; k < 75; k++) { hold(P); w.step(); } assert.equal(P.oshV, undefined, 'オーバーシールドが回復しない');
+  ok('オーバーシールド: どの向きの攻撃も先に受け止め、少し待つと元に戻る');
+
+  gear({ defC: 'reactive_armor' }); reset(); e = foe(80, 0); hold(P); w.step(); P.inv = 0; P.phaseT = 0; const fh = P.hp; W.hurtPlayer(sp, P, 40, null, { x: cx + 100, y: cy });
+  assert.ok(fh - P.hp < 40 * 0.3, `カウンター装甲で減らない ${fh - P.hp}`); assert.ok(e.hp < 5000, '周りに反撃しない'); ok('カウンター装甲: 強い一撃を大きく減らし、周りに反撃する');
+
+  gear({ defL: 'spike_armor' }); reset(); e = foe(36, 0); hold(P); w.step(); assert.ok(e.hp < 5000, 'スパイク装甲で傷つかない'); ok('スパイク装甲: ぶつかった相手を傷つける');
+
+  gear({ defR: 'guard_drone' }); reset(); P.gdT = 0;
+  const a = (Date.now() / 1000) * 2.6, ddx = cx + Math.cos(a) * 46, ddy = cy + Math.sin(a) * 46;
+  sp.bullets.push({ kind: 2, id: 99998, x: ddx + 10, y: ddy, vx: 0, vy: 0, life: 5, owner: 1, fromPlayer: false, dmg: 10, team: -1 }); hold(P); w.step();
+  assert.ok(!sp.bullets.some((b: any) => b.id === 99998), '迎撃ドローンが弾を撃ち落とさない'); ok('迎撃ドローン: 近くの敵の弾を撃ち落とす');
+
+  // カスタム
+  gear({ atkC: 'laser_mk1', cusL: 'cus_option' }); reset(); fire(3);
+  assert.equal(sp.bullets.filter((b: any) => b.fx === 14).length, 2, 'オプションが撃たない'); ok('オプション: 武器を撃つと両横の子機も撃つ');
+
+  gear({ cusL: 'cus_orbit' }); reset(); { const ba = (Date.now() / 1000 + 0.02) * 4.2; e = foe(Math.cos(ba) * 66, Math.sin(ba) * 66); } for (let k = 0; k < 6; k++) { hold(P); w.step(); }   // 刃の角度は実際の時刻で回る（テストでは時間がほとんど進まない）
+  assert.ok(e.hp < 5000, '刃が当たらない'); ok('オービタルブレード: 周りを回る刃が触れた敵を切る');
+
+  gear({ atkC: 'laser_mk1', cusL: 'cus_overdrive' }); reset(); fire(1); const c1 = P.wcd.atkC; P.wcd = {}; P.hp = P.st.hp * 0.3; fire(1);
+  assert.ok(P.wcd.atkC < c1, 'ピンチで連射が上がらない'); ok('オーバードライブコア: HPが少ないと連射・威力が上がる');
+
+  gear({ atkC: 'laser_mk1', cusL: 'cus_leech' }); reset(); P.hp = 50; P.leechUsed = 0; e = foe(200, 0); W.hurtEnemy(sp, e, 100, P);
+  assert.ok(P.hp > 50, 'ドレインで回復しない'); ok('ドレインモジュール: 与えたダメージで回復する');
+
+  gear({ atkC: 'laser_mk1', cusL: 'cus_adren' }); reset(); e = foe(200, 0); e.hp = 1; W.hurtEnemy(sp, e, 10, P);
+  assert.ok((P.adrT ?? 0) > 0, 'アドレナリンが出ない'); const env = W.env(P); assert.ok(env.st.speed > P.st.speed, '速くならない'); ok('アドレナリン回路: 倒すと速くなる');
+
+  // ブースター
+  gear({ engine: 'engine_std', booster: 'booster_phase' }); reset(); hold(P, { mx: 1, b: 1 }); w.step();
+  assert.ok(P.inv > 0, 'フェイズダッシュで無敵にならない'); ok('フェイズダッシュ: ダッシュした瞬間だけ無敵');
+
+  gear({ engine: 'engine_std', booster: 'booster_rocket' }); reset(); hold(P, { mx: 1, b: 1 }); w.step();
+  assert.ok(P.vx > 600, `ロケットで一気に加速しない ${P.vx}`); ok('ロケットブースター: 押した瞬間に一気に加速');
+
+  gear({ atkC: 'laser_mk1', engine: 'engine_std', booster: 'booster_cruise' }); reset(); sp.bullets.length = 0;
+  for (let k = 0; k < 10; k++) { hold(P, { mx: 1, b: 1, w: 1 }); w.step(); }
+  assert.equal(sp.bullets.filter((b: any) => b.owner === P.id).length, 0, 'クルーズ中に撃てた'); ok('クルーズドライブ: ブースト中は撃てない');
+
+  gear({ engine: 'engine_plasma', booster: 'booster_ram', cusL: 'cus_orbit', defC: 'overshield' });
+  assert.equal(P.st.gear & 7, 1); assert.equal((P.st.gear >> 3) & 7, 2); assert.ok(P.st.gear & (1 << 6) && P.st.gear & (1 << 9) && P.st.gear & (1 << 12), '見た目の印が足りない');
+  ok('装備の見た目の印（噴射・刃・泡）を、ほかの人の画面に送る');
+  P.alive = false; w.leave?.(P); }
 store.close(); console.log('すべて合格');

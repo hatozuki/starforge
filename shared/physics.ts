@@ -4,6 +4,19 @@ import type { ShipStats } from './defs';
 export interface ShipState { x: number; y: number; vx: number; vy: number; a: number; en: number; bst: number; fuel: number; /** ブーストを押していたか（ブリンクは押した瞬間だけ） */ bp?: number; }
 /** ブリンクドライブで1回飛び出すのに使うエネルギー */
 export const DASH_COST = 40;
+/** ロケットブースターの押した瞬間の加速に使うエネルギー */
+export const KICK_COST = 18;
+/** オプション（子機）の位置: 機体の左右の少し後ろ */
+export function optionPos(x: number, y: number, a: number): [number, number][] {
+  const c = Math.cos(a), s = Math.sin(a);
+  return [-1, 1].map(k => [x - c * 16 - s * k * 36, y - s * 16 + c * k * 36] as [number, number]);
+}
+/** 周りを回る刃（3枚）の角度。t = 秒 */
+export const ORBIT_SPIN = 4.2, bladeAng = (t: number, k: number) => t * ORBIT_SPIN + (k * Math.PI * 2) / 3;
+/** 迎撃ドローンの角度と半径 */
+export const GDRONE_R = 46, gdroneAng = (t: number) => t * 2.6;
+/** アドレナリン回路で速くなる倍率 */
+export const ADREN_MUL = 1.3;
 /** ワープドライブ: 使うエネルギー・使ったあと次に使えるまでの秒 */
 export const WARP_COST = 60, WARP_CD = 3;
 /** ワープの一番近い距離（カーソルが機体の真上でも少しは飛ぶ） */
@@ -54,7 +67,8 @@ export function collide(s: { x: number; y: number; vx: number; vy: number }, env
 }
 
 /** 1ステップ分の移動。サーバーと画面（自機の先読み）が同じ関数を使う。 */
-export function stepShip(s: ShipState, i: Input, dt: number, env: MoveEnv): void {
+/** 戻り値: ブーストを押した瞬間のダッシュ・加速（ブリンク・ツインダッシュ・フェイズダッシュ・ロケット）をしたか */
+export function stepShip(s: ShipState, i: Input, dt: number, env: MoveEnv): boolean {
   let mx = clamp(i.mx, -1, 1), my = clamp(i.my, -1, 1);
   const len = Math.hypot(mx, my);
   if (len > 1) { mx /= len; my /= len; }
@@ -65,9 +79,14 @@ export function stepShip(s: ShipState, i: Input, dt: number, env: MoveEnv): void
   s.bst = boosting ? 1 : 0;
   // ブリンクドライブ: 押した瞬間だけ、進んでいる方向へ一気に飛び出す（あとは普通に減速する）
   let dashed = false;
-  if (dash) {
+  const kick = env.st.kick ?? 0;
+  if (dash || kick) {
     const press = !!i.b && !s.bp; s.bp = i.b ? 1 : 0;
-    if (press && moving && !env.stunned && s.fuel > 0 && s.en >= DASH_COST) { const l = Math.max(len, 1e-6); s.vx = (mx / l) * dash; s.vy = (my / l) * dash; s.en -= DASH_COST; s.bst = 1; dashed = true; }
+    const cost = dash ? env.st.dashCost ?? DASH_COST : KICK_COST;
+    if (press && moving && !env.stunned && s.fuel > 0 && s.en >= cost) {
+      const l = Math.max(len, 1e-6), v = dash || Math.max(kick, Math.hypot(s.vx, s.vy));
+      s.vx = (mx / l) * v; s.vy = (my / l) * v; s.en -= cost; s.bst = 1; dashed = true;
+    }
   }
   if (env.burnFuel && moving) s.fuel = clamp(s.fuel - (boosting ? 0.64 : 0.16) * dt / (env.st.fuelEff ?? 1), 0, 100);   // 移動で約10分・ブーストで約2分半もつ
   const max = (boosting ? env.st.boostSpeed : env.st.speed) * (s.fuel > 0 ? 1 : 0.5);
@@ -84,4 +103,5 @@ export function stepShip(s: ShipState, i: Input, dt: number, env: MoveEnv): void
   }
   // 機首は操作した方向へ、機体ごとの旋回速度で向く
   if (Number.isFinite(i.a)) { const d = angDiff(i.a, s.a), m = env.st.turn * dt; s.a += clamp(d, -m, m); }
+  return dashed;
 }

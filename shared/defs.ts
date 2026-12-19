@@ -60,10 +60,13 @@ export interface ItemDef {
   rarity?: number; iv?: Partial<Record<keyof PartStats, number>>; base?: string;
   /** 使うアイテム（修理キット・燃料缶など）。持ち物から使うと効果が出る */
   use?: { kind: 'heal' | 'fuel' | 'shield' | 'energy'; amount: number };
+  /** エンジン・ブースターの噴射の見た目（gearfx.ts） */ look?: number;
 }
 export interface PartStats {
   dmg?: number; cd?: number; speed?: number; spread?: number; life?: number; ammo?: string;
-  kind?: 'bullet' | 'missile' | 'mine' | 'emp' | 'flare' | 'barrier' | 'armor' | 'pd' | 'hull'; aim?: boolean; guard?: number;
+  kind?: 'bullet' | 'missile' | 'mine' | 'emp' | 'flare' | 'barrier' | 'armor' | 'pd' | 'hull'
+    /** 2026-12-19 追加: 照射ビーム・円形の衝撃波・回転ノコギリ（戻ってくる）・曲がるレーザー / 位相シールド・全方位シールド・迎撃ドローン */
+    | 'beam' | 'nova' | 'disc' | 'homing' | 'phase' | 'osh' | 'gdrone'; aim?: boolean; guard?: number;
   addSpeed?: number; boost?: number; drain?: number; shield?: number; radius?: number;
   addCargo?: number; addBank?: number; addTank?: number; addSlots?: number; addBankSlots?: number; addTankSlots?: number; radar?: number; turnMul?: number; addEquipKg?: number;
   // ---- 弾の特徴 ----
@@ -73,6 +76,20 @@ export interface PartStats {
   // ---- 防御 ----
   /** バリアの耐久（標準35） */ shieldHp?: number; /** 受けたダメージの一部を相手へ返す割合 */ reflect?: number; /** 防いだダメージの一部をブーストのエネルギーにする割合 */ absorb?: number;
   /** 最大HPを増やす */ addHp?: number;
+  // ---- 2026-12-19 追加の武器 ----
+  /** 照射ビームの届く距離 */ range?: number; /** 弾の加速（ガウス: 1秒で速さが 1+acc 倍） */ acc?: number; /** 押し続けると連射が上がる秒（ガトリング）・いちばん速い時の間隔 */ spinUp?: number; cdMin?: number;
+  /** 撃ってから破裂するまでの秒・破片の数・破片1つの威力 */ frag?: number; fragN?: number; fragDmg?: number;
+  /** 着弾した所に残る場（fire=炎 grav=重力）・半径・秒・毎秒の威力 */ zone?: 'fire' | 'grav'; zoneR?: number; zoneT?: number; zoneDps?: number;
+  /** 衝撃波で吹き飛ばす強さ */ knock?: number; /** 曲がる速さ（ラジアン/秒） */ turn?: number;
+  // ---- 2026-12-19 追加の防御 ----
+  /** 弾を跳ね返す確率 */ deflect?: number; /** 自動で1回ダメージを消す間隔（位相シールド）・カウンター装甲が反応する間隔 */ phaseCd?: number; reactCd?: number;
+  /** 全方位シールドの耐久・回復が始まるまでの秒 */ osh?: number; oshDelay?: number; /** 体当たりで与える威力（スパイク装甲） */ ram?: number;
+  // ---- 2026-12-19 追加のカスタム ----
+  /** オプション（子機）の数 */ options?: number; /** 周りを回る刃の威力 */ orbit?: number; /** HPが少ない時に上がる威力（倍） */ overdrive?: number;
+  /** 与えたダメージのうち回復する割合 */ leech?: number; /** 会心（2倍）になる確率 */ crit?: number; /** 撃破した時に速くなる秒 */ adren?: number;
+  // ---- 2026-12-19 追加のブースター ----
+  /** ダッシュ1回のエネルギー */ dashCost?: number; /** ブーストを押した瞬間の加速（押し続けるとふつうのブースト） */ kick?: number;
+  /** ダッシュ中の無敵秒 */ phase?: number; /** ブースト中の体当たりの威力 */ ramB?: number; /** ブースト中のダメージ軽減 */ bguard?: number; /** ブースト中は撃てない（そのぶん速い） */ cruise?: boolean;
   // ---- 機動 ----
   /** 燃料のもち（倍） */ fuelMul?: number; /** 加速（倍） */ accelMul?: number; /** ブーストのエネルギー回復（倍） */ enRegen?: number;
   /** ブーストを押した瞬間に飛び出す速さ（ブリンク） */ dash?: number;
@@ -158,7 +175,7 @@ export const ITEMS: Record<string, ItemDef> = {
   pulse_beam: { id: 'pulse_beam', name: 'パルスビーム', weight: PART_KG, price: 130, part: 'atk', desc: 'とても速い短射程のビームを連射。1体貫通（Everspace 2 のパルスレーザー）',
     stats: { kind: 'bullet', pierce: 1, dmg: 5, cd: 0.07, speed: 1900, spread: 0.01, life: 0.28 } },
   flamethrower: { id: 'flamethrower', name: '火炎放射器', weight: PART_KG, price: 120, part: 'atk', desc: 'すぐ前を焼き払う。2体まで貫通',
-    stats: { kind: 'bullet', pierce: 2, dmg: 3, cd: 0.05, speed: 480, spread: 0.22, life: 0.3 } },
+    stats: { kind: 'bullet', pierce: 2, dmg: 3, cd: 0.05, speed: 600, spread: 0.17, life: 0.46 } },
   swarm: { id: 'swarm', name: 'スウォームミサイル', weight: PART_KG, price: 160, part: 'atk', desc: '小さな追跡ミサイルを3発まとめて撃つ。追跡ミサイル弾を1つ使う（Space Arena のハイドラ）',
     stats: { kind: 'missile', pellets: 3, dmg: 11, cd: 1.4, speed: 470, life: 2.2, ammo: 'ammo_missile' } },
   torpedo: { id: 'torpedo', name: '魚雷', weight: PART_KG, price: 200, part: 'atk', desc: '遅いがとても重い追跡弾。当たると大爆発。魚雷弾を使う（Starblast の魚雷）',
@@ -198,6 +215,60 @@ export const ITEMS: Record<string, ItemDef> = {
   cus_jammer: { id: 'cus_jammer', name: 'ジャマー', weight: PART_KG, price: 140, part: 'cus', desc: '追跡ミサイルに狙われにくい（250より近づかれるまで追われない）', stats: { jam: 250 } },
   cus_expand: { id: 'cus_expand', name: 'カスタム増設ユニット', weight: PART_KG, price: 260, part: 'cus', stats: { addCus: 2 } },
   cus_salvage: { id: 'cus_salvage', name: 'サルベージスキャナ', weight: PART_KG, price: 150, part: 'cus', desc: '敵の落とし物の部品が、高いレアリティになりやすい', stats: { luck: 0.8 } },
+  // ===== 2026-12-19 追加（名作シューティングの武器・装備を参考に） =====
+  // 攻撃
+  beam_laser: { id: 'beam_laser', name: 'ビームレーザー', weight: PART_KG, price: 210, part: 'atk',
+    stats: { kind: 'beam', dmg: 2.6, cd: 0.1, range: 560 } },
+  homing_laser: { id: 'homing_laser', name: 'ホーミングレーザー', weight: PART_KG, price: 220, part: 'atk',
+    stats: { kind: 'homing', pellets: 4, dmg: 7, cd: 1.05, speed: 820, life: 1.0, turn: 7 } },
+  cluster: { id: 'cluster', name: 'クラスター砲', weight: PART_KG, price: 190, part: 'atk',
+    stats: { kind: 'bullet', dmg: 10, cd: 1.3, speed: 680, spread: 0.02, life: 0.75, frag: 0.42, fragN: 8, fragDmg: 9, aoe: 46 } },
+  napalm: { id: 'napalm', name: 'ナパーム弾', weight: PART_KG, price: 200, part: 'atk',
+    stats: { kind: 'bullet', dmg: 12, cd: 2.2, speed: 520, spread: 0.02, life: 0.75, zone: 'fire', zoneR: 115, zoneT: 3, zoneDps: 15 } },
+  gravity_bomb: { id: 'gravity_bomb', name: 'グラビティボム', weight: PART_KG, price: 260, part: 'atk',
+    stats: { kind: 'bullet', dmg: 8, cd: 4.5, speed: 430, spread: 0, life: 0.85, zone: 'grav', zoneR: 200, zoneT: 2.4, zoneDps: 11, knock: 340 } },
+  gauss: { id: 'gauss', name: 'ガウスキャノン', weight: PART_KG, price: 230, part: 'atk',
+    stats: { kind: 'bullet', pierce: 2, dmg: 32, cd: 1.25, speed: 380, acc: 6, spread: 0, life: 0.8 } },
+  ripper: { id: 'ripper', name: 'リッパーディスク', weight: PART_KG, price: 200, part: 'atk',
+    stats: { kind: 'disc', dmg: 13, cd: 1.6, speed: 760, life: 1.9 } },
+  vulcan: { id: 'vulcan', name: 'ガトリングバルカン', weight: PART_KG, price: 190, part: 'atk',
+    stats: { kind: 'bullet', dmg: 5, cd: 0.17, cdMin: 0.045, spinUp: 1.4, speed: 1050, spread: 0.07, life: 0.7 } },
+  nova: { id: 'nova', name: 'ノヴァブラスト', weight: PART_KG, price: 240, part: 'atk',
+    stats: { kind: 'nova', dmg: 24, cd: 3.2, radius: 270, knock: 520 } },
+  // 防御
+  deflector: { id: 'deflector', name: 'デフレクター', weight: PART_KG, price: 230, part: 'def',
+    stats: { kind: 'barrier', guard: 0.25, deflect: 0.3 } },
+  phase_shield: { id: 'phase_shield', name: '位相シールド', weight: PART_KG, price: 250, part: 'def',
+    stats: { kind: 'phase', phaseCd: 9 } },
+  reactive_armor: { id: 'reactive_armor', name: 'カウンター装甲', weight: PART_KG, price: 200, part: 'def',
+    stats: { kind: 'armor', guard: 0.2, reactCd: 7, dmg: 22, radius: 130 } },
+  overshield: { id: 'overshield', name: 'オーバーシールド', weight: PART_KG, price: 270, part: 'def',
+    stats: { kind: 'osh', osh: 45, oshDelay: 6 } },
+  spike_armor: { id: 'spike_armor', name: 'スパイク装甲', weight: PART_KG, price: 170, part: 'def',
+    stats: { kind: 'armor', guard: 0.15, ram: 18 } },
+  guard_drone: { id: 'guard_drone', name: '迎撃ドローン', weight: PART_KG, price: 240, part: 'def',
+    stats: { kind: 'gdrone', cd: 0.7, radius: 80 } },
+  // カスタム
+  cus_option: { id: 'cus_option', name: 'オプション', weight: PART_KG, price: 260, part: 'cus', stats: { options: 2, dmg: 4, cd: 0.2 } },
+  cus_orbit: { id: 'cus_orbit', name: 'オービタルブレード', weight: PART_KG, price: 230, part: 'cus', stats: { orbit: 8, radius: 66 } },
+  cus_overdrive: { id: 'cus_overdrive', name: 'オーバードライブコア', weight: PART_KG, price: 210, part: 'cus', stats: { overdrive: 1.35 } },
+  cus_leech: { id: 'cus_leech', name: 'ドレインモジュール', weight: PART_KG, price: 220, part: 'cus', stats: { leech: 0.08 } },
+  cus_crit: { id: 'cus_crit', name: '照準コンピューター', weight: PART_KG, price: 200, part: 'cus', stats: { crit: 0.15 } },
+  cus_adren: { id: 'cus_adren', name: 'アドレナリン回路', weight: PART_KG, price: 180, part: 'cus', stats: { adren: 3 } },
+  // エンジン
+  engine_plasma: { id: 'engine_plasma', name: 'プラズマエンジン', weight: PART_KG, price: 190, part: 'engine', look: 1, stats: { addSpeed: 110 } },
+  engine_fusion: { id: 'engine_fusion', name: '核融合エンジン', weight: 1.5, price: 240, part: 'engine', look: 2, stats: { addSpeed: 140, fuelMul: 0.85 } },
+  engine_solar: { id: 'engine_solar', name: 'ソーラーセイル', weight: 0.7, price: 170, part: 'engine', look: 3, stats: { addSpeed: 55, fuelMul: 2.4, enRegen: 1.2 } },
+  engine_antimatter: { id: 'engine_antimatter', name: '反物質エンジン', weight: PART_KG, price: 300, part: 'engine', look: 4, stats: { addSpeed: 200, fuelMul: 0.5 } },
+  engine_drift: { id: 'engine_drift', name: 'ドリフトスラスター', weight: PART_KG, price: 200, part: 'engine', look: 5, stats: { addSpeed: 80, turnMul: 1.3, accelMul: 1.35 } },
+  engine_overcharge: { id: 'engine_overcharge', name: 'オーバーチャージエンジン', weight: PART_KG, price: 210, part: 'engine', look: 6, stats: { addSpeed: 95, enRegen: 1.35 } },
+  // ブースター
+  booster_twin: { id: 'booster_twin', name: 'ツインダッシュ', weight: PART_KG, price: 210, part: 'booster', look: 1, stats: { dash: 820, dashCost: 20 } },
+  booster_ram: { id: 'booster_ram', name: 'ラムブースター', weight: PART_KG, price: 230, part: 'booster', look: 2, stats: { boost: 1.9, drain: 45, ramB: 26 } },
+  booster_shield: { id: 'booster_shield', name: 'シールドブースター', weight: PART_KG, price: 220, part: 'booster', look: 3, stats: { boost: 1.7, drain: 38, bguard: 0.35 } },
+  booster_cruise: { id: 'booster_cruise', name: 'クルーズドライブ', weight: PART_KG, price: 240, part: 'booster', look: 4, stats: { boost: 2.9, drain: 26, cruise: true } },
+  booster_phase: { id: 'booster_phase', name: 'フェイズダッシュ', weight: PART_KG, price: 260, part: 'booster', look: 5, stats: { dash: 950, phase: 0.4 } },
+  booster_rocket: { id: 'booster_rocket', name: 'ロケットブースター', weight: PART_KG, price: 220, part: 'booster', look: 6, stats: { boost: 2.1, drain: 55, kick: 650 } },
   // ===== 使うアイテム（持ち物から使う。Everspace 2 のナノボット・燃料などを参考） =====
   ammo_torpedo: { id: 'ammo_torpedo', name: '魚雷弾', weight: 0.6, price: 15, buy: 95 },
   repair_kit: { id: 'repair_kit', name: '修理キット', weight: 0.3, price: 12, buy: 90, desc: '使うとHPを40回復', use: { kind: 'heal', amount: 40 } },
@@ -265,6 +336,14 @@ export const RECIPES: Recipe[] = [
   { id: 'tesla', out: 'tesla', n: 1, need: { copper_wire: 12, power_cell: 5, quantum_proc: 1 } },
   { id: 'pulse_beam', out: 'pulse_beam', n: 1, need: { focus_lens: 3, circuit: 4, power_cell: 3 } },
   { id: 'flamethrower', out: 'flamethrower', n: 1, need: { plasma_gel: 6, alloy: 8, servo: 1 } },
+  // 2026-12-19 追加の部品（一部は製作もできる。ほかはダンジョン・敵の落とし物）
+  { id: 'beam_laser', out: 'beam_laser', n: 1, need: { focus_lens: 4, power_cell: 4, quantum_proc: 1 } },
+  { id: 'vulcan', out: 'vulcan', n: 1, need: { servo: 4, alloy: 10, titan_plate: 2 } },
+  { id: 'napalm', out: 'napalm', n: 1, need: { plasma_gel: 8, bio_polymer: 3, titan_plate: 2 } },
+  { id: 'overshield', out: 'overshield', n: 1, need: { shield_emitter: 3, power_cell: 3, quantum_proc: 1 } },
+  { id: 'cus_option', out: 'cus_option', n: 1, need: { quantum_proc: 1, focus_lens: 2, servo: 2, core_chip: 2 } },
+  { id: 'engine_plasma', out: 'engine_plasma', n: 1, need: { plasma_gel: 6, power_cell: 4, servo: 2 } },
+  { id: 'booster_rocket', out: 'booster_rocket', n: 1, need: { titan_plate: 3, power_cell: 4, plasma_gel: 4 } },
   { id: 'swarm', out: 'swarm', n: 1, need: { servo: 3, circuit: 5, titan_plate: 3, power_cell: 3 } },
   { id: 'torpedo', out: 'torpedo', n: 1, need: { boss_core: 1, servo: 3, titan_plate: 4, quantum_proc: 1 } },
   { id: 'ammo_torpedo', out: 'ammo_torpedo', n: 2, need: { titan_plate: 1, power_cell: 1, plasma_gel: 2 } },
@@ -359,6 +438,26 @@ const ROLL: Partial<Record<keyof PartStats, { ja: string; f: (base: number, q: n
   rofMul: { ja: '連射間隔', f: (b, q) => Math.round((1 - (1 - b) * (0.6 + 0.8 * q)) * 100) / 100, unit: '倍', lowGood: true },
   luck: { ja: 'レア運', f: (b, q) => Math.round(b * (0.7 + 0.6 * q) * 100) / 100 },
   aoe: { ja: '爆発範囲', f: (b, q) => Math.round(b * (0.85 + 0.3 * q)) },
+  range: { ja: '射程', f: (b, q) => Math.round(b * (0.85 + 0.3 * q)) },
+  cdMin: { ja: '最高速の連射間隔', f: (b, q) => Math.round(b * (1.2 - 0.4 * q) * 1000) / 1000, unit: '秒', lowGood: true },
+  fragDmg: { ja: '破片の威力', f: (b, q) => Math.round(b * (0.8 + 0.5 * q) * 10) / 10 },
+  zoneDps: { ja: '燃焼・圧壊の威力（毎秒）', f: (b, q) => Math.round(b * (0.8 + 0.5 * q) * 10) / 10 },
+  zoneR: { ja: '残る場の広さ', f: (b, q) => Math.round(b * (0.85 + 0.3 * q)) },
+  deflect: { ja: '跳ね返す確率', f: (b, q) => Math.round(b * (0.75 + 0.5 * q) * 100) / 100 },
+  phaseCd: { ja: 'ダメージを消す間隔', f: (b, q) => Math.round(b * (1.2 - 0.4 * q) * 10) / 10, unit: '秒', lowGood: true },
+  reactCd: { ja: '反撃の間隔', f: (b, q) => Math.round(b * (1.2 - 0.4 * q) * 10) / 10, unit: '秒', lowGood: true },
+  osh: { ja: '全方位シールドの耐久', f: (b, q) => Math.round(b * (0.8 + 0.4 * q)) },
+  ram: { ja: '体当たりの威力', f: (b, q) => Math.round(b * (0.8 + 0.5 * q) * 10) / 10 },
+  orbit: { ja: '刃の威力', f: (b, q) => Math.round(b * (0.8 + 0.5 * q) * 10) / 10 },
+  overdrive: { ja: 'ピンチの時の威力', f: (b, q) => Math.round((1 + (b - 1) * (0.6 + 0.8 * q)) * 100) / 100, unit: '倍' },
+  leech: { ja: '吸収（与えたダメージの割合）', f: (b, q) => Math.round(b * (0.7 + 0.6 * q) * 1000) / 1000 },
+  crit: { ja: '会心の確率', f: (b, q) => Math.round(b * (0.7 + 0.6 * q) * 100) / 100 },
+  adren: { ja: '加速する秒', f: (b, q) => Math.round(b * (0.8 + 0.4 * q) * 10) / 10, unit: '秒' },
+  kick: { ja: '押した瞬間の加速', f: (b, q) => Math.round(b * (0.85 + 0.3 * q)) },
+  phase: { ja: '無敵の秒', f: (b, q) => Math.round(b * (0.8 + 0.4 * q) * 100) / 100, unit: '秒' },
+  ramB: { ja: '体当たりの威力', f: (b, q) => Math.round(b * (0.8 + 0.5 * q) * 10) / 10 },
+  bguard: { ja: 'ブースト中の軽減', f: (b, q) => Math.round((b + (q - 0.5) * 0.15) * 100) / 100 },
+  dashCost: { ja: 'ダッシュの消費', f: (b, q) => Math.round(b * (1.15 - 0.3 * q)), lowGood: true },
   radar: { ja: 'レーダー範囲', f: (b, q) => Math.round((1 + (b - 1) * (0.7 + 0.6 * q)) * 100) / 100, unit: '倍' },
 };
 export const STAT_JA = ROLL;
@@ -449,7 +548,15 @@ export interface ShipStats {
   /** 加速の倍率・ブースト用エネルギーの回復の倍率・ブリンクの速さ */ accel: number; enRegen: number; dash: number; /** ワープドライブ（距離・ためる秒）。なければ 0 */ warp: number; warpCharge: number;
   /** 迎撃レーザー（間隔・範囲）。なければ 0 */ pdCd: number; pdR: number;
   /** カスタム部品の効果 */ autoDmg: number; autoCd: number; autoRange: number; regen: number; magnet: number; dmgMul: number; rofMul: number; jam: number; luck: number;
+  // ---- 2026-12-19 追加 ----
+  /** 防御枠ごとの「弾を跳ね返す確率」 */ deflect: number[]; /** 位相シールド（間隔）・カウンター装甲（間隔・威力・範囲。方向ごと） */ phaseCd: number; react: { cd: number; dmg: number; r: number }[];
+  /** 全方位シールド（耐久・回復までの秒） */ osh: number; oshDelay: number; /** 体当たり（スパイク装甲）の威力 */ ram: number; /** 迎撃ドローン（間隔・範囲） */ gdCd: number; gdR: number;
+  /** オプション（数・威力・間隔）・周りを回る刃（威力・半径）・ピンチの時の威力・吸収・会心・撃破で加速 */ options: number; optDmg: number; optCd: number; orbit: number; orbitR: number; overdrive: number; leech: number; crit: number; adren: number;
+  /** ダッシュの消費・押した瞬間の加速・ダッシュの無敵・ブースト中の体当たり・ブースト中の軽減・ブースト中は撃てない */ dashCost: number; kick: number; phase: number; ramB: number; bguard: number; cruise: boolean;
+  /** 見た目（ほかの人の画面に送る）: 0〜2bit エンジン・3〜5bit ブースター・6〜 付いている装備 */ gear: number;
 }
+/** 見た目の印（ShipStats.gear） */
+export const GEAR = { orbit: 1 << 6, options: 1 << 7, gdrone: 1 << 8, osh: 1 << 9, spikes: 1 << 10, overdrive: 1 << 11, ram: 1 << 12 } as const;
 /** 装備から性能を計算する。サーバーと画面の両方で使う。
  *  積荷の重さは区画ごとの上限だけで、速さには関係しない。装備の重さは「重量限界」（基本9kg）まで */
 export function shipStats(eq: Equip, lv = 1): ShipStats {
@@ -470,7 +577,7 @@ export function shipStats(eq: Equip, lv = 1): ShipStats {
     boostSpeed: b.dash || b.warp ? speed : speed * (b.boost ?? FRAME.boost), drain: b.dash || b.warp ? 0 : b.drain ?? FRAME.drain,
     turn: FRAME.turn * cus.reduce((m, c) => m * (c.turnMul ?? 1), 1) * (en.turnMul ?? 1),
     gkind: defs.map(d => d.kind ?? ''), reflect: defs.map(d => d.reflect ?? 0), absorb: defs.map(d => d.absorb ?? 0),
-    accel: en.accelMul ?? 1, enRegen: (b.enRegen ?? 1) * mul('enRegen'), dash: b.dash ?? 0, warp: b.warp ?? 0, warpCharge: b.warpCharge ?? 0,
+    accel: en.accelMul ?? 1, enRegen: (b.enRegen ?? 1) * (en.enRegen ?? 1) * mul('enRegen'), dash: b.dash ?? 0, warp: b.warp ?? 0, warpCharge: b.warpCharge ?? 0,
     pdCd: pd?.cd ?? 0, pdR: pd?.radius ?? 0,
     autoDmg: mx('autoDmg'), autoCd: Math.max(0, ...cus.map(c => c.autoCd ?? 0)), autoRange: mx('autoRange'), regen: cus.reduce((a, c) => a + (c.regen ?? 0), 0), magnet: mx('magnet'),
     dmgMul: mul('dmgMul'), rofMul: mul('rofMul'), jam: mx('jam'), luck: cus.reduce((a, c) => a + (c.luck ?? 0), 0),
@@ -479,7 +586,33 @@ export function shipStats(eq: Equip, lv = 1): ShipStats {
     equipKg, equipCap: FRAME.equipKg + sum('addEquipKg'), radar: 20000 * Math.max(1, ...cus.map(c => c.radar ?? 1)),
     guard: DIR_SLOT.map(s => part(s)?.stats?.guard ?? 0), flare: part('defB')?.stats?.kind === 'flare',
     shield: defs.reduce((a, d) => a + (d.kind === 'barrier' ? d.shieldHp ?? SHIELD_HP : 0), 0),
+    deflect: defs.map(d => d.deflect ?? 0), phaseCd: Math.min(...defs.map(d => d.kind === 'phase' ? d.phaseCd ?? 9 : 1e9)) < 1e9 ? Math.min(...defs.map(d => d.kind === 'phase' ? d.phaseCd ?? 9 : 1e9)) : 0,
+    react: defs.map(d => ({ cd: d.reactCd ?? 0, dmg: d.reactCd ? d.dmg ?? 22 : 0, r: d.reactCd ? d.radius ?? 130 : 0 })),
+    osh: defs.reduce((a, d) => a + (d.kind === 'osh' ? d.osh ?? 45 : 0), 0), oshDelay: Math.min(6, ...defs.filter(d => d.kind === 'osh').map(d => d.oshDelay ?? 6)),
+    ram: defs.reduce((a, d) => a + (d.ram ?? 0), 0), gdCd: Math.min(...defs.map(d => d.kind === 'gdrone' ? d.cd ?? 0.7 : 1e9)) < 1e9 ? Math.min(...defs.map(d => d.kind === 'gdrone' ? d.cd ?? 0.7 : 1e9)) : 0,
+    gdR: mxd(defs, 'gdrone'),
+    options: mx('options'), optDmg: mx('options') ? Math.max(0, ...cus.filter(c => c.options).map(c => c.dmg ?? 4)) : 0, optCd: mx('options') ? Math.min(...cus.filter(c => c.options).map(c => c.cd ?? 0.2)) : 0,
+    orbit: mx('orbit'), orbitR: mx('orbit') ? Math.max(0, ...cus.filter(c => c.orbit).map(c => c.radius ?? 66)) : 0,
+    overdrive: Math.max(1, ...cus.map(c => c.overdrive ?? 1)), leech: cus.reduce((a, c) => a + (c.leech ?? 0), 0), crit: Math.min(0.6, cus.reduce((a, c) => a + (c.crit ?? 0), 0)), adren: mx('adren'),
+    dashCost: b.dashCost ?? 40, kick: b.kick ?? 0, phase: b.phase ?? 0, ramB: b.ramB ?? 0, bguard: b.bguard ?? 0, cruise: !!b.cruise,
+    gear: gearOf(eq),
   };
+}
+const mxd = (defs: PartStats[], kind: string) => Math.max(0, ...defs.filter(d => d.kind === kind).map(d => d.radius ?? 0));
+/** 付けている装備の見た目の印（ほかの人の画面で、噴射・オプション・刃などを描く） */
+export function gearOf(eq: Equip) {
+  const look = (s: Slot) => (eq[s] ? ITEMS[baseOf(eq[s]!)]?.look ?? 0 : 0) & 7;
+  const st = (s: Slot) => (eq[s] ? ITEMS[baseOf(eq[s]!)]?.stats : undefined);
+  const cusS = (['cusL', 'cusR', 'cusL1', 'cusL2', 'cusR1', 'cusR2'] as Slot[]).filter(s => slotOpen(eq, s)).map(st), defS = DIR_SLOT.map(st);
+  let g = look('engine') | (look('booster') << 3);
+  if (cusS.some(c => c?.orbit)) g |= GEAR.orbit;
+  if (cusS.some(c => c?.options)) g |= GEAR.options;
+  if (cusS.some(c => c?.overdrive)) g |= GEAR.overdrive;
+  if (defS.some(d => d?.kind === 'gdrone')) g |= GEAR.gdrone;
+  if (defS.some(d => d?.kind === 'osh')) g |= GEAR.osh;
+  if (defS.some(d => d?.ram)) g |= GEAR.spikes;
+  if (st('booster')?.ramB) g |= GEAR.ram;
+  return g;
 }
 
 // スキンは敵・宝箱からドロップする「スキンデータ」として残骸に入る（拾うとすぐに使えるようになる）
@@ -512,7 +645,40 @@ const DESC: Record<string, string> = {
   ion_blaster: '当てた相手の武器とブーストを一瞬止める（Everspace のショックライフル）',
   tesla: '射程は短いが、当たると近くの敵へ電撃が飛び移る。群れに強い',
   pulse_beam: 'とても速い短射程のビームを連射し、敵を貫通する（Everspace 2 のパルスレーザー）',
-  flamethrower: 'すぐ前を焼き払う。射程はごく短いが、連射が速く貫通する',
+  flamethrower: '前方を扇形に焼き払う。連射が速く、2体まで貫通する。2026-12-19 に射程を約2倍にした',
+  beam_laser: '押している間、まっすぐ伸びる光線を照射し続ける。最初に当たった相手を焼き続ける（グラディウス・R-TYPE・Everspace 2 の照射ビーム）',
+  homing_laser: '曲がりながら敵を追いかける細いレーザーを4本まとめて撃つ。狙わなくても当たる（RAY FORCE・R-TYPE のホーミングレーザー）',
+  cluster: '飛んでいく途中で8つの小爆弾に割れて、周りを爆撃する（Helldivers・Nova Drift のクラスター）',
+  napalm: '当たった所・届いた所に、しばらく燃え続ける炎の海を作る。中にいる相手は燃え続ける（雷電・メタルスラッグのナパーム）',
+  gravity_bomb: '着弾すると重力の渦を作り、周りの敵を中心へ引き寄せて押しつぶす。最後に弾けて吹き飛ばす（Destiny・Warframe の特異点）',
+  gauss: '電磁加速で、飛ぶほど速くなる重い弾。遠くの相手ほど避けにくく、2体まで貫通する（Quake・Everspace 2 のガウス）',
+  ripper: '回転するノコギリ刃を投げる。行きと帰りで何度も切りつけ、自分の所へ戻ってくる（Unreal のリッパー・Jamestown）',
+  vulcan: '押し続けると砲身が回り、どんどん連射が速くなるガトリング砲。離すと元に戻る（雷電のバルカン・Gears of War）',
+  nova: '機体の周り全部に衝撃波を放ち、近くの敵を吹き飛ばす。囲まれた時の切り札（Nova Drift のノヴァ・Diep.io）',
+  deflector: 'ダメージを軽減し、一定の確率で弾を撃った相手へ跳ね返す（斑鳩・Halo の跳ね返し）',
+  phase_shield: '数秒ごとに1回、どんな攻撃でも位相をずらして完全に無効化する（Everspace のフェイズシフト・FTL のクローキング）',
+  reactive_armor: 'ダメージを軽減する装甲。強い攻撃を受けた瞬間に表面が爆発して、その一撃を大きく減らし、周りの敵にも反撃する（戦車のリアクティブアーマー）',
+  overshield: 'どの向きの攻撃も先に受け止める全方位の泡シールド。数秒攻撃を受けなければ、すばやく回復する（Halo のオーバーシールド）',
+  spike_armor: 'とげの付いた装甲。ぶつかった相手にダメージを与える（Starblast・Diep.io の体当たり）',
+  guard_drone: '機体の周りを回る小さなドローンが、近づいてきた敵の弾を撃ち落とす（Nova Drift・雷電のオプション）',
+  cus_option: '機体の両横についてくる2つの子機。武器を撃つと、子機も一緒に光弾を撃つ（グラディウスのオプション）',
+  cus_orbit: '機体の周りを3枚の刃が回り続け、触れた敵を切りつける（Vampire Survivors・Nova Drift のオービタル）',
+  cus_overdrive: 'HPが40%を下回ると全武器の威力と連射が上がる。機体が赤く燃え上がる（Risk of Rain・Nova Drift のピンチ強化）',
+  cus_leech: '与えたダメージの一部を吸い取ってHPを回復する。1回の出撃で最大HPの30%まで（Nova Drift のリーチ）',
+  cus_crit: '弾が会心（2倍のダメージ）になることがある（Borderlands・Warframe のクリティカル）',
+  cus_adren: '敵を倒すと、エネルギーが回復して数秒間速くなる（DOOM・Risk of Rain のキル加速）',
+  engine_plasma: '紫のプラズマを噴き出すエンジン。巡航速度が大きく上がる',
+  engine_fusion: '青白い長い炎を噴く核融合エンジン。とても速いが重く、燃料の減りが少し早い（Elite Dangerous）',
+  engine_solar: '光の帆で進む。遅めだが燃料がとても長もちし、エネルギーの回復も速い',
+  engine_antimatter: '最速のエンジン。そのかわり燃料の減りがとても早い（Star Trek・Homeworld）',
+  engine_drift: 'よく曲がり、すばやく加速・減速できるエンジン。小回りが利く（Wipeout・F-ZERO）',
+  engine_overcharge: '電気を帯びた噴射のエンジン。ブーストのエネルギーの回復が速い',
+  booster_twin: '短いダッシュをエネルギー少なめで何度も出せる（Nova Drift のダッシュ・Hades）',
+  booster_ram: 'ブースト中は機首に衝撃波をまとい、ぶつかった敵にダメージを与える（Starblast・Wipeout の体当たり）',
+  booster_shield: 'ブースト中だけ泡のシールドに包まれ、受けるダメージを減らす。逃げる時に強い',
+  booster_cruise: 'とても速い巡航用のブースター。そのかわりブースト中は撃てない（Elite Dangerous のスーパークルーズ）',
+  booster_phase: 'ダッシュした一瞬だけ無敵になる。攻撃をすり抜けられる（Enter the Gungeon の回避・斑鳩）',
+  booster_rocket: 'ブーストを押した瞬間に爆発的に加速し、そのまま押し続けると速く飛べる（Jet Force・ロケットリーグのブースト）',
   swarm: '小さな追跡ミサイルを数発まとめて撃つ（Space Arena のハイドラ）',
   torpedo: '遅いがとても重い追跡弾。当たると大爆発する（Starblast の魚雷）',
   barrier_hi: '分厚いバリア。ふつうのバリアより多くのダメージを減らし、割れにくい',
@@ -572,5 +738,9 @@ const DESC: Record<string, string> = {
 for (const [k, v] of Object.entries(DESC)) if (ITEMS[k]) ITEMS[k].desc = v;
 
 /** 弾の見た目の種類（画面用）: 0ふつう 1炎 2プラズマ 3レールガン 4電撃 5パルス 6フラック 7散弾 */
-export const BULLET_FX: Record<string, number> = { flamethrower: 1, plasma_cannon: 2, railgun: 3, tesla: 4, ion_blaster: 4, pulse_beam: 5, flak: 6, shotgun: 7 };
+export const BULLET_FX: Record<string, number> = { flamethrower: 1, plasma_cannon: 2, railgun: 3, tesla: 4, ion_blaster: 4, pulse_beam: 5, flak: 6, shotgun: 7,
+  gauss: 8, vulcan: 9, cluster: 10, napalm: 12, gravity_bomb: 13 };
+/** 弾の見た目の追加（2026-12-19）: 8ガウス 9バルカン 10クラスターの親弾 11クラスターの破片 12ナパーム 13重力弾 14オプションの光弾 15跳ね返された弾。
+ *  11・14・15 はサーバーだけが作る（画面の先読みでは作らない）ので、自分の弾でもサーバーから届いた物を描く */
+export const FX_SERVER_ONLY = new Set([11, 14, 15]);
 export const bulletFx = (def: string) => BULLET_FX[baseOf(def)] ?? 0;

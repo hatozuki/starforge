@@ -1,6 +1,6 @@
 import { NG_MSG, isNg, maskNg } from '../shared/ngwords';
 import { AOI, BULLET_RADIUS, COLORS, COMBAT_FLAG_SEC, DT, INTERACT_RADIUS, SECTOR, SHIP, SNAP_EVERY, TICK_HZ } from '../shared/constants';
-import { WARP_COST, WARP_CD, warpAim, warpDest, angDiff, collide, inWall, stepShip, type Input, type MoveEnv, type ShipState } from '../shared/physics';
+import { ADREN_MUL, GDRONE_R, bladeAng, gdroneAng, optionPos, WARP_COST, WARP_CD, warpAim, warpDest, angDiff, collide, inWall, stepShip, type Input, type MoveEnv, type ShipState } from '../shared/physics';
 import { DUNGEONS, DUNGEON_LABEL, FAC_LABEL, STATIONS, WRECK_VARIANTS, facilityAt, propHit, propsNear, safeAt, cloakVis, sectorOf, type Dungeon, type FacKind } from '../shared/world';
 import { REGEN_CAP, REGEN_POOL, bulletFx, SHIELD_REGEN_SEC, RARITY, rollRarity, item, rollKey, baseOf, RECIPES, BOX_REVEAL_MIN, BOX_SLOTS, CHEST_SLOTS, MAX_BOXES, dailyShop, shopDay, DIR_SLOT, ITEMS, KIND_JA, LOADOUT_SLOTS, SLOT_JA, canFit, fitsSlot, fuelKg, isAmmo, itemName, kg, shipStats, slotsUsed, weaponGroups, type Cargo, type Equip, type ShipStats, type Slot, SLOTS, EXTRA_PARENT, isExpander, slotOpen } from '../shared/defs';
 import { ARENA, ARENA_SPAWNS, SPACE, STYLE_JA, dungeonLayout, findDungeon, freeNear, type RoomLayout } from '../shared/rooms';
@@ -31,6 +31,10 @@ const HOLD_TICKS = 15;
 export interface Player extends ShipState {
   dev?: string;   // 遊んでいる端末 PC / MO
   kind: 1; id: number; acc: number; name: string; color: string; room: Room;
+  /** 2026-12-19 追加の装備: ガトリングの回転・オプションの間隔・全方位シールド（残り・最後に受けた時刻）・位相シールドの残り待ち・カウンター装甲（向きごと）・
+   *  体当たり・刃が当たった時刻（相手ごと）・吸収した量・アドレナリンの残り・フェイズダッシュの無敵・迎撃ドローンの待ち・見た目の印 */
+  spin?: Record<string, number>; optT?: number; oshV?: number; oshT?: number; phaseT?: number; reactT?: number[]; ramHit?: Map<number, number>; orbHit?: Map<number, number>;
+  leechUsed?: number; adrT?: number; phaseDash?: number; gdT?: number; gearC?: number;
   hp: number; inv: number; alive: boolean; rs: number; wcd: Record<string, number>; chg?: Record<string, number>; flareCd: number; stun: number;
   cargo: Cargo; ammo: Cargo; safe: Cargo; equip: Equip; st: ShipStats; home: number; docked: boolean; fac: FacKind | ''; openBox: number; fuelLoad: number;
   inputs: Input[]; last: Input; ack: number; combat: number; conn: Conn | null; dcAt: number; ev: GameEvent[];
@@ -38,10 +42,14 @@ export interface Player extends ShipState {
   /** 前回その人に送った中身（変わっていない物は送らない） */ sentE?: Map<number, string>; sentY?: Record<string, string>; snapN?: number;
 }
 /** lag = 撃った人の画面の遅れ（tick）。敵には、その人の画面に見えていた位置でも当たる（ラグの補正） */
-interface Bullet { kind: 2; id: number; /** 見た目の種類（bulletFx） */ fx?: number; /** 曲がる・加速する弾: 曲がる速さ・加速・出た時の位置と速度・経過秒 */ w?: number; ac?: number; x0?: number; y0?: number; vx0?: number; vy0?: number; age?: number; /** 時間で破裂する弾 */ split?: { at: number; n: number; spd: number; fx: number; dmg: number }; x: number; y: number; vx: number; vy: number; life: number; owner: number; fromPlayer: boolean; dmg: number; team: number; lag?: number;
-  /** 貫通できる残り・爆発範囲・止める秒・連鎖の数・もう当たった相手 */ pierce?: number; aoe?: number; stun?: number; chain?: number; hit?: number[]; }
+interface Bullet { kind: 2; id: number; /** 見た目の種類（bulletFx） */ fx?: number; /** 曲がる・加速する弾: 曲がる速さ・加速・出た時の位置と速度・経過秒 */ w?: number; ac?: number; x0?: number; y0?: number; vx0?: number; vy0?: number; age?: number; /** 時間で破裂する弾 */ split?: { at: number; n: number; spd: number; fx: number; dmg: number; aoe?: number }; x: number; y: number; vx: number; vy: number; life: number; owner: number; fromPlayer: boolean; dmg: number; team: number; lag?: number;
+  /** 貫通できる残り・爆発範囲・止める秒・連鎖の数・もう当たった相手 */ pierce?: number; aoe?: number; stun?: number; chain?: number; hit?: number[];
+  /** 消えた所に残す場（ナパーム・重力弾） */ zone?: { z: 0 | 1; r: number; t: number; dps: number; knock: number }; }
 interface Mine { kind: 5; id: number; x: number; y: number; owner: number; arm: number; life: number; dmg: number; r: number; team: number; }
-interface Missile { kind: 6; id: number; x: number; y: number; vx: number; vy: number; a: number; life: number; owner: number; dmg: number; team: number; aoe?: number; }
+interface Missile { kind: 6; id: number; x: number; y: number; vx: number; vy: number; a: number; life: number; owner: number; dmg: number; team: number; aoe?: number;
+  /** 見た目と動き（0 ミサイル 1 ホーミングレーザー 2 リッパーディスク）・曲がる速さ・経過秒・戻り中・当たった時刻（相手ごと） */ v?: number; turn?: number; age?: number; back?: boolean; hits?: Map<number, number>; }
+/** 残る場（ナパームの炎・重力の渦） */
+interface Zone { x: number; y: number; r: number; t: number; dps: number; owner: number; z: 0 | 1; knock: number; tick: number; }
 /** t = 敵の種類（shared/enemies.ts の番号）、gr = 使っている装備のレアリティ(0〜4)、cds = 攻撃ごとの待ち時間 */
 interface Enemy { kind: 3; id: number; x: number; y: number; vx: number; vy: number; a: number; hp: number; max: number; cds: number[]; t: number; gr: number; sp: number; blink: number; shielded: boolean; spin: number; lvl: number; hx: number; hy: number; phase: number; stun: number; dungeon?: Dungeon; tr?: Float32Array;
   /** 遅れて出る弾（予告・なぎ払い）・突進（予告の残り・突進の残り・向き）・本気モード・呼んだ親・回りこむ向き・すれ違いの目標・動けていない時間 */
@@ -83,6 +91,8 @@ const CHAT_GAP_MS = 1000;
 const DUNGEONS_BY_SECTOR = new Map<string, Dungeon[]>();
 for (const d of DUNGEONS) { const k = sectorOf(d.x, d.y); (DUNGEONS_BY_SECTOR.get(k) ?? DUNGEONS_BY_SECTOR.set(k, []).get(k)!).push(d); }
 /** 曲がる弾（w: 回る速さ）・加速する弾（ac: 1秒ごとに初速の何倍ずつ速くなるか）の、出てから t 秒後の位置 */
+/** オーバードライブコア: HPが40%より少ない時 */
+const pinch = (p: Player) => p.st.overdrive > 1 && p.hp < p.st.hp * 0.4;
 function curvePos(b: { x0?: number; y0?: number; vx0?: number; vy0?: number; w?: number; ac?: number }, t: number): [number, number] {
   const x0 = b.x0!, y0 = b.y0!, vx = b.vx0!, vy = b.vy0!;
   if (b.w) { const w = b.w, s = Math.sin(w * t), c = 1 - Math.cos(w * t); return [x0 + (vx * s - vy * c) / w, y0 + (vy * s + vx * c) / w]; }
@@ -95,6 +105,7 @@ export class Room {
   wrecks = new Map<number, Wreck>();
   mines = new Map<number, Mine>();
   missiles = new Map<number, Missile>();
+  zones: Zone[] = [];
   chests = new Map<number, Chest>();
   grid = new Grid<Entity>();
   emptySince = 0; bornAt = Date.now();
@@ -257,6 +268,7 @@ export class World {
   private recalc(p: Player) {
     p.st = shipStats(p.equip, p.lvl ?? 1);
     p.hp = Math.min(p.hp, p.st.hp);
+    if (p.gearC !== p.st.gear) { if (p.gearC !== undefined) for (const q of this.players.values()) q.knownP.delete(p.id); p.gearC = p.st.gear; }   // 見た目の装備が変わったら、周りの画面へ配り直す
   }
   private sendProf(p: Player) {
     if (!p.conn) return;
@@ -1017,7 +1029,7 @@ export class World {
       const hk = (this.tick % HIST) * 2;
       for (const e of room.enemies.values()) { this.stepEnemy(room, e); if (e.tr) { e.tr[hk] = e.x; e.tr[hk + 1] = e.y; } }   // 過去の位置を覚えておく（ラグの補正用）
       for (const p of room.players) { const t = (p.tr ??= new Float32Array(HIST * 2)); t[hk] = p.x; t[hk + 1] = p.y; }   // プレイヤーも（撃った人の画面では少し前の位置に見えている）
-      this.stepMissiles(room); this.stepMines(room); this.stepBullets(room);
+      this.stepMissiles(room); this.stepMines(room); this.stepBullets(room); this.stepZones(room);
       if (room.kind !== 'dungeon') for (const w of room.wrecks.values()) if (w.expire < now) { w.cargo = {}; this.dropChanged(room, w); }   // ダンジョンの落とし物はリセットまで残る
       if (room.match && (now > room.match.endAt || room.match.score.some(s => s >= room.match!.goal))) this.endMatch(room);
     } catch (e) { console.error('room', room.key, e); }
@@ -1038,8 +1050,30 @@ export class World {
       p.ammo[st.ammo]--; if (!p.ammo[st.ammo]) delete p.ammo[st.ammo];
       this.store.setLoc(p.acc, 'ammo', p.ammo);
     }
-    p.wcd[slot] = (st.cd ?? 0.15) * (p.st.rofMul || 1);
-    const dmg = (st.dmg ?? 8) * (p.st.dmgMul || 1), n = Math.max(1, st.pellets ?? 1);
+    const od = pinch(p);   // オーバードライブコア: HPが少ない時は威力と連射が上がる
+    const spun = st.spinUp ? Math.min(1, (p.spin?.[slot] ?? 0) / st.spinUp) : 0;   // ガトリング: 回っているほど速い
+    p.wcd[slot] = (st.spinUp ? (st.cd ?? 0.17) + ((st.cdMin ?? 0.05) - (st.cd ?? 0.17)) * spun : st.cd ?? 0.15) * (p.st.rofMul || 1) * (od ? 0.8 : 1);
+    const dmg = (st.dmg ?? 8) * (p.st.dmgMul || 1) * (od ? p.st.overdrive : 1), n = Math.max(1, st.pellets ?? 1);
+    if (st.kind === 'beam') { this.fireBeam(p, room, side, ox, oy, st.range ?? 560, dmg); return; }
+    if (st.kind === 'nova') {   // 機体の周り全部へ衝撃波
+      const r = st.radius ?? 270;
+      this.near(room, p, { k: 'nova', x: Math.round(p.x), y: Math.round(p.y), r, id: p.id });
+      for (const o of room.grid.near(p.x, p.y, r + 40)) {
+        if (!(o.kind === 3 || (o.kind === 1 && o !== p && o.alive && this.canHurt(room, p, o)))) continue;
+        const d = Math.sqrt(d2(p, o)), R0 = o.kind === 3 ? ENEMY_TYPES[o.t].r : SHIP.radius; if (d > r + R0) continue;
+        const k = Math.max(0.45, 1 - d / (r * 1.4)), ax = (o.x - p.x) / (d || 1), ay = (o.y - p.y) / (d || 1);
+        if (o.kind === 3) { const boss = !!ENEMY_TYPES[o.t].boss; this.hurtEnemy(room, o, this.critOf(p, dmg * k, o, room), p); if (!boss) { o.vx = ax * (st.knock ?? 500) * k; o.vy = ay * (st.knock ?? 500) * k; o.stun = Math.max(o.stun, 0.35); } }
+        else this.hurtPlayer(room, o as Player, dmg * k, p, p);
+      }
+      return;
+    }
+    if (st.kind === 'homing' || st.kind === 'disc') {   // 曲がるレーザー・戻ってくるノコギリ（位置を毎回送る実体）
+      for (let k = 0; k < n; k++) {
+        const a = p.a + (n > 1 ? (k - (n - 1) / 2) * 0.4 : 0), id = this.id(), sp = st.speed ?? 800;
+        room.missiles.set(id, { kind: 6, id, x: ox, y: oy, vx: Math.cos(a) * sp + p.vx * 0.3, vy: Math.sin(a) * sp + p.vy * 0.3, a, life: st.life ?? 1, owner: p.id, dmg, team: p.team, v: st.kind === 'disc' ? 2 : 1, turn: st.turn ?? 7, age: 0 });
+      }
+      return;
+    }
     if (st.kind === 'bullet') {
       const base = st.aim && Number.isFinite(i.t ?? i.a) ? (i.t ?? i.a) : p.a;   // 手動照準砲だけ狙った方向、ほかは機首の向き
       const lag = Math.min(HIST - 1, Math.round(((p.lagMs ?? 0) / 1000) * TICK_HZ));
@@ -1048,8 +1082,12 @@ export class World {
         const off = n > 1 ? k - (n - 1) / 2 : 0;
         const fan = n > 1 && !st.twin, a = base + (fan ? off * ((st.spread ?? 0.2) * 2 / (n - 1)) : 0) + (R() - 0.5) * 2 * (fan ? 0.03 : st.spread ?? 0);
         const ca = Math.cos(a), sa = Math.sin(a), sp = st.speed ?? 900, px = st.twin ? -Math.sin(base) * off * 9 : 0, py = st.twin ? Math.cos(base) * off * 9 : 0;
-        room.bullets.push({ kind: 2, id: this.id(), x: ox + ca * 6 + px, y: oy + sa * 6 + py, vx: ca * sp + p.vx * 0.3, vy: sa * sp + p.vy * 0.3, life: st.life ?? 0.9, owner: p.id, fromPlayer: true, dmg, team: p.team, lag,
-          pierce: st.pierce, aoe: st.aoe, stun: st.stunHit, chain: st.chain, fx: bulletFx(def) || undefined });
+        const b: Bullet = { kind: 2, id: this.id(), x: ox + ca * 6 + px, y: oy + sa * 6 + py, vx: ca * sp + p.vx * 0.3, vy: sa * sp + p.vy * 0.3, life: st.life ?? 0.9, owner: p.id, fromPlayer: true, dmg, team: p.team, lag,
+          pierce: st.pierce, aoe: st.aoe, stun: st.stunHit, chain: st.chain, fx: bulletFx(def) || undefined };
+        if (st.acc) { b.ac = st.acc; b.age = 0; b.x0 = b.x; b.y0 = b.y; b.vx0 = b.vx; b.vy0 = b.vy; }   // ガウス: 飛ぶほど速くなる
+        if (st.frag) { b.age = 0; b.split = { at: st.frag, n: st.fragN ?? 8, spd: 380, fx: 11, dmg: (st.fragDmg ?? 9) * (p.st.dmgMul || 1) * (od ? p.st.overdrive : 1), aoe: st.aoe }; }   // クラスター
+        if (st.zone) b.zone = { z: st.zone === 'grav' ? 1 : 0, r: st.zoneR ?? 110, t: st.zoneT ?? 3, dps: (st.zoneDps ?? 12) * (p.st.dmgMul || 1), knock: st.knock ?? 0 };   // ナパーム・重力弾
+        room.bullets.push(b);
       }
     } else if (st.kind === 'missile') {
       for (let k = 0; k < n; k++) {
@@ -1074,7 +1112,7 @@ export class World {
       if (p.pdCd <= 0) {
         let best: Missile | Mine | null = null, bd = st.pdR ** 2;
         for (const o of room.grid.near(p.x, p.y, st.pdR)) {
-          if ((o.kind !== 6 && o.kind !== 5) || o.owner === p.id || (p.team && o.team === p.team)) continue;
+          if ((o.kind !== 6 && o.kind !== 5) || (o.kind === 6 && o.v) || o.owner === p.id || (p.team && o.team === p.team)) continue;   // レーザー・ノコギリは撃ち落とせない
           const q = d2(p, o); if (q < bd) { bd = q; best = o; }
         }
         if (best) {
@@ -1101,6 +1139,51 @@ export class World {
         o.cargo = this.loot(p, o.cargo); this.dropChanged(room, o);
         if (before && Object.keys(o.cargo).length === before) break;   // 入らなかったらやめる（毎回試さない）
       }
+    }
+    const ts = now / 1000;
+    // 体当たり（スパイク装甲・ラムブースターでブースト中）: ぶつかった相手を傷つけて押し返す
+    const ramD = st.ram + (p.bst ? st.ramB : 0);
+    if (ramD > 0 && !safe) {
+      const hit = (p.ramHit ??= new Map());
+      for (const o of room.grid.near(p.x, p.y, 90)) {
+        if (!(o.kind === 3 || (o.kind === 1 && o !== p && o.alive && this.canHurt(room, p, o)))) continue;
+        const r = (o.kind === 3 ? ENEMY_TYPES[o.t].r : SHIP.radius) + SHIP.radius + 6; if (d2(p, o) > r * r || now - (hit.get(o.id) ?? 0) < 500) continue;
+        hit.set(o.id, now);
+        const d = Math.sqrt(d2(p, o)) || 1, ax = (o.x - p.x) / d, ay = (o.y - p.y) / d, dmg = ramD * (p.st.dmgMul || 1);
+        if (o.kind === 3) { this.hurtEnemy(room, o, dmg, p); if (!ENEMY_TYPES[o.t].boss) { o.vx = ax * 380; o.vy = ay * 380; o.stun = Math.max(o.stun, 0.25); } }
+        else this.hurtPlayer(room, o as Player, dmg, p, p);
+        this.near(room, p, { k: 'ram', x: Math.round(p.x + ax * SHIP.radius), y: Math.round(p.y + ay * SHIP.radius), a: Math.round(Math.atan2(ay, ax) * 100) / 100 });
+      }
+    }
+    // オービタルブレード: 3枚の刃が回り、触れた相手を切る（同じ相手には0.45秒に1回）
+    if (st.orbit && !safe) {
+      const hit = (p.orbHit ??= new Map()), R0 = st.orbitR;
+      const blades = [0, 1, 2].map(k => { const a = bladeAng(ts, k); return { x: p.x + Math.cos(a) * R0, y: p.y + Math.sin(a) * R0 }; });
+      for (const o of room.grid.near(p.x, p.y, R0 + 60)) {
+        if (!(o.kind === 3 || (o.kind === 1 && o !== p && o.alive && this.canHurt(room, p, o)))) continue;
+        if (now - (hit.get(o.id) ?? 0) < 450) continue;
+        const r = (o.kind === 3 ? ENEMY_TYPES[o.t].r : SHIP.radius) + 14;
+        const bl = blades.find(b => (b.x - o.x) ** 2 + (b.y - o.y) ** 2 < r * r); if (!bl) continue;
+        hit.set(o.id, now);
+        const dmg = this.critOf(p, st.orbit * (st.dmgMul || 1) * (pinch(p) ? st.overdrive : 1), o, room);
+        if (o.kind === 3) this.hurtEnemy(room, o, dmg, p); else this.hurtPlayer(room, o as Player, dmg, p, bl);
+        this.near(room, bl, { k: 'hit', x: Math.round(bl.x), y: Math.round(bl.y) });
+      }
+      if (hit.size > 64) for (const [k, t] of hit) if (now - t > 2000) hit.delete(k);
+    }
+    // 迎撃ドローン: 回っているドローンの近くに来た相手の弾を撃ち落とす
+    if (st.gdCd && !safe && (p.gdT = (p.gdT ?? 0) - DT) <= 0) {
+      const a = gdroneAng(ts), dx = p.x + Math.cos(a) * GDRONE_R, dy = p.y + Math.sin(a) * GDRONE_R, r2 = st.gdR ** 2;
+      let bi = -1, bd = r2;
+      for (let n = 0; n < room.bullets.length; n++) {
+        const b = room.bullets[n]; if (b.owner === p.id) continue;
+        if (b.fromPlayer) { const o = this.players.get(b.owner); if (!o || !this.canHurt(room, o, p)) continue; }
+        const q = (b.x - dx) ** 2 + (b.y - dy) ** 2; if (q < bd) { bd = q; bi = n; }
+      }
+      if (bi >= 0) {
+        const b = room.bullets[bi]; room.bullets.splice(bi, 1); p.gdT = st.gdCd;
+        this.near(room, p, { k: 'zap', x: Math.round(dx), y: Math.round(dy), x2: Math.round(b.x), y2: Math.round(b.y), v: 1 });
+      } else p.gdT = 0.1;
     }
     // 自動砲塔: 近くの敵を自動で撃つ
     if (st.autoDmg && !safe && p.stun <= 0 && (p.autoT = (p.autoT ?? 0) - DT) <= 0) {
@@ -1171,7 +1254,8 @@ export class World {
   }
   private env(p: Player): MoveEnv {
     const L = p.room.layout;
-    return { w: L.w, h: L.h, walls: L.walls, st: p.st, burnFuel: p.room.kind === 'dungeon' || (p.room.kind === 'space' && !safeAt(p.x, p.y)), stunned: p.stun > 0,
+    const st = (p.adrT ?? 0) > 0 ? { ...p.st, speed: p.st.speed * ADREN_MUL, boostSpeed: p.st.boostSpeed * ADREN_MUL } : p.st;   // アドレナリン: 速くなる（画面の先読みも同じ式）
+    return { w: L.w, h: L.h, walls: L.walls, st, burnFuel: p.room.kind === 'dungeon' || (p.room.kind === 'space' && !safeAt(p.x, p.y)), stunned: p.stun > 0,
       rocks: p.room === this.space ? propsNear(p.x, p.y, 260).filter(o => o.kind === 0) : undefined };
   }
   /**
@@ -1203,22 +1287,31 @@ export class World {
       if (p.shBroke) { this.toast(p, 'シールドが回復した'); this.near(p.room, p, { k: 'shup', x: Math.round(p.x), y: Math.round(p.y), id: p.id }); }
       p.sh = undefined; p.shBroke = false;
     }
-    stepShip(p, i, DT, this.env(p));
+    const dashed = stepShip(p, i, DT, this.env(p));
+    if (dashed) {   // ダッシュ・ロケットの加速: 周りに見せる。フェイズダッシュは一瞬無敵
+      if (p.st.phase) { p.inv = Math.max(p.inv, p.st.phase); p.phaseDash = p.st.phase; }
+      this.near(room, p, { k: 'dash', id: p.id, x: Math.round(p.x), y: Math.round(p.y), a: Math.round(Math.atan2(p.vy, p.vx) * 100) / 100, t: ITEMS[baseOf(p.equip.booster ?? '')]?.look ?? 0 });
+    }
+    p.phaseDash = Math.max(0, (p.phaseDash ?? 0) - DT); p.phaseT = Math.max(0, (p.phaseT ?? 0) - DT); p.adrT = Math.max(0, (p.adrT ?? 0) - DT);
+    if (p.reactT) for (let k = 0; k < 4; k++) p.reactT[k] = Math.max(0, p.reactT[k] - DT);
+    if (p.st.osh && p.oshV !== undefined && now - (p.oshT ?? 0) >= p.st.oshDelay * 1000) { p.oshV = Math.min(p.st.osh, p.oshV + p.st.osh * 0.6 * DT); if (p.oshV >= p.st.osh) p.oshV = undefined; }   // オーバーシールド: すばやく回復
     if (p.st.warp) this.stepWarp(p, room, i);
     const safe = room === this.space ? safeAt(p.x, p.y) : null;
-    const canFire = !safe && p.stun <= 0 && !(room.match?.over);
+    const canFire = !safe && p.stun <= 0 && !(room.match?.over) && !(p.st.cruise && p.bst);   // クルーズドライブ: ブースト中は撃てない
     // セーフティに CLOAK_SEC 秒いると透明化（ほかの人の画面から消える）。出た瞬間に解除
     if (safe && p.alive) p.safeIn ??= now; else p.safeIn = undefined;
     if (safe && p.uses && (p.uses.heal || p.uses.fuel)) p.uses = { heal: 0, fuel: 0 };
-    if (safe) p.regenUsed = 0;   // 自己修復の残りも戻る   // 拠点に戻ると、修理キット・燃料缶の回数が戻る
+    if (safe) { p.regenUsed = 0; p.leechUsed = 0; }   // 自己修復の残りも戻る   // 拠点に戻ると、修理キット・燃料缶の回数が戻る
     p.cloak = p.safeIn !== undefined && now - p.safeIn >= CLOAK_SEC * 1000;
     for (const k in p.wcd) p.wcd[k] = Math.max(0, p.wcd[k] - DT);
     if (i.mx || i.my || i.w || i.b) p.actSec = (p.actSec ?? 0) + DT;   // 動かす・撃つ・ブーストしている（放置ではない）
     // 武器の種類ごとにボタンが1つ。押されたボタンの武器を、付けている枠からそれぞれ撃つ
     weaponGroups(p.equip).forEach((g, gi) => {
       const chg = (p.chg ??= {});
-      if (!(i.w & (1 << gi)) || !canFire) { for (const slot of g.slots) delete chg[slot]; return; }
+      const spin = (p.spin ??= {});
+      if (!(i.w & (1 << gi)) || !canFire) { for (const slot of g.slots) { delete chg[slot]; delete spin[slot]; } return; }
       for (const slot of g.slots) {
+        spin[slot] = (spin[slot] ?? 0) + DT;   // ガトリング: 押している間だけ回り続ける
         if ((p.wcd[slot] ?? 0) > 0) continue;
         const def = p.equip[slot] ?? g.def, ch = item(def)?.stats?.charge;
         if (ch) {   // ためる武器（レールガン）: 押し続けてためてから撃つ。ため始めを周りに知らせて、光と音を出してもらう
@@ -1229,11 +1322,17 @@ export class World {
         this.fireSlot(p, slot, def, i, now);
       }
     });
+    // オプション: 武器を撃っている間、両横の子機も光弾を撃つ
+    if (p.st.options && canFire && i.w && (p.optT = (p.optT ?? 0) - DT) <= 0) {
+      p.optT = p.st.optCd * (p.st.rofMul || 1);
+      const c = Math.cos(p.a), s = Math.sin(p.a), d = p.st.optDmg * (p.st.dmgMul || 1) * (pinch(p) ? p.st.overdrive : 1);
+      for (const [ox, oy] of optionPos(p.x, p.y, p.a)) room.bullets.push({ kind: 2, id: this.id(), x: ox + c * 8, y: oy + s * 8, vx: c * 1000 + p.vx * 0.3, vy: s * 1000 + p.vy * 0.3, life: 0.7, owner: p.id, fromPlayer: true, dmg: d, team: p.team, fx: 14 });
+    }
     // 後部のフレア: 近づいてきたミサイルを自動で撃ち落とす
     p.flareCd = Math.max(0, p.flareCd - DT);
     if (p.st.flare && p.flareCd <= 0 && !safe) {
       const fs = ITEMS.flare.stats!, r2 = (fs.radius ?? 650) ** 2;
-      const threat = [...room.missiles.values()].filter(m => m.owner !== p.id && d2(p, m) < r2 && (m.team === 0 || m.team !== p.team || !p.team));
+      const threat = [...room.missiles.values()].filter(m => !m.v && m.owner !== p.id && d2(p, m) < r2 && (m.team === 0 || m.team !== p.team || !p.team));
       if (threat.length) {
         p.flareCd = fs.cd ?? 8;
         for (const m of threat) { room.missiles.delete(m.id); this.near(room, m, { k: 'boom', x: Math.round(m.x), y: Math.round(m.y) }); }
@@ -1454,10 +1553,28 @@ export class World {
     if (by && by.kind === 1) { if (!this.canHurt(room, by, v)) return; this.mark(by, v); v.lastHitBy = by.id; }
     else if (room === this.space && safeAt(v.x, v.y)) return;
     v.hitAt = Date.now(); v.fight = FIGHT_SEC; if (by && by.kind === 1) by.fight = FIGHT_SEC;
+    // 位相シールド: 数秒に1回、その攻撃を丸ごと消す
+    if (v.st.phaseCd && (v.phaseT ?? 0) <= 0) { v.phaseT = v.st.phaseCd; this.near(room, v, { k: 'phs', id: v.id, x: Math.round(v.x), y: Math.round(v.y) }); return; }
+    // シールドブースター: ブースト中は軽減
+    if (v.bst && v.st.bguard) dmg *= 1 - v.st.bguard;
+    // オーバーシールド: どの向きの攻撃も先に受け止める
+    if (v.st.osh && (v.oshV ?? v.st.osh) > 0) {
+      const cur = v.oshV ?? v.st.osh, take = Math.min(cur, dmg); v.oshV = cur - take; v.oshT = Date.now(); dmg -= take;
+      this.near(room, v, { k: 'osh', id: v.id, x: Math.round(v.x), y: Math.round(v.y), b: v.oshV <= 0 ? 1 : undefined });
+      if (dmg <= 0) return;
+    }
     if (src) {
       const rel = angDiff(Math.atan2(src.y - v.y, src.x - v.x), v.a);          // 0=前 +π/2=右 ±π=後ろ -π/2=左
       const dir = Math.abs(rel) < Math.PI / 4 ? 0 : Math.abs(rel) > Math.PI * 3 / 4 ? 2 : rel > 0 ? 1 : 3;
       const gk = v.st.gkind[dir], g = gk === 'armor' ? v.st.guard[dir] : v.shBroke ? 0 : v.st.guard[dir];
+      // カウンター装甲: 強い一撃を受けた瞬間に表面が爆発して大きく減らし、周りへ反撃する
+      const rc = v.st.react[dir], rt = (v.reactT ??= [0, 0, 0, 0]);
+      if (rc?.cd && dmg >= 12 && rt[dir] <= 0) {
+        rt[dir] = rc.cd; dmg *= 0.35;
+        const fx = v.x + Math.cos(v.a + [0, Math.PI / 2, Math.PI, -Math.PI / 2][dir]) * 20, fy = v.y + Math.sin(v.a + [0, Math.PI / 2, Math.PI, -Math.PI / 2][dir]) * 20;
+        this.near(room, v, { k: 'rct', x: Math.round(fx), y: Math.round(fy), r: rc.r });
+        this.blast(room, { x: fx, y: fy }, rc.r, rc.dmg * (v.st.dmgMul || 1), v);
+      }
       if (g && gk === 'armor') dmg *= 1 - g;   // 装甲は割れない
       else if (g) {
         // シールドは受けたダメージぶん削れ、なくなると割れる（30秒攻撃を受けなければ回復）
@@ -1470,13 +1587,16 @@ export class World {
       }
     }
     if (by && by.kind === 1 && by.acc !== v.acc && this.ranked(room, v)) this.dmgBuf.set(by.acc, (this.dmgBuf.get(by.acc) ?? 0) + Math.min(dmg, Math.max(0, v.hp)));
+    if (by && by.kind === 1 && by !== v) this.leech(room, by, Math.min(dmg, Math.max(0, v.hp)), v);
     v.hp -= dmg;
-    if (v.hp <= 0) this.killPlayer(room, v, by);
+    if (v.hp <= 0) { if (by && by.kind === 1 && by !== v) this.adrenaline(room, by); this.killPlayer(room, v, by); }
   }
   private hurtEnemy(room: Room, e: Enemy, dmg: number, by?: Player) {
     if (by) by.fight = FIGHT_SEC;
     if (e.shielded) dmg *= 0.5;                       // シールド発生機の近くにいる間は半減
+    if (by) this.leech(room, by, Math.min(dmg, Math.max(0, e.hp)), e);
     e.hp -= dmg; if (e.hp > 0) return;
+    if (by) this.adrenaline(room, by);
     room.enemies.delete(e.id);
     const T = ENEMY_TYPES[e.t];
     // 経験値: とどめを刺した人（ボスは部屋にいる全員）
@@ -1679,6 +1799,86 @@ export class World {
     }
     return false;
   }
+  /** ドレインモジュール: 与えたダメージの一部でHPを回復（1回の出撃で最大HPの30%まで。拠点に戻ると戻る） */
+  private leech(room: Room, by: Player, dealt: number, at: { x: number; y: number }) {
+    if (!by.st.leech || !by.alive || dealt <= 0 || by.hp >= by.st.hp) return;
+    const pool = by.st.hp * 0.3 - (by.leechUsed ?? 0); if (pool <= 0) return;
+    const add = Math.min(dealt * by.st.leech, pool, by.st.hp - by.hp); by.hp += add; by.leechUsed = (by.leechUsed ?? 0) + add;
+    if (R() < 0.25) this.near(room, by, { k: 'zap', x: Math.round(at.x), y: Math.round(at.y), x2: Math.round(by.x), y2: Math.round(by.y), v: 2 });
+  }
+  /** アドレナリン回路: 撃破するとエネルギーが回復して数秒間速くなる */
+  private adrenaline(room: Room, by: Player) {
+    if (!by.st.adren || !by.alive) return;
+    by.adrT = by.st.adren; by.en = Math.min(SHIP.energy, by.en + 35);
+    this.near(room, by, { k: 'adr', id: by.id });
+  }
+  /** デフレクター: 弾が来た向きの防御枠にあれば、確率で撃った相手の方へ跳ね返す（新しい弾にする）。跳ね返したら true */
+  private deflect(room: Room, b: Bullet, v: Player) {
+    if (b.owner === v.id || v.shBroke || v.inv > 0) return false;
+    const rel = angDiff(Math.atan2(-b.vy, -b.vx), v.a), dir = Math.abs(rel) < Math.PI / 4 ? 0 : Math.abs(rel) > Math.PI * 3 / 4 ? 2 : rel > 0 ? 1 : 3;
+    const ch = v.st.deflect[dir]; if (!ch || R() >= ch) return false;
+    const src = b.fromPlayer ? this.players.get(b.owner) : room.enemies.get(b.owner), sp = Math.max(700, Math.hypot(b.vx, b.vy));
+    const a = src ? Math.atan2(src.y - v.y, src.x - v.x) + (R() - 0.5) * 0.12 : Math.atan2(-b.vy, -b.vx);
+    room.bullets.push({ kind: 2, id: this.id(), x: b.x, y: b.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.9, owner: v.id, fromPlayer: true, dmg: b.dmg * 0.8, team: v.team, fx: 15, hit: [v.id] });
+    this.near(room, b, { k: 'dfl', x: Math.round(b.x), y: Math.round(b.y), a: Math.round(a * 100) / 100 });
+    return true;
+  }
+  /** 会心（照準コンピューター）: たまに2倍。会心が出たら周りに知らせる */
+  private critOf(by: Player | undefined, dmg: number, at: { x: number; y: number }, room: Room) {
+    if (!by?.st.crit || R() >= by.st.crit) return dmg;
+    this.near(room, at, { k: 'crit', x: Math.round(at.x), y: Math.round(at.y) });
+    return dmg * 2;
+  }
+  /**
+   * 照射ビーム: 機体の向きへまっすぐ伸ばし、最初に当たった相手（敵・ほかのプレイヤー）に当てる。壁・小惑星で止まる。
+   * 長さを周りに知らせて、画面はその長さの光線を描く
+   */
+  private fireBeam(p: Player, room: Room, side: number, ox: number, oy: number, range: number, dmg: number) {
+    const ca = Math.cos(p.a), sa = Math.sin(p.a);
+    let len = range;
+    for (let t = 16; t < range; t += 16) {   // 壁・小惑星
+      const x = ox + ca * t, y = oy + sa * t;
+      if (x < 0 || y < 0 || x > room.layout.w || y > room.layout.h || (room.layout.walls.length > 0 && inWall(room.layout.walls, x, y)) || (room === this.space && propHit(x, y))) { len = t; break; }
+    }
+    let best: Player | Enemy | null = null, bt = len;
+    for (const o of room.grid.near(ox + ca * len / 2, oy + sa * len / 2, len / 2 + 90)) {
+      if (!(o.kind === 3 || (o.kind === 1 && o !== p && o.alive && this.canHurt(room, p, o)))) continue;
+      const rx = o.x - ox, ry = o.y - oy, t = rx * ca + ry * sa; if (t < 0 || t > bt + 40) continue;
+      const perp = Math.abs(-rx * sa + ry * ca), r = (o.kind === 3 ? ENEMY_TYPES[o.t].r : SHIP.radius) + 6; if (perp > r) continue;
+      const tt = Math.max(0, t - Math.sqrt(Math.max(0, r * r - perp * perp))); if (tt < bt) { bt = tt; best = o as Player | Enemy; }
+    }
+    if (best) {
+      len = bt;
+      if (best.kind === 3) this.hurtEnemy(room, best, this.critOf(p, dmg, best, room), p);
+      else this.hurtPlayer(room, best, this.critOf(p, dmg, best, room), p, { x: ox, y: oy });
+    }
+    this.near(room, p, { k: 'bm', id: p.id, s: side, l: Math.round(len), h: best ? 1 : undefined });
+  }
+  /** 残る場: 炎は中の相手を燃やし続け、重力の渦は引き寄せて押しつぶし、最後に弾ける */
+  private addZone(room: Room, owner: number, x: number, y: number, z: NonNullable<Bullet['zone']>) {
+    if (room.zones.length > 40) return;
+    room.zones.push({ x, y, r: z.r, t: z.t, dps: z.dps, owner, z: z.z, knock: z.knock, tick: 0 });
+    this.near(room, { x, y }, { k: 'zone', x: Math.round(x), y: Math.round(y), r: Math.round(z.r), t: z.t, z: z.z });
+  }
+  private stepZones(room: Room) {
+    for (let n = room.zones.length - 1; n >= 0; n--) {
+      const z = room.zones[n], by = this.players.get(z.owner);
+      z.t -= DT; z.tick -= DT;
+      const hurt = z.tick <= 0; if (hurt) z.tick = 0.25;
+      if (by) for (const o of room.grid.near(z.x, z.y, z.r + 40)) {
+        if (!(o.kind === 3 || (o.kind === 1 && o !== by && o.alive && this.canHurt(room, by, o)))) continue;
+        const d = Math.sqrt(d2(z, o)); if (d > z.r) continue;
+        if (z.z === 1 && o.kind === 3 && !ENEMY_TYPES[o.t].boss && d > 12) {   // 重力: 中心へ引き寄せる（ボスは引き寄せない）
+          const k = z.knock * (0.35 + 0.65 * (1 - d / z.r)); o.vx = (z.x - o.x) / d * k; o.vy = (z.y - o.y) / d * k; o.stun = Math.max(o.stun, 0.12);
+        }
+        if (hurt) { if (o.kind === 3) this.hurtEnemy(room, o, z.dps * 0.25, by); else this.hurtPlayer(room, o as Player, z.dps * 0.25, by, z); }
+      }
+      if (z.t <= 0 || !by) {
+        room.zones.splice(n, 1);
+        if (z.z === 1 && by) { this.near(room, z, { k: 'zend', x: Math.round(z.x), y: Math.round(z.y), r: Math.round(z.r) }); this.blast(room, z, z.r * 0.6, z.dps * 2, by); }   // 渦が弾ける
+      }
+    }
+  }
   private stepBullets(room: Room) {
     for (let n = room.bullets.length - 1; n >= 0; n--) {
       const b = room.bullets[n];
@@ -1689,7 +1889,11 @@ export class World {
         b.age += DT;
         if (b.split && b.age >= b.split.at) {   // 破裂: その場から輪になって飛び散る
           const sp = b.split; room.bullets.splice(n, 1);
-          for (let k = 0; k < sp.n; k++) { const a = (k / sp.n) * Math.PI * 2 + b.age; room.bullets.push({ kind: 2, id: this.id(), x: b.x, y: b.y, vx: Math.cos(a) * sp.spd, vy: Math.sin(a) * sp.spd, life: 1.6, owner: b.owner, fromPlayer: false, dmg: sp.dmg, team: -1, fx: sp.fx || undefined }); }
+          // 敵の破裂弾は輪になって遠くまで、プレイヤーのクラスター砲は小爆弾が近くに散らばって爆発する
+          for (let k = 0; k < sp.n; k++) {
+            const a = (k / sp.n) * Math.PI * 2 + b.age + (b.fromPlayer ? (R() - 0.5) * 0.5 : 0), v = sp.spd * (b.fromPlayer ? 0.65 + R() * 0.5 : 1);
+            room.bullets.push({ kind: 2, id: this.id(), x: b.x, y: b.y, vx: Math.cos(a) * v + b.vx * 0.25, vy: Math.sin(a) * v + b.vy * 0.25, life: b.fromPlayer ? 0.3 + R() * 0.12 : 1.6, owner: b.owner, fromPlayer: b.fromPlayer, dmg: sp.dmg, team: b.fromPlayer ? b.team : -1, fx: sp.fx || undefined, aoe: sp.aoe });
+          }
           this.near(room, b, { k: 'hit', x: Math.round(b.x), y: Math.round(b.y) });
           continue;
         }
@@ -1714,7 +1918,9 @@ export class World {
         if (e.kind === 1) {
           if (!e.alive || !this.hitTest(x0, y0, b.x, b.y, e, SHIP.radius + BULLET_RADIUS, b.fromPlayer ? b.lag : 0)) continue;
           if (b.hit?.includes(e.id)) continue;
-          if (b.fromPlayer) { const a = this.players.get(b.owner); if (!a || !this.canHurt(room, a, e)) continue; this.hurtPlayer(room, e, b.dmg, a, { x: b.x - b.vx, y: b.y - b.vy }); }
+          if (b.fromPlayer) { const a = this.players.get(b.owner); if (!a || !this.canHurt(room, a, e)) continue; }
+          if (this.deflect(room, b, e)) { dead = true; break; }   // デフレクター: 撃った相手へ跳ね返す
+          if (b.fromPlayer) { const a = this.players.get(b.owner)!; this.hurtPlayer(room, e, this.critOf(a, b.dmg, e, room), a, { x: b.x - b.vx, y: b.y - b.vy }); }
           else this.hurtPlayer(room, e, b.dmg, room.enemies.get(b.owner) ?? null, { x: b.x - b.vx, y: b.y - b.vy });
           this.near(room, b, { k: 'hit', x: Math.round(b.x), y: Math.round(b.y) });
           if (this.bulletHit(room, b, e)) { dead = true; break; } continue;
@@ -1722,12 +1928,12 @@ export class World {
         if (e.kind === 3 && b.fromPlayer) {
           if (!this.hitTest(x0, y0, b.x, b.y, e, ENEMY_TYPES[e.t].r + BULLET_RADIUS, b.lag)) continue;
           if (b.hit?.includes(e.id)) continue;
-          this.hurtEnemy(room, e, b.dmg, b.fromPlayer ? this.players.get(b.owner) : undefined); this.near(room, b, { k: 'hit', x: Math.round(b.x), y: Math.round(b.y) });
+          { const by = this.players.get(b.owner); this.hurtEnemy(room, e, this.critOf(by, b.dmg, e, room), by); } this.near(room, b, { k: 'hit', x: Math.round(b.x), y: Math.round(b.y) });
           if (this.bulletHit(room, b, e)) { dead = true; break; } continue;
         }
       }
       }
-      if (dead) { if (b.aoe && !b.hit?.length) this.blast(room, b, b.aoe, b.dmg * 0.8, b.fromPlayer ? this.players.get(b.owner) : undefined); room.bullets.splice(n, 1); }   // フラックは届いた所でも炸裂
+      if (dead) { if (b.aoe && !b.hit?.length) this.blast(room, b, b.aoe, b.dmg * 0.8, b.fromPlayer ? this.players.get(b.owner) : undefined); if (b.zone) this.addZone(room, b.owner, b.x, b.y, b.zone); room.bullets.splice(n, 1); }   // フラックは届いた所でも炸裂
     }
   }
   /**
@@ -1771,24 +1977,55 @@ export class World {
   private stepMissiles(room: Room) {
     for (const m of room.missiles.values()) {
       const owner = this.players.get(m.owner);
+      if (m.v === 2) { this.stepDisc(room, m, owner); continue; }
       let tg: Entity | null = null, best = 700 ** 2; const h = Math.atan2(m.vy, m.vx);
       for (const o of room.grid.near(m.x, m.y, 700)) {
         const ok = m.team === -1 ? (o.kind === 1 && o.alive && !(room === this.space && safeAt(o.x, o.y))) : (o.kind === 3) || (o.kind === 1 && o.alive && owner && this.canHurt(room, owner, o));
         if (!ok) continue;
         const q = d2(m, o); if (o.kind === 1 && o.st.jam && q > o.st.jam ** 2) continue;   // ジャマー: 近づかれるまで狙われない
-        if (q < best && Math.abs(angDiff(Math.atan2(o.y - m.y, o.x - m.x), h)) < 1.3) { best = q; tg = o; }
+        if (q < best && Math.abs(angDiff(Math.atan2(o.y - m.y, o.x - m.x), h)) < (m.v === 1 ? 2.4 : 1.3)) { best = q; tg = o; }
       }
-      if (tg) { const nh = h + Math.max(-3 * DT, Math.min(3 * DT, angDiff(Math.atan2(tg.y - m.y, tg.x - m.x), h))), sp = Math.hypot(m.vx, m.vy); m.vx = Math.cos(nh) * sp; m.vy = Math.sin(nh) * sp; }
+      const tr = (m.turn ?? 3) * DT;   // ホーミングレーザーはよく曲がる
+      if (tg) { const nh = h + Math.max(-tr, Math.min(tr, angDiff(Math.atan2(tg.y - m.y, tg.x - m.x), h))), sp = Math.hypot(m.vx, m.vy); m.vx = Math.cos(nh) * sp; m.vy = Math.sin(nh) * sp; }
       m.x += m.vx * DT; m.y += m.vy * DT; m.life -= DT; m.a = Math.atan2(m.vy, m.vx);
       const hitWall = room.layout.walls.length > 0 && inWall(room.layout.walls, m.x, m.y);
       const hit = tg && d2(m, tg) < 30 ** 2;
       if (m.life <= 0 || hitWall || hit) {
         room.missiles.delete(m.id);
-        this.near(room, m, { k: 'boom', x: Math.round(m.x), y: Math.round(m.y) });
+        if (m.v === 1) { if (hit) this.near(room, m, { k: 'hit', x: Math.round(m.x), y: Math.round(m.y) }); }   // レーザーは小さく弾けるだけ
+        else this.near(room, m, { k: 'boom', x: Math.round(m.x), y: Math.round(m.y) });
         if (m.aoe && owner) this.blast(room, m, m.aoe, m.dmg * 0.6, owner, hit ? tg!.id : undefined);   // 魚雷は大爆発
-        if (hit && tg!.kind === 3) this.hurtEnemy(room, tg as Enemy, m.dmg, owner ?? undefined);
+        if (hit && tg!.kind === 3) this.hurtEnemy(room, tg as Enemy, m.v === 1 ? this.critOf(owner ?? undefined, m.dmg, tg!, room) : m.dmg, owner ?? undefined);
         if (hit && tg!.kind === 1) this.hurtPlayer(room, tg as Player, m.dmg, m.team === -1 ? room.enemies.get(m.owner) ?? null : owner ?? null, { x: m.x - m.vx, y: m.y - m.vy });
       }
+    }
+  }
+  /**
+   * リッパーディスク: まっすぐ飛んで減速し、0.5秒たつと持ち主の所へ戻ってくる。行きも帰りも触れた相手を切りつける（同じ相手には0.3秒に1回）。
+   * 持ち主に戻るか、時間が来たら消える
+   */
+  private stepDisc(room: Room, m: Missile, owner: Player | undefined) {
+    m.age = (m.age ?? 0) + DT; m.life -= DT;
+    if (!owner || !owner.alive || owner.room !== room || m.life <= 0) { room.missiles.delete(m.id); this.near(room, m, { k: 'hit', x: Math.round(m.x), y: Math.round(m.y) }); return; }
+    const sp = Math.hypot(m.vx, m.vy);
+    if (!m.back && m.age > 0.5) m.back = true;
+    if (m.back) {   // 持ち主の所へ（だんだん速く、よく曲がる）
+      const want = Math.atan2(owner.y - m.y, owner.x - m.x), h = Math.atan2(m.vy, m.vx), nh = h + Math.max(-9 * DT, Math.min(9 * DT, angDiff(want, h))), ns = Math.min(1100, sp + 1600 * DT);
+      m.vx = Math.cos(nh) * ns; m.vy = Math.sin(nh) * ns;
+      if (d2(m, owner) < 34 ** 2) { room.missiles.delete(m.id); return; }
+    } else { const k = Math.max(0, 1 - 1.4 * DT); m.vx *= k; m.vy *= k; }
+    m.x += m.vx * DT; m.y += m.vy * DT; m.a = (m.a ?? 0) + 18 * DT;   // 見た目はくるくる回る
+    if ((room.layout.walls.length > 0 && inWall(room.layout.walls, m.x, m.y)) || (room === this.space && propHit(m.x, m.y))) {   // 壁に当たったら火花を出してすぐ戻る
+      if (!m.back) { m.back = true; m.vx = -m.vx * 0.6; m.vy = -m.vy * 0.6; this.near(room, m, { k: 'hit', x: Math.round(m.x), y: Math.round(m.y) }); }
+    }
+    const hits = (m.hits ??= new Map()), now = Date.now();
+    for (const o of room.grid.near(m.x, m.y, 70)) {
+      if (!(o.kind === 3 || (o.kind === 1 && o !== owner && o.alive && this.canHurt(room, owner, o)))) continue;
+      const r = (o.kind === 3 ? ENEMY_TYPES[o.t].r : SHIP.radius) + 16; if (d2(m, o) > r * r || now - (hits.get(o.id) ?? 0) < 300) continue;
+      hits.set(o.id, now);
+      const dmg = this.critOf(owner, m.dmg, o, room);
+      if (o.kind === 3) this.hurtEnemy(room, o, dmg, owner); else this.hurtPlayer(room, o as Player, dmg, owner, m);
+      this.near(room, m, { k: 'hit', x: Math.round(m.x), y: Math.round(m.y) });
     }
   }
   private stepMines(room: Room) {
@@ -1854,11 +2091,11 @@ export class World {
   private entOf(o: any, p: Player): Ent {
     const X = Math.round(o.x), Y = Math.round(o.y), A = o.a === undefined ? 0 : Math.round(Math.atan2(Math.sin(o.a), Math.cos(o.a)) * 100) / 100;   // 向きは -π〜π に（桁を減らす）
     switch (o.kind) {
-      case 1: return [o.id, 1, X, Y, A, Math.ceil(100 * o.hp / o.st.hp), (o.bst ? 1 : 0) | (afk(o) ? 2 : 0) | (isMythic(o.skin) ? stageOf(o.streak ?? 0) << 2 : 0) | (o.cloak ? 32 : 0), o.shBroke ? 0 : barrierBits(o.equip), o.team];
+      case 1: return [o.id, 1, X, Y, A, Math.ceil(100 * o.hp / o.st.hp), (o.bst ? 1 : 0) | (afk(o) ? 2 : 0) | (isMythic(o.skin) ? stageOf(o.streak ?? 0) << 2 : 0) | (o.cloak ? 32 : 0) | (o.st.osh && (o.oshV ?? o.st.osh) > 0 ? 64 : 0) | ((o.adrT ?? 0) > 0 ? 128 : 0) | ((o.phaseDash ?? 0) > 0 ? 256 : 0) | (pinch(o) ? 512 : 0), o.shBroke ? 0 : barrierBits(o.equip), o.team];
       case 3: return [o.id, 3, X, Y, A, Math.ceil(100 * o.hp / o.max), o.t, o.gr, (o.shielded ? 1 : 0) | (o.rage ? 2 : 0) | ((o.dashW ?? 0) > 0 ? 4 : 0) | ((o.dashT ?? 0) > 0 ? 8 : 0)];   // ビット: 1=シールド 2=本気モード 4=突進の予告 8=突進中
       case 4: { let n = 0; for (const k in o.cargo) n += o.cargo[k]; return [o.id, 4, X, Y, n]; }
       case 5: return [o.id, 5, X, Y, o.owner];
-      case 6: return [o.id, 6, X, Y, A, o.owner];
+      case 6: return [o.id, 6, X, Y, A, o.owner, o.v ?? (o.aoe ? 3 : 0)];
       case 7: return [o.id, 7, X, Y, o.opened ? 1 : 0];
       default: {
         const left = o.exposedAt ? Math.max(0, Math.round((o.exposedAt + BOX_REVEAL_MIN * 60_000 - Date.now()) / 1000)) : 0;
@@ -1880,7 +2117,7 @@ export class World {
           let c = cache.get(o);
           if (!c) { const en = this.entOf(o, p); c = [en, o.kind === 8 ? '' : en.join('|')]; if (o.kind !== 8) cache.set(o, c); }   // 保管箱は見る人で中身が変わる
           let en = c[0];
-          if (o.kind === 1) { seenP.add(o.id); if (!p.knownP.has(o.id)) en = [...en, 'frame', o.color, o.name, (o.skin ?? -1) >= 0 ? (o.skin ?? 0) + (o.shiny ? 1000 : 0) : -1, o.lvl ?? 1, o.dev === 'MO' ? 1 : 0, o.pet ?? -1, o.petNick ?? '', (o.petDeco ?? []).map(d => d.join(',')).join(';')]; }   // 初めて見る相手だけ名前など。輝く個体は +1000
+          if (o.kind === 1) { seenP.add(o.id); if (!p.knownP.has(o.id)) en = [...en, 'frame', o.color, o.name, (o.skin ?? -1) >= 0 ? (o.skin ?? 0) + (o.shiny ? 1000 : 0) : -1, o.lvl ?? 1, o.dev === 'MO' ? 1 : 0, o.pet ?? -1, o.petNick ?? '', (o.petDeco ?? []).map(d => d.join(',')).join(';'), o.st.gear]; }   // 初めて見る相手だけ名前など。輝く個体は +1000
           e.push(en); keys.push(en === c[0] && c[1] ? c[1] : en.join('|'));
         }
         const now = new Set<number>(), g: number[] = [];
@@ -1897,7 +2134,7 @@ export class World {
           docked: p.docked ? 1 : 0, afk: afk(p) ? 1 : 0, stg: isMythic(p.skin) ? stageOf(p.streak ?? 0) : 1,
           sh: [Math.ceil(Math.min(p.sh ?? p.st.shield, p.st.shield)), p.st.shield, p.shBroke ? 1 : 0, p.sh === undefined ? 0 : Math.max(0, Math.ceil(SHIELD_REGEN_SEC - (Date.now() - (p.hitAt ?? 0)) / 1000))], inv: +p.inv.toFixed(1), cb: +fightLeft(p).toFixed(1), stun: +p.stun.toFixed(1), wcd: weaponGroups(p.equip).map(g => +Math.max(...g.slots.map(s => p.wcd[s] ?? 0)).toFixed(1)),
           uc: [USE_LIMIT - (p.uses?.heal ?? 0), USE_LIMIT - (p.uses?.fuel ?? 0)],
-          wc: p.warpT ? Math.round(p.warpT * 100) / 100 : 0,
+          wc: p.warpT ? Math.round(p.warpT * 100) / 100 : 0, ad: (p.adrT ?? 0) > 0 ? Math.round((p.adrT ?? 0) * 10) / 10 : 0, os: p.st.osh ? Math.ceil(p.oshV ?? p.st.osh) : 0,
           ck: p.safeIn === undefined ? undefined : p.cloak ? 0 : Math.ceil(CLOAK_SEC - (Date.now() - p.safeIn) / 1000),
           cargo: p.cargo, ammo: p.ammo, safeHold: p.safe, near: this.nearHint(p), lt: this.canLootAll(p) ? 1 : 0, fac: p.fac, lost: this.lostOf(p),
           ar: m ? { s0: m.score[0], s1: m.score[1], left: Math.max(0, Math.round((m.endAt - Date.now()) / 1000)), goal: m.goal } : undefined,
