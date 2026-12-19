@@ -99,23 +99,40 @@ export function pickCell(b: HTMLElement, def: string, loc: Loc, slot?: Slot) {
   let timer = 0, held = false, sx = 0, sy = 0, down = false, touch = false, armT = 0, pid = -1;
   // 動かす・離すは画面全体で受ける（持ち物の画面は途中で描き直されることがあるので、マス自体には頼らない）
   const clr = () => { clearTimeout(timer); clearTimeout(armT); };
-  const move = (e: PointerEvent) => {
-    if (!down || e.pointerId !== pid) return;
-    if (!drag && Math.hypot(e.clientX - sx, e.clientY - sy) > 7) {
+  // 指・マウスが動いた（PCはポインター、スマホはタッチで受ける）
+  const moveAt = (x: number, y: number) => {
+    if (!down) return;
+    if (!drag && Math.hypot(x - sx, y - sy) > 7) {
       if (touch && !dragArmed) { clr(); end(); return; }   // つかむ前に動かした = スクロール
-      clr(); startDrag(def, loc, slot, e.clientX, e.clientY);
+      clr(); startDrag(def, loc, slot, x, y);
     }
-    if (drag) { e.preventDefault(); moveDrag(e.clientX, e.clientY); }
+    if (drag) moveDrag(x, y);
   };
-  const up = (e: PointerEvent) => { if (e.pointerId !== pid) return; clr(); const was = !!drag; end(); if (was) endDrag(e.clientX, e.clientY); };
-  const cancel = (e: PointerEvent) => { if (e.pointerId !== pid) return; clr(); end(); if (drag) { drag.ghost.remove(); drag.over?.classList.remove('dragover'); drag = null; infoHidden = ''; paint(); } };
+  const upAt = (x: number, y: number) => { clr(); const was = !!drag; end(); if (was) endDrag(x, y); };
+  const abort = () => { clr(); end(); if (drag) { drag.ghost.remove(); drag.over?.classList.remove('dragover'); drag = null; infoHidden = ''; paint(); } };
+  const move = (e: PointerEvent) => { if (e.pointerId !== pid || touch) return; moveAt(e.clientX, e.clientY); if (drag) e.preventDefault(); };
+  const up = (e: PointerEvent) => { if (e.pointerId !== pid || touch) return; upAt(e.clientX, e.clientY); };
+  const cancel = (e: PointerEvent) => { if (e.pointerId !== pid || touch) return; abort(); };
   const end = () => { down = false; dragArmed = false; b.classList.remove('armed'); removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', cancel); };
+  // スマホ: タッチはマス自体で受ける。つかむと持ち物の画面が描き直されてマスが入れ替わり、
+  // そのあとの指の動きは画面全体には届かなくなる（スクロールが始まってドラッグが切れていた）。
+  // 指が触れたマスには、描き直されたあとも最後まで届くので、ここで止めて動かす
+  const tp = (e: TouchEvent) => { const t = [...e.changedTouches].find(q => q.identifier === tid) ?? null; return t; };
+  let tid = -1;
+  b.addEventListener('touchstart', e => { if (e.touches.length === 1) tid = e.changedTouches[0].identifier; }, { passive: true });
+  b.addEventListener('touchmove', e => {
+    const t = tp(e); if (!t || !down || !touch) return;
+    if (dragArmed || drag) e.preventDefault();   // つかんだ後は画面をスクロールさせない
+    moveAt(t.clientX, t.clientY);
+  }, { passive: false });
+  b.addEventListener('touchend', e => { const t = tp(e); if (!t || !down || !touch) return; if (drag) e.preventDefault(); upAt(t.clientX, t.clientY); });
+  b.addEventListener('touchcancel', e => { if (tp(e) && down && touch) abort(); });
   b.onpointerdown = e => {
     if (e.button > 0) return;
-    held = false; down = true; sx = e.clientX; sy = e.clientY; pid = e.pointerId; touch = e.pointerType !== 'mouse';
+    held = false; down = true; sx = e.clientX; sy = e.clientY; pid = e.pointerId; touch = e.pointerType === 'touch';
     timer = window.setTimeout(() => { if (!drag) { held = true; dragArmed = false; b.classList.remove('armed'); details(def); } }, 480);
-    if (touch) armT = window.setTimeout(() => { dragArmed = true; b.classList.add('armed'); }, 200);   // スマホは少し押さえるとつかめる
-    addEventListener('pointermove', move, { passive: false }); addEventListener('pointerup', up); addEventListener('pointercancel', cancel);
+    if (touch) armT = window.setTimeout(() => { if (down) { dragArmed = true; b.classList.add('armed'); } }, 200);   // スマホは少し押さえるとつかめる
+    else { addEventListener('pointermove', move, { passive: false }); addEventListener('pointerup', up); addEventListener('pointercancel', cancel); }
   };
   b.onpointerleave = () => { if (!drag) clearTimeout(timer); };
   b.oncontextmenu = e => { e.preventDefault(); clr(); held = true; details(def); };
