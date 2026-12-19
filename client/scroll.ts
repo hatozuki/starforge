@@ -31,6 +31,7 @@ export function setupTouchScroll(toApp: ToApp) {
   }, { capture: true, passive: true });
   addEventListener('pointermove', e => {
     if (!s || e.pointerId !== s.id) return;
+    if (s.t.closest('.armed') || document.querySelector('.dragghost')) { s = null; return; }   // 持ち物をつかんでいる間はスクロールしない
     const p = toApp(e.clientX, e.clientY), dx = p.x - s.x, dy = p.y - s.y;
     if (!s.axis) {
       if (Math.hypot(dx, dy) < 8) return;
@@ -41,7 +42,7 @@ export function setupTouchScroll(toApp: ToApp) {
       s.t.dispatchEvent(new PointerEvent('pointercancel', { pointerId: e.pointerId, bubbles: true }));   // 長押しの判定を止める
     }
     if (!s.el) return;
-    const d = s.axis === 'y' ? dy : dx, now = performance.now(), dt = Math.max(1, now - s.last);
+    const d = (s.axis === 'y' ? dy : dx) / (Number(document.body.style.zoom) || 1), now = performance.now(), dt = Math.max(1, now - s.last);
     if (s.axis === 'y') s.el.scrollTop -= d; else s.el.scrollLeft -= d;
     s.v = s.v * 0.4 + (-d / dt) * 0.6; s.last = now; s.x = p.x; s.y = p.y;
   }, { capture: true, passive: true });

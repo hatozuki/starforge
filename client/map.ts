@@ -319,8 +319,10 @@ export function setupMap() {
   try { const w = JSON.parse(localStorage.getItem('sf_wp') || 'null'); if (w && Number.isFinite(w.x)) S.waypoint = w; } catch { /* 無視 */ }
   const c = cv();
   const local = (e: PointerEvent | WheelEvent | MouseEvent) => {
+    // 「PC版の画面で表示」の時は画面全体を縮めているので、指の位置（見た目の点）を縮める前の点に直してから比べる
+    const z = Number(document.body.style.zoom) || 1;
     const p = toAppFn(e.clientX, e.clientY); let ox = 0, oy = 0; for (let n: HTMLElement | null = c; n; n = n.offsetParent as HTMLElement | null) { ox += n.offsetLeft; oy += n.offsetTop; }
-    return { x: p.x - ox, y: p.y - oy };
+    return { x: p.x / z - ox, y: p.y / z - oy };
   };
   const pts = new Map<number, { x: number; y: number }>();
   let moved = 0, pinch = 0, lastTap = 0;
