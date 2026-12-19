@@ -11,9 +11,20 @@ import Phaser from 'phaser';
 import { GEAR } from '../shared/defs';
 import { GDRONE_R, bladeAng, gdroneAng, optionPos } from '../shared/physics';
 import type { WeaponFx } from './weaponfx';
-import { wpnSound } from './audio';
 
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
+/** リッパーディスクの絵（回るノコギリ刃） */
+export function ensureSaw(scene: Phaser.Scene) {
+  if (scene.textures.exists('sawdisc')) return;
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d')!;
+  g.translate(32, 32); g.beginPath();
+  for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2, r = i % 2 ? 22 : 30; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+  g.closePath(); const q = g.createRadialGradient(-6, -6, 2, 0, 0, 30); q.addColorStop(0, '#ffffff'); q.addColorStop(0.5, '#c9d3dc'); q.addColorStop(1, '#5a6270'); g.fillStyle = q; g.fill();
+  g.lineWidth = 2; g.strokeStyle = '#1a2230'; g.stroke();
+  g.beginPath(); g.arc(0, 0, 9, 0, 7); g.fillStyle = '#ff7a3a'; g.fill(); g.lineWidth = 2; g.stroke();
+  g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = 2; for (let i = 0; i < 3; i++) { g.beginPath(); g.arc(0, 0, 15, i * 2.1, i * 2.1 + 0.9); g.stroke(); }
+  scene.textures.addCanvas('sawdisc', c);
+}
 /** エンジンごとの噴射の色（炎の絵に重ねる色） */
 export const ENGINE_TINT: Record<number, number> = { 1: 0xc77dff, 2: 0x9fd8ff, 3: 0xffd36a, 4: 0xff4ad8, 5: 0x5be37d, 6: 0xfff07a };
 export interface ShipLook { id: number; x: number; y: number; a: number; gear: number; flags: number; moving: boolean; boost: boolean; alpha: number; tex?: string; vx?: number; vy?: number }
@@ -179,16 +190,16 @@ export class GearFx {
   /** オーバーシールドが受け止めた・割れた */
   shieldHit(id: number, x: number, y: number, broke: boolean) {
     this.hitT.set(id, performance.now() / 1000);
-    if (!broke) { wpnSound('osh', x, y); return; }
+    if (!broke) { this.w.ws('osh', x, y); return; }
     this.w.pulse(x, y, 30, 70, 0.4, 0x9fe8ff, 3);
     for (let i = 0; i < 20 * this.w.quality + 4; i++) { const aa = Math.random() * Math.PI * 2, sp = rnd(120, 360); this.w.spark(x + Math.cos(aa) * 36, y + Math.sin(aa) * 36, Math.cos(aa) * sp, Math.sin(aa) * sp, rnd(0.3, 0.6), 1, i % 2 ? 0x9fe8ff : 0xffffff, 2, 1.5, rnd(6, 12)); }
-    wpnSound('oshBreak', x, y);
+    this.w.ws('oshBreak', x, y);
   }
   /** 位相シールド: 攻撃をずらしてかわした（シアンのゆらぎと残像） */
   phase(x: number, y: number, tex: string | undefined, a: number) {
     for (let i = 0; i < 3; i++) this.w.pulse(x + rnd(-6, 6), y + rnd(-6, 6), 10, 40 + i * 8, 0.3 + i * 0.05, i ? 0x7fffff : 0xffffff, 2);
     if (tex) for (const off of [-8, 8]) this.ghost(tex, x + off, y, a, 0x7fffff, 0.35);
-    wpnSound('phase', x, y);
+    this.w.ws('phase', x, y);
   }
   /** ダッシュ・ロケットの加速（ブースターの見た目 t）。他人も自分も */
   dash(x: number, y: number, a: number, t: number, tex: string | undefined, mine: boolean) {
@@ -196,23 +207,23 @@ export class GearFx {
     if (t === 5) {   // フェイズ: 残像を何枚も
       for (let i = 0; i < 5; i++) if (tex) this.ghost(tex, x + c * i * 42, y + s * i * 42, a, i % 2 ? 0x7fffff : 0xbfffff, 0.22 + i * 0.07);   // ダッシュする道すじに残像を並べる
       this.w.pulse(x, y, 8, 36, 0.25, 0x7fffff, 2);
-      wpnSound('phase', mine ? undefined : x, mine ? undefined : y);
+      this.w.ws('phase', mine ? undefined : x, mine ? undefined : y);
     } else if (t === 6) {   // ロケット: 火の玉が弾け、煙が残る
       this.w.pulse(x - c * 20, y - s * 20, 6, 50, 0.35, 0xffa040, 4);
       for (let i = 0; i < 16 * L + 4; i++) { const aa = a + Math.PI + rnd(-0.7, 0.7), sp = rnd(120, 420); this.w.spark(x - c * 20, y - s * 20, Math.cos(aa) * sp, Math.sin(aa) * sp, rnd(0.25, 0.5), rnd(5, 9), 0xffffff, 6, 3); }
       for (let i = 0; i < 6; i++) this.w.spark(x - c * 30, y - s * 30, rnd(-40, 40), rnd(-40, 40), rnd(0.8, 1.3), rnd(10, 16), 0x2a2424, 5, 1.2);
       if (mine) this.scene.cameras.main.shake(120, 0.004);
-      wpnSound('rocket', mine ? undefined : x, mine ? undefined : y);
+      this.w.ws('rocket', mine ? undefined : x, mine ? undefined : y);
     } else {   // ツインダッシュ・ブリンク: 2本の飛行機雲と小さな衝撃波
       for (const k of [-1, 1]) for (let i = 0; i < 6; i++) this.w.spark(x - s * k * 12 - c * i * 10, y + c * k * 12 - s * i * 10, -c * 80, -s * 80, rnd(0.3, 0.5), rnd(2, 3), t === 1 ? 0x9fdcff : 0xc77dff, 0, 2);
       this.w.pulse(x, y, 6, 30, 0.2, t === 1 ? 0x9fdcff : 0xc77dff, 2);
-      wpnSound('dash', mine ? undefined : x, mine ? undefined : y);
+      this.w.ws('dash', mine ? undefined : x, mine ? undefined : y);
     }
   }
   /** アドレナリン: 心臓の鼓動のような赤い輪 */
   adrenaline(x: number, y: number) {
     this.w.pulse(x, y, 20, 70, 0.35, 0xff5050, 4); setTimeout(() => this.w.pulse(x, y, 20, 60, 0.3, 0xff8080, 3), 110);
-    wpnSound('adren', x, y);
+    this.w.ws('adren', x, y);
   }
   private ghost(tex: string, x: number, y: number, a: number, tint: number, max: number) {
     if (this.ghosts.length > 30) return;

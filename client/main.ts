@@ -29,7 +29,7 @@ import { Rail } from './railgun';
 import { accUrl } from './accs';
 import { closeEmotes, emoteLabel, emoteOpen, openEmotes, renderEmotes } from './emotes';
 import { WeaponFx, wpnCol } from './weaponfx';
-import { ENGINE_TINT, GearFx } from './gearfx';
+import { ENGINE_TINT, GearFx, ensureSaw } from './gearfx';
 import { comboOn, keyName, saveSettings, settings, onSettings } from './settings';
 import { engine as engineSnd, setCombat, setListener, setScene, sfx, unlockAudio, vibrate, wpnSound, type Sfx } from './audio';
 import { refreshGrowth, closeSettings, go as goSettings, openSettings, settingsOpen, setupSettings } from './setui';
@@ -545,18 +545,6 @@ let myDashT = 0;
 /** 同じ所で同じ音を何度も鳴らさない（4本まとめて撃つホーミングレーザーなど） */
 const sndOnce = new Map<string, number>();
 function wpnSoundOnce(k: 'homing' | 'disc', x: number, y: number) { const n = performance.now(), key = k + Math.round(x / 60) + ':' + Math.round(y / 60); if (n - (sndOnce.get(key) ?? 0) < 120) return; sndOnce.set(key, n); if (sndOnce.size > 50) sndOnce.clear(); wpnSound(k, x, y); }
-/** リッパーディスクの絵（回るノコギリ刃） */
-function ensureSaw(scene: Phaser.Scene) {
-  if (scene.textures.exists('sawdisc')) return;
-  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d')!;
-  g.translate(32, 32); g.beginPath();
-  for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2, r = i % 2 ? 22 : 30; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
-  g.closePath(); const q = g.createRadialGradient(-6, -6, 2, 0, 0, 30); q.addColorStop(0, '#ffffff'); q.addColorStop(0.5, '#c9d3dc'); q.addColorStop(1, '#5a6270'); g.fillStyle = q; g.fill();
-  g.lineWidth = 2; g.strokeStyle = '#1a2230'; g.stroke();
-  g.beginPath(); g.arc(0, 0, 9, 0, 7); g.fillStyle = '#ff7a3a'; g.fill(); g.lineWidth = 2; g.stroke();
-  g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = 2; for (let i = 0; i < 3; i++) { g.beginPath(); g.arc(0, 0, 15, i * 2.1, i * 2.1 + 0.9); g.stroke(); }
-  scene.textures.addCanvas('sawdisc', c);
-}
 /** ほかの人の照射ビーム（届いた長さ・当たったか。届かなくなると0.15秒で消える） */
 const otherBeams = new Map<string, { id: number; s: number; l: number; h: boolean; until: number }>();
 /** 照射ビームの長さ（画面の見た目）: 壁・小惑星か、最初に重なった敵・ほかの人まで */

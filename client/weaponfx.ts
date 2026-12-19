@@ -36,6 +36,8 @@ export class WeaponFx {
   private pts: Pt[] = []; private bolts: Bolt[] = []; private rings: Ring[] = [];
   private beams = new Map<string, Beam>(); private zones: Zone[] = []; private beamSnd = new Map<string, number>();
   level = 3; shake = true;
+  /** 音を出さない（図鑑のプレビュー） */ silent = false;
+  ws(k: Parameters<typeof wpnSound>[0], x?: number, y?: number) { if (!this.silent) wpnSound(k, x, y); }
   private sndT = new Map<string, number>();
   constructor(private scene: Phaser.Scene) {
     this.gs = scene.add.graphics().setDepth(5.4);
@@ -66,25 +68,25 @@ export class WeaponFx {
         for (let i = 0; i < 3 * L + 1; i++) { const aa = a + rnd(-0.28, 0.28), sp = rnd(260, 520); this.add({ x: x + c * 6, y: y + s * 6, vx: Math.cos(aa) * sp, vy: Math.sin(aa) * sp, life: rnd(0.16, 0.36), max: 0.36, r: rnd(3, 6), c: 0xffffff, kind: 6, drag: 2.2 }); }
         for (let i = 0; i < 2 * L; i++) { const aa = a + rnd(-0.5, 0.5), sp = rnd(160, 420); this.add({ x, y, vx: Math.cos(aa) * sp, vy: Math.sin(aa) * sp, life: rnd(0.3, 0.7), max: 0.7, r: rnd(0.8, 1.6), c: Math.random() < 0.5 ? 0xffe08a : 0xff8a2a, kind: 0, drag: 1.2 }); }   // 火の粉
         if (Math.random() < 0.3 * L) this.add({ x: x + c * rnd(120, 220), y: y + s * rnd(120, 220), vx: c * 70 + rnd(-25, 25), vy: s * 70 + rnd(-25, 25), life: rnd(0.8, 1.3), max: 1.3, r: rnd(9, 15), c: 0x2a2020, kind: 5, drag: 1.4 });   // 黒い煙
-        if (sound) this.snd('fl' + mine, 110, () => wpnSound('flame', px, py));
+        if (sound) this.snd('fl' + mine, 110, () => this.ws('flame', px, py));
         break;
       }
       case 2: {   // プラズマ: 紫の衝撃波と、砲口に渦を巻く光
         this.ring(x, y, 4, 34, 0.3, col, 3); this.ring(x, y, 2, 18, 0.18, 0xffffff, 2);
         for (let i = 0; i < 10 * L; i++) { const aa = Math.random() * Math.PI * 2, sp = rnd(60, 200); this.add({ x, y, vx: Math.cos(aa) * sp + c * 80, vy: Math.sin(aa) * sp + s * 80, life: rnd(0.2, 0.4), max: 0.4, r: rnd(1.5, 3), c: col, kind: 0, drag: 4 }); }
         if (mine && this.shake) this.scene.cameras.main.shake(90, 0.003);
-        if (sound) wpnSound('plasma', px, py);
+        if (sound) this.ws('plasma', px, py);
         break;
       }
       case 4: {   // 電撃: 砲口から稲妻が何本も走る
         for (let i = 0; i < 2 + Math.round(2 * L); i++) { const aa = a + rnd(-0.6, 0.6), d = rnd(26, 60); this.bolt(x, y, x + Math.cos(aa) * d, y + Math.sin(aa) * d, i ? col : 0xffffff, i ? 1.5 : 2.4, 0.09, 5, 7); }
         this.ring(x, y, 2, 16, 0.14, col, 2);
-        if (sound) this.snd('zp' + mine, 70, () => wpnSound('zap', px, py));
+        if (sound) this.snd('zp' + mine, 70, () => this.ws('zap', px, py));
         break;
       }
       case 5: {   // パルスビーム: 砲口に光の輪が連なる
         for (let i = 0; i < 3; i++) this.ring(x + c * i * 12, y + s * i * 12, 2, 9 - i * 2, 0.12 + i * 0.03, col, 1.6);
-        if (sound) this.snd('pb' + mine, 60, () => wpnSound('pulse', px, py));
+        if (sound) this.snd('pb' + mine, 60, () => this.ws('pulse', px, py));
         break;
       }
       case 6: {   // フラック: 重い砲声、煙と大きな光
@@ -92,7 +94,7 @@ export class WeaponFx {
         for (let i = 0; i < 4 * L + 1; i++) this.add({ x, y, vx: c * rnd(30, 90) + rnd(-30, 30), vy: s * rnd(30, 90) + rnd(-30, 30), life: rnd(0.5, 0.9), max: 0.9, r: rnd(5, 9), c: 0x3a3430, kind: 1, drag: 2 });
         this.shell(x, y, a, 0xd8a040);
         if (mine && this.shake) this.scene.cameras.main.shake(80, 0.0035);
-        if (sound) wpnSound('flak', px, py);
+        if (sound) this.ws('flak', px, py);
         break;
       }
       case 7: {   // 散弾: 前に広がる爆炎、煙、薬莢が飛ぶ
@@ -101,7 +103,7 @@ export class WeaponFx {
         this.ring(x, y, 4, 30, 0.16, 0xffd890, 3);
         this.shell(x, y, a, 0xd03a2a);
         if (mine && this.shake) this.scene.cameras.main.shake(110, 0.005);
-        if (sound) wpnSound('shotgun', px, py);
+        if (sound) this.ws('shotgun', px, py);
         break;
       }
       case 8: {   // ガウス: 砲身に沿って電磁の輪が並び、青白い閃光と衝撃波
@@ -110,7 +112,7 @@ export class WeaponFx {
         for (let i = 0; i < 8 * L; i++) { const aa = a + rnd(-0.25, 0.25); this.add({ x, y, vx: Math.cos(aa) * rnd(300, 700), vy: Math.sin(aa) * rnd(300, 700), life: rnd(0.08, 0.2), max: 0.2, r: 1, c: 0xdff6ff, kind: 2, a: aa, len: rnd(10, 22) }); }
         for (let i = 0; i < 2; i++) { const aa = a + rnd(-0.8, 0.8); this.bolt(x, y, x + Math.cos(aa) * rnd(20, 40), y + Math.sin(aa) * rnd(20, 40), col, 1.4, 0.08, 4, 6); }
         if (mine && this.shake) this.scene.cameras.main.shake(120, 0.005);
-        if (sound) wpnSound('gauss', px, py);
+        if (sound) this.ws('gauss', px, py);
         break;
       }
       case 9: {   // バルカン: 回る砲身の左右で交互に光り、熱い薬莢が飛ぶ
@@ -118,34 +120,34 @@ export class WeaponFx {
         for (let i = 0; i < 3 * L; i++) { const aa = a + rnd(-0.4, 0.4); this.add({ x: x + ox, y: y + oy, vx: Math.cos(aa) * rnd(160, 380), vy: Math.sin(aa) * rnd(160, 380), life: rnd(0.05, 0.12), max: 0.12, r: 1, c: i % 2 ? 0xffffff : 0xffc860, kind: 2, a: aa, len: rnd(5, 10) }); }
         this.add({ x: x + ox, y: y + oy, vx: 0, vy: 0, life: 0.05, max: 0.05, r: rnd(5, 8), c: 0xffe0a0, kind: 0 });
         if (Math.random() < 0.6) this.shell(x, y, a, 0xe0b040);
-        if (sound) this.snd('vu' + mine, 55, () => wpnSound('vulcan', px, py));
+        if (sound) this.snd('vu' + mine, 55, () => this.ws('vulcan', px, py));
         break;
       }
       case 10: {   // クラスター: ポンッと打ち上げる。白い煙の輪
         this.ring(x, y, 4, 24, 0.22, 0xffd0a0, 3);
         for (let i = 0; i < 5 * L + 1; i++) this.add({ x, y, vx: c * rnd(20, 80) + rnd(-40, 40), vy: s * rnd(20, 80) + rnd(-40, 40), life: rnd(0.5, 1), max: 1, r: rnd(5, 9), c: 0x5a5450, kind: 1, drag: 2 });
         if (mine && this.shake) this.scene.cameras.main.shake(70, 0.003);
-        if (sound) wpnSound('cluster', px, py);
+        if (sound) this.ws('cluster', px, py);
         break;
       }
       case 12: {   // ナパーム: 燃える塊を吐き出す
         for (let i = 0; i < 8 * L + 2; i++) { const aa = a + rnd(-0.4, 0.4), sp = rnd(80, 300); this.add({ x, y, vx: Math.cos(aa) * sp, vy: Math.sin(aa) * sp, life: rnd(0.2, 0.5), max: 0.5, r: rnd(4, 8), c: 0xffffff, kind: 6, drag: 3 }); }
         for (let i = 0; i < 3 * L; i++) this.add({ x, y, vx: c * rnd(20, 60) + rnd(-30, 30), vy: s * rnd(20, 60) + rnd(-30, 30), life: rnd(0.7, 1.2), max: 1.2, r: rnd(8, 13), c: 0x2a2220, kind: 5, drag: 1.5 });
         if (mine && this.shake) this.scene.cameras.main.shake(80, 0.0035);
-        if (sound) wpnSound('napalm', px, py);
+        if (sound) this.ws('napalm', px, py);
         break;
       }
       case 13: {   // 重力弾: 光が砲口へ吸い込まれてから撃ち出される
         this.ring(x, y, 36, 3, 0.28, col, 2.5); this.ring(x, y, 24, 2, 0.2, 0xffffff, 1.5);
         for (let i = 0; i < 14 * L; i++) { const aa = Math.random() * Math.PI * 2, d = rnd(24, 54); this.add({ x: x + Math.cos(aa) * d, y: y + Math.sin(aa) * d, vx: 0, vy: 0, life: rnd(0.2, 0.35), max: 0.35, r: rnd(1.2, 2.2), c: Math.random() < 0.3 ? 0xffffff : col, kind: 7, cx: x, cy: y }); }
         if (mine && this.shake) this.scene.cameras.main.shake(140, 0.004);
-        if (sound) wpnSound('grav', px, py);
+        if (sound) this.ws('grav', px, py);
         break;
       }
       case 11: case 14: case 15: break;   // 破片・オプション・跳ね返された弾は発射の演出なし
       default: {   // ふつうの弾: 十字の光と短い火花。重い弾は衝撃波と薬莢も
         for (let i = 0; i < (heavy ? 5 : 2) * L; i++) { const aa = a + rnd(-0.5, 0.5), sp = rnd(140, 360); this.add({ x, y, vx: Math.cos(aa) * sp, vy: Math.sin(aa) * sp, life: rnd(0.06, 0.16), max: 0.16, r: 1, c: col, kind: 2, a: aa, len: rnd(5, 10) }); }
-        if (heavy) { this.ring(x, y, 3, 22, 0.18, col, 2.4); this.shell(x, y, a, 0xc8a050); if (mine && this.shake) this.scene.cameras.main.shake(60, 0.0025); if (sound) wpnSound('cannon', px, py); }
+        if (heavy) { this.ring(x, y, 3, 22, 0.18, col, 2.4); this.shell(x, y, a, 0xc8a050); if (mine && this.shake) this.scene.cameras.main.shake(60, 0.0025); if (sound) this.ws('cannon', px, py); }
         break;
       }
     }
@@ -194,7 +196,7 @@ export class WeaponFx {
       case 8: {   // ガウス: 青い衝撃波と、はじける火花
         this.ring(x, y, 4, hit ? 46 : 22, 0.3, col, hit ? 3.5 : 2); if (hit) this.ring(x, y, 2, 24, 0.18, 0xffffff, 2);
         for (let i = 0; i < (hit ? 14 : 5) * L; i++) { const aa = (hit ? Math.random() * Math.PI * 2 : a + Math.PI + rnd(-1, 1)), sp = rnd(160, 520); this.add({ x, y, vx: Math.cos(aa) * sp, vy: Math.sin(aa) * sp, life: rnd(0.1, 0.28), max: 0.28, r: 1, c: i % 3 ? col : 0xffffff, kind: 2, a: aa, len: rnd(6, 14) }); }
-        if (hit) wpnSound('zap', x, y); break;
+        if (hit) this.ws('zap', x, y); break;
       }
       case 9: if (hit) { for (let i = 0; i < 3 * L; i++) { const aa = a + Math.PI + rnd(-1.2, 1.2); this.add({ x, y, vx: Math.cos(aa) * rnd(120, 300), vy: Math.sin(aa) * rnd(120, 300), life: rnd(0.06, 0.16), max: 0.16, r: 1, c: i % 2 ? 0xffd890 : 0xffffff, kind: 2, a: aa, len: 6 }); } this.ring(x, y, 2, 10, 0.1, 0xffd890, 1.4); } break;
       case 10: {   // クラスターの親弾: ポンと割れる（中身はサーバーから破片が届く）
@@ -214,7 +216,7 @@ export class WeaponFx {
         this.ring(x, y, 6, 70, 0.42, col, 4); this.ring(x, y, 4, 44, 0.3, 0xffffff, 2.4);
         for (let i = 0; i < 22 * L; i++) { const aa = Math.random() * Math.PI * 2, sp = rnd(80, 340); this.add({ x, y, vx: Math.cos(aa) * sp, vy: Math.sin(aa) * sp, life: rnd(0.3, 0.7), max: 0.7, r: rnd(1.5, 3.5), c: Math.random() < 0.3 ? 0xffffff : col, kind: 0, drag: 3 }); }
         for (let i = 0; i < 3; i++) this.add({ x: x + rnd(-10, 10), y: y + rnd(-10, 10), vx: 0, vy: 0, life: 0.5, max: 0.5, r: rnd(14, 22), c: col, kind: 0, drag: 0 });
-        wpnSound('plasmaHit', x, y); break;
+        this.ws('plasmaHit', x, y); break;
       }
       case 4: {   // 電撃: 当たった所から四方へ稲妻
         if (!hit) break;
@@ -227,7 +229,7 @@ export class WeaponFx {
         for (let i = 0; i < 4; i++) this.add({ x: x + rnd(-14, 14), y: y + rnd(-14, 14), vx: rnd(-20, 20), vy: rnd(-20, 20), life: 0.35, max: 0.35, r: rnd(14, 24), c: i ? 0xff9a30 : 0xfff0c0, kind: 0, drag: 1 });
         for (let i = 0; i < 6 * L + 2; i++) this.add({ x: x + rnd(-20, 20), y: y + rnd(-20, 20), vx: rnd(-40, 40), vy: rnd(-40, 40), life: rnd(0.8, 1.4), max: 1.4, r: rnd(8, 16), c: 0x2e2a28, kind: 1, drag: 1.2 });
         for (let i = 0; i < 16 * L + 4; i++) { const aa = Math.random() * Math.PI * 2, sp = rnd(250, 600); this.add({ x, y, vx: Math.cos(aa) * sp, vy: Math.sin(aa) * sp, life: rnd(0.15, 0.35), max: 0.35, r: 1, c: 0xffd890, kind: 2, a: aa, len: rnd(8, 16), drag: 2 }); }
-        wpnSound('flakBurst', x, y); break;
+        this.ws('flakBurst', x, y); break;
       }
       case 7: if (hit) for (let i = 0; i < 4 * L; i++) { const aa = a + Math.PI + rnd(-1, 1); this.add({ x, y, vx: Math.cos(aa) * rnd(100, 260), vy: Math.sin(aa) * rnd(100, 260), life: 0.15, max: 0.15, r: 1, c: 0xffe0a0, kind: 2, a: aa, len: 6 }); } break;
       default: if (hit) {   // ふつうの弾: 火花と小さな輪（重い弾は大きく）
@@ -242,13 +244,13 @@ export class WeaponFx {
     const b = this.beams.get(key);
     const until = performance.now() + 150;
     if (b) Object.assign(b, { x, y, a, len, hit, c: col, until }); else this.beams.set(key, { x, y, a, len, hit, c: col, until, w: 0.4, t: 0 });
-    if (sound) { const n = performance.now(); if (n - (this.beamSnd.get(key) ?? 0) > 110) { this.beamSnd.set(key, n); wpnSound('beam', key.startsWith('me') ? undefined : x, key.startsWith('me') ? undefined : y); } }
+    if (sound) { const n = performance.now(); if (n - (this.beamSnd.get(key) ?? 0) > 110) { this.beamSnd.set(key, n); this.ws('beam', key.startsWith('me') ? undefined : x, key.startsWith('me') ? undefined : y); } }
   }
   /** 残る場（0 炎の海 1 重力の渦） */
   zone(x: number, y: number, r: number, t: number, z: 0 | 1) {
     if (this.zones.length > 24) this.zones.shift();
     this.zones.push({ x, y, r, t, max: t, z, spin: Math.random() * 6 });
-    if (z === 0) { wpnSound('fireZone', x, y); for (let i = 0; i < 18 * this.L + 4; i++) { const aa = Math.random() * Math.PI * 2, sp = rnd(80, r * 2.6); this.add({ x, y, vx: Math.cos(aa) * sp, vy: Math.sin(aa) * sp, life: rnd(0.3, 0.7), max: 0.7, r: rnd(6, 12), c: 0xffffff, kind: 6, drag: 4 }); } this.ring(x, y, 10, r, 0.4, 0xff9040, 4); }
+    if (z === 0) { this.ws('fireZone', x, y); for (let i = 0; i < 18 * this.L + 4; i++) { const aa = Math.random() * Math.PI * 2, sp = rnd(80, r * 2.6); this.add({ x, y, vx: Math.cos(aa) * sp, vy: Math.sin(aa) * sp, life: rnd(0.3, 0.7), max: 0.7, r: rnd(6, 12), c: 0xffffff, kind: 6, drag: 4 }); } this.ring(x, y, 10, r, 0.4, 0xff9040, 4); }
     else { this.ring(x, y, r * 1.3, 6, 0.5, 0xb070ff, 3); this.ring(x, y, r, 4, 0.4, 0xffffff, 1.5); }
   }
   /** 重力の渦が弾けた */
@@ -257,7 +259,7 @@ export class WeaponFx {
     for (let i = 0; i < 30 * this.L + 6; i++) { const aa = Math.random() * Math.PI * 2, sp = rnd(200, 700); this.add({ x, y, vx: Math.cos(aa) * sp, vy: Math.sin(aa) * sp, life: rnd(0.2, 0.5), max: 0.5, r: 1, c: Math.random() < 0.4 ? 0xffffff : 0xb070ff, kind: 2, a: aa, len: rnd(10, 24), drag: 2 }); }
     for (let i = 0; i < 6; i++) this.add({ x: x + rnd(-20, 20), y: y + rnd(-20, 20), vx: rnd(-30, 30), vy: rnd(-30, 30), life: 0.4, max: 0.4, r: rnd(16, 28), c: i ? 0x9050ff : 0xffffff, kind: 0, drag: 1 });
     if (mineNear && this.shake) this.scene.cameras.main.shake(260, 0.008);
-    wpnSound('gravEnd', x, y);
+    this.ws('gravEnd', x, y);
   }
   /** ノヴァブラスト: 機体を中心に、全方位へ広がる衝撃波 */
   nova(x: number, y: number, r: number, mine: boolean) {
@@ -265,41 +267,41 @@ export class WeaponFx {
     for (let i = 0; i < 40 * this.L + 8; i++) { const aa = (i / (40 * this.L + 8)) * Math.PI * 2 + rnd(-0.05, 0.05), sp = rnd(r * 1.6, r * 2.6); this.add({ x: x + Math.cos(aa) * 20, y: y + Math.sin(aa) * 20, vx: Math.cos(aa) * sp, vy: Math.sin(aa) * sp, life: rnd(0.25, 0.4), max: 0.4, r: 1, c: i % 3 ? 0xbfeaff : 0xffffff, kind: 2, a: aa, len: rnd(14, 30), drag: 3 }); }
     this.add({ x, y, vx: 0, vy: 0, life: 0.25, max: 0.25, r: r * 0.5, c: 0x9fe4ff, kind: 0 });
     if (mine && this.shake) this.scene.cameras.main.shake(220, 0.009);
-    wpnSound('nova', mine ? undefined : x, mine ? undefined : y);
+    this.ws('nova', mine ? undefined : x, mine ? undefined : y);
   }
   /** デフレクター: 弾を跳ね返した所に六角の光と火花 */
   deflect(x: number, y: number, a: number) {
     this.ring(x, y, 3, 20, 0.2, 0xfff0a0, 2.5);
     for (let i = 0; i < 8 * this.L + 2; i++) { const aa = a + rnd(-0.7, 0.7), sp = rnd(160, 420); this.add({ x, y, vx: Math.cos(aa) * sp, vy: Math.sin(aa) * sp, life: rnd(0.1, 0.25), max: 0.25, r: 1, c: i % 2 ? 0xfff0a0 : 0xffffff, kind: 2, a: aa, len: rnd(6, 12) }); }
     this.add({ x, y, vx: 0, vy: 0, life: 0.18, max: 0.18, r: 4, c: 0xffffff, kind: 4 });
-    wpnSound('deflect', x, y);
+    this.ws('deflect', x, y);
   }
   /** カウンター装甲の爆発 */
   react(x: number, y: number, r: number) {
     this.ring(x, y, 6, r, 0.35, 0xffa040, 4); this.ring(x, y, 4, r * 0.6, 0.25, 0xffffff, 2);
     for (let i = 0; i < 18 * this.L + 4; i++) { const aa = Math.random() * Math.PI * 2, sp = rnd(200, 600); this.add({ x, y, vx: Math.cos(aa) * sp, vy: Math.sin(aa) * sp, life: rnd(0.15, 0.35), max: 0.35, r: 1, c: i % 3 ? 0xffc070 : 0xffffff, kind: 2, a: aa, len: rnd(8, 16), drag: 2 }); }
     for (let i = 0; i < 6; i++) this.add({ x, y, vx: rnd(-60, 60), vy: rnd(-60, 60), life: rnd(0.6, 1), max: 1, r: rnd(8, 14), c: 0x3a3430, kind: 5, drag: 1.5 });
-    wpnSound('react', x, y);
+    this.ws('react', x, y);
   }
   /** 会心: 黄色い光の十字と「会心」の文字 */
   crit(x: number, y: number) {
     this.add({ x, y, vx: 0, vy: 0, life: 0.3, max: 0.3, r: 9, c: 0xffe14a, kind: 4 }); this.ring(x, y, 4, 30, 0.25, 0xffe14a, 2.5);
     const t = this.scene.add.text(x, y - 10, '会心!', { fontSize: '20px', fontStyle: 'bold', color: '#ffe14a', stroke: '#5a2a00', strokeThickness: 4 }).setOrigin(0.5).setDepth(9);
     this.scene.tweens.add({ targets: t, y: y - 46, alpha: 0, scale: 1.25, duration: 650, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
-    wpnSound('crit', x, y);
+    this.ws('crit', x, y);
   }
   /** 体当たり（スパイク装甲・ラムブースター） */
   ram(x: number, y: number, a: number) {
     this.ring(x, y, 4, 34, 0.22, 0xff8050, 3);
     for (let i = 0; i < 12 * this.L + 3; i++) { const aa = a + rnd(-1, 1), sp = rnd(180, 480); this.add({ x, y, vx: Math.cos(aa) * sp, vy: Math.sin(aa) * sp, life: rnd(0.1, 0.3), max: 0.3, r: 1, c: i % 2 ? 0xffc070 : 0xffffff, kind: 2, a: aa, len: rnd(6, 12) }); }
-    wpnSound('ram', x, y);
+    this.ws('ram', x, y);
   }
   /** 迎撃ドローンのレーザー（細い線と、撃ち落とした弾の火花） */
   intercept(x: number, y: number, x2: number, y2: number) {
     this.bolt(x, y, x2, y2, 0x7fffe0, 1.4, 0.1, 2, 0);
     this.ring(x2, y2, 2, 12, 0.15, 0x7fffe0, 1.5);
     for (let i = 0; i < 5; i++) { const aa = Math.random() * Math.PI * 2; this.add({ x: x2, y: y2, vx: Math.cos(aa) * 160, vy: Math.sin(aa) * 160, life: 0.14, max: 0.14, r: 1, c: 0xbfffee, kind: 2, a: aa, len: 5 }); }
-    wpnSound('drone', x, y);
+    this.ws('drone', x, y);
   }
   /** ドレイン: 緑の光の粒が相手から自分へ流れ込む（tx,ty = 自分） */
   drain(x: number, y: number, tx: number, ty: number) {
