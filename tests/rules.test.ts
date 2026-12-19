@@ -865,6 +865,17 @@ assert.equal((await import('../server/rules.json', { with: { type: 'json' } })).
   inbox.dr.length = 0; w.join(conn('dr'), (R as any).token, undefined, 'るすのひと', 'green', 'arrow');
   assert.ok(last('dr', 'dmlog')?.list.some((r: any) => r[5] === 'あとで読んでね'), 'いない間の個人チャットが届かない ' + JSON.stringify(inbox.dr.map((m: any) => m.t)) + JSON.stringify(last('dr', 'dmlog')));
   ok('個人チャットは相手がいなくても残り、次に来た時に読める（自分あては送れない）'); delete process.env.CHAT_KEY; }
+{ const A = w.join(conn('ty1'), undefined, undefined, 'タイプA', 'blue', 'arrow'), B = w.join(conn('ty2'), undefined, undefined, 'タイプB', 'red', 'arrow'), C = w.join(conn('ty3'), undefined, undefined, 'タイプC', 'red', 'arrow');
+  const got = (k: string) => inbox[k].filter((m: any) => m.t === 'typ');
+  inbox.ty1.length = inbox.ty2.length = inbox.ty3.length = 0;
+  w.typing(A, 0, 1);
+  assert.ok(got('ty2').some((m: any) => m.a === A.acc && m.n === 'タイプA' && m.on === 1) && got('ty3').length === 1 && !got('ty1').length, '公開の入力中が全員（自分以外）に届かない');
+  w.typing(A, 0, 1); assert.equal(got('ty2').length, 1, '入力中を短い間隔で何度も配っている');
+  inbox.ty2.length = inbox.ty3.length = 0; (A as any).typT = 0;
+  w.typing(A, B.acc, 1);
+  assert.ok(got('ty2').some((m: any) => m.f === A.acc && m.on === 1 && m.n === undefined) && !got('ty3').length, '個人の入力中が相手だけに届かない（名前は送らない）');
+  w.typing(A, B.acc, 0); assert.ok(got('ty2').some((m: any) => m.on === 0), '入力中の終わりが届かない');
+  ok('チャットの入力中: 公開は全員へ名前つき、個人は相手にだけ。配るのは間隔を空けて'); }
 // --- 戦闘中は回復・燃料補給ができない ---
 { const F = w.join(conn('f'), undefined, undefined, 'たたかう', 'red', 'arrow');
   place(F, st.x + 9000, st.y + 6000); F.alive = true; F.hp = 50; F.cargo = { repair_kit: 2 }; F.fight = 8; F.useCd = {};

@@ -184,6 +184,7 @@ wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
       else if (m.t === 'st') world.station(player, m);
       else if (m.t === 'chat') world.chat(player, m.m);
       else if (m.t === 'dm') world.dm(player, m.to, m.m);
+      else if (m.t === 'typ') world.typing(player, m.to, m.on);
       else if (m.t === 'rank') world.sendRank(player);
       else if (m.t === 'acct') void acct(m);
       else if (m.t === 'claim') world.claim(player, Number(m.id));

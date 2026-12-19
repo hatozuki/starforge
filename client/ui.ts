@@ -16,6 +16,10 @@ export const menuOpen = () => !$('#menu').classList.contains('hide');
  * 運営からのお知らせ（新しい順）。更新のたびに一番上へ足す。d = 日付
  */
 const NEWS: { d: string; t: string; m: string[] }[] = [
+  { d: '2026-12-19', t: 'チャットに「入力中」を表示・ボタン配置の不具合を修正', m: [
+    'チャットで誰かが文字を打っている間、入力欄の上に「入力中…」と出るようにしました。公開チャットでは「〇〇 が入力中」と名前つき、個人チャットでは相手が打っている時に「入力中」とだけ出ます（打っている文字は送りません）。',
+    'スマホで「PC版の画面で表示」をオンにしている時、ボタン配置の編集でメニューのボタンやアイテムの棚が画面の一部にしか置けず、指より遅れて動いていたのを直しました。どこにでも置けます。',
+  ] },
   { d: '2026-12-19', t: 'スマホで星図の目的地がうまく選べない不具合を直しました', m: [
     '「PC版の画面で表示」をオンにしている時、星図を押した場所と選ばれる場所がずれていたのを直しました。オン・オフどちらでも、縦持ち・横持ちどちらでも、押した所がそのまま選ばれます。',
     'あわせて、PC版の画面の時に一覧などのスクロールが指より速く動いていたのと、持ち物をつかんでいる間に一覧がスクロールしてしまうことがあったのも直しました。',
@@ -595,7 +599,7 @@ function renderChatHead() {
   ($('#chatIn') as HTMLInputElement).disabled = chatMode === 'dm' && !dmTo;
 }
 function renderChatLog() {
-  renderChatHead();
+  renderChatHead(); renderTyping();
   const box = $('#chatLog'); box.textContent = ''; let day = '';
   if (chatMode === 'pub') {
     if (!chatLines.length) box.append(el('p', { class: 'note' }, 'まだ誰も話していません。'));
@@ -611,7 +615,7 @@ function renderChatLog() {
   }
   box.scrollTop = box.scrollHeight; chatBadge();
 }
-function setMode(m: ChatMode) { chatMode = m; ls.set('sf_chat_mode', m); renderChatLog(); ($('#chatIn') as HTMLInputElement).focus(); }
+function setMode(m: ChatMode) { chatMode = m; ls.set('sf_chat_mode', m); renderChatLog(); renderTyping(); ($('#chatIn') as HTMLInputElement).focus(); }
 function setPartner(acc: number, name: string) { dmTo = acc; dmToName = name; ls.set('sf_chat_to', String(acc)); ls.set('sf_chat_ton', name); }
 /** その人との個人チャットを開く */
 export function dmWith(acc: number, name: string) {
@@ -624,9 +628,34 @@ export function setChatLog(list: ChatRow[]) { chatLines.length = 0; chatLines.pu
 /** まだ読んでいないチャットの数（チャットの画面を閉じている間に、ほかの人が話した分） */
 let chatUnread = 0;
 function chatBadge() { const b = document.getElementById('chatN'); if (!b) return; const n = chatUnread + dmTotal(); b.textContent = n > 99 ? '99+' : String(n); b.classList.toggle('hide', !n); b.classList.toggle('dmn', dmTotal() > 0); }
+// ---- 入力中 ----
+/** ほかの人の入力中（公開: アカウント → 名前と期限、個人: 送り主のアカウント → 期限）。送り直しが6秒届かなければ消す */
+const pubTyping = new Map<number, { n: string; until: number }>(), dmTyping = new Map<number, number>();
+const TYP_TTL = 6000;
+export function onTyping(m: { a?: number; n?: string; f?: number; on: 0 | 1 }) {
+  const until = Date.now() + TYP_TTL;
+  if (m.f) { if (m.on) dmTyping.set(m.f, until); else dmTyping.delete(m.f); }
+  else if (m.a) { if (m.on) pubTyping.set(m.a, { n: String(m.n ?? '?'), until }); else pubTyping.delete(m.a); }
+  renderTyping();
+}
+function renderTyping() {
+  const box = document.getElementById('chTyping'); if (!box) return;
+  const now = Date.now();
+  for (const [k, v] of pubTyping) if (v.until < now) pubTyping.delete(k);
+  for (const [k, v] of dmTyping) if (v < now) dmTyping.delete(k);
+  let t = '';
+  if (chatMode === 'pub') {
+    const ns = [...pubTyping.entries()].filter(([a]) => a !== S.myAcc).map(([, v]) => v.n);
+    t = !ns.length ? '' : ns.length === 1 ? `${ns[0]} が入力中` : ns.length <= 3 ? `${ns.join('、')} が入力中` : `${ns.slice(0, 2).join('、')} ほか${ns.length - 2}人が入力中`;
+  } else if (dmTo && dmTyping.has(dmTo)) t = '入力中';   // 個人チャットは相手が決まっているので「入力中」だけ
+  const key = t; if (box.dataset.k === key) return; box.dataset.k = key;
+  box.textContent = ''; if (t) box.append(t, el('i', {}, '.'), el('i', {}, '.'), el('i', {}, '.'));
+}
+setInterval(() => { if (chatOpen()) renderTyping(); }, 1000);
 /** 新しい発言 */
 export function addChatLine(at: number, name: string, lv: number, m: string, dev = '', acc?: number) {
   const seen = chatOpen() && chatMode === 'pub';
+  if (acc) { pubTyping.delete(acc); renderTyping(); }   // 送ったので入力中は終わり
   if (!seen && name !== S.name) { chatUnread++; chatBadge(); }
   chatLines.push([at, name, lv, m, dev, acc]); const cut = Date.now() - 24 * 3600_000; while (chatLines.length && (chatLines[0][0] < cut || chatLines.length > 500)) chatLines.shift();
   if (!seen) return;
@@ -641,6 +670,7 @@ export function setDmLog(list: DmRow[]) { dmLines.length = 0; dmLines.push(...li
 export function addDm(r: DmRow): boolean {
   dmLines.push(r); while (dmLines.length > 600) dmLines.shift();
   const p = partnerOf(r), mine = r[1] === S.myAcc;
+  if (!mine) { dmTyping.delete(r[1]); renderTyping(); }
   if (!dmTo && !mine) setPartner(p, partnerName(r));   // 相手を選んでいなければ、届いた人を相手にしておく
   if (p === dmTo) { dmToName = partnerName(r); ls.set('sf_chat_ton', dmToName); }
   const seen = chatOpen() && chatMode === 'dm' && p === dmTo;
@@ -661,12 +691,23 @@ export function setupChat() {
     const wait = lastSent + 1100 - Date.now(); if (wait > 0) { qTimer = window.setTimeout(flush, wait); return; }
     S.send(queue.shift()!); lastSent = Date.now(); if (queue.length) qTimer = window.setTimeout(flush, 1100);
   };
+  // 自分の入力中を知らせる（中身は送らない）。文字がある間は4秒ごとに送り直し、消した・送った・閉じた・相手を変えた時に終わりを送る
+  let typCh = -1, typSent = 0;   // typCh = 知らせている先（0=公開・アカウント=個人・-1=知らせていない）
+  const typOff = () => { if (typCh >= 0) S.send({ t: 'typ', to: typCh, on: 0 }); typCh = -1; typSent = 0; };
+  const typTick = () => {
+    const ch = chatMode === 'dm' ? dmTo : 0, has = !!input.value.trim() && chatOpen() && document.activeElement === input && !(chatMode === 'dm' && !dmTo);
+    if (!has) { typOff(); return; }
+    if (ch !== typCh) typOff();
+    if (typCh !== ch || Date.now() - typSent > 4000) { S.send({ t: 'typ', to: ch, on: 1 }); typCh = ch; typSent = Date.now(); }
+  };
+  input.addEventListener('input', typTick); input.addEventListener('blur', () => setTimeout(typTick, 0));
+  setInterval(typTick, 1000);
   const send = () => {
     const m = input.value.trim(); if (!m) return;
     if (chatMode === 'dm' && !dmTo) return;
     if (queue.length >= 5) { feed('送信待ちのメッセージが多すぎます。少し待ってください', 'bad'); return; }
     queue.push(chatMode === 'dm' ? { t: 'dm', to: dmTo, m } : { t: 'chat', m });
-    input.value = '';
+    input.value = ''; typOff();
     if (!qTimer) flush();
   };
   input.onkeydown = e => {

@@ -14,6 +14,12 @@ const appW = () => appSize()[0], appH = () => appSize()[1];
 /** スマホの小さい画面では全体を少し小さくする */
 const base = () => (document.body.classList.contains('phone') ? 0.86 : 1);
 
+/**
+ * 「PC版の画面で表示」の時は画面全体を縮めている（body の zoom）。操作ボタン（#tact・スティック）はその縮小を打ち消して
+ * 実際の大きさのままだが、メニューのボタン（#hudB）・アイテムの棚（#useBar）は縮んだまま。
+ * その分だけ位置を割り戻さないと、画面の左上の一部にしか置けず、指より遅く動いてしまう
+ */
+const shrink = (e: HTMLElement) => (e.closest('#tact,#stickL,#touch') ? 1 : Number(document.body.style.zoom) || 1);
 /** ボタンを設定どおりの位置・大きさに置く（スティックは「休んでいる位置」） */
 export function applyLayout(L: Record<Ctl, Place> = settings.touch.layout) {
   document.body.style.setProperty('--ctlop', String(settings.touch.opacity));
@@ -21,7 +27,7 @@ export function applyLayout(L: Record<Ctl, Place> = settings.touch.layout) {
   for (const k of Object.keys(ELS) as Ctl[]) {
     const e = $(ELS[k]); if (!e) continue; const p = L[k];
     if (k === 'stick' && e.classList.contains('active')) continue;     // 指で動かしている最中は触らない
-    e.style.left = `${p.x * appW()}px`; e.style.top = `${p.y * appH()}px`;
+    const z = shrink(e); e.style.left = `${p.x * appW() / z}px`; e.style.top = `${p.y * appH() / z}px`;
     e.style.setProperty('--s', String(p.s * base()));
   }
 }
@@ -86,7 +92,8 @@ function down(e: PointerEvent) {
   const k = t.dataset.ctl as Ctl, p = editing.L[k], W = appW(), H = appH();
   const to = (ev: PointerEvent) => rotatedFn() ? { x: ev.clientY, y: viewSize()[0] - ev.clientX } : { x: ev.clientX, y: ev.clientY };
   const s0 = to(e), px = p.x, py = p.y; let moved = false;
-  const rc = t.getBoundingClientRect(), hw = (rotatedFn() ? rc.height : rc.width) / 2 / W, hh = (rotatedFn() ? rc.width : rc.height) / 2 / H;   // 画面からはみ出さない
+  // 画面からはみ出さない範囲（ボタンの見た目の半分の大きさ）。端末によって getBoundingClientRect が縮小の分を正しく返さないことがあるので、大きさから計算する
+  const sc = p.s * base() * shrink(t), hw = Math.min(0.45, t.offsetWidth * sc / 2 / W), hh = Math.min(0.45, t.offsetHeight * sc / 2 / H);
   editing.sel = k; refresh(); sfx('ui_click');
   const mv = (ev: PointerEvent) => {
     if (ev.pointerId !== e.pointerId) return; const c = to(ev);

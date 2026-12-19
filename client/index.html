@@ -124,7 +124,10 @@ body.phone #emoPanel{top:calc(8px + var(--sat,0px));bottom:calc(8px + var(--sab,
 .emo.src-level{border-color:rgba(127,212,255,.4)}.emo.src-shop{border-color:rgba(255,200,90,.45)}
 .acccats{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}body.phone .acccats,.sktop .acccats{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;padding-bottom:3px;-webkit-overflow-scrolling:touch}.acccats button{flex:none}.acccats button{min-height:0;padding:4px 9px;font-size:12px;border-radius:14px}.acccats button.on{background:#1d5f8f;color:#fff;border-color:#4fb3ff}.acccats button small{opacity:.7;font-size:10px}.acccats.small button{padding:3px 8px;font-size:11px}
 .emoicon{display:grid;place-items:center;font-size:30px}
-#chat .chin{display:flex;gap:6px}#chat input{flex:1;min-width:0}#chat .chin button{flex:none}
+#chat .chin{display:flex;gap:6px}
+#chTyping{min-height:16px;font-size:11.5px;color:var(--cy,#4fd6ff);padding:0 2px 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#chTyping i{display:inline-block;animation:typdot 1.2s infinite;font-style:normal}#chTyping i:nth-child(2){animation-delay:.2s}#chTyping i:nth-child(3){animation-delay:.4s}
+@keyframes typdot{0%,60%,100%{opacity:.25}30%{opacity:1}}#chat input{flex:1;min-width:0}#chat .chin button{flex:none}
 body.phone #chatLog{height:calc(var(--vh) * 38)}
 
 
@@ -485,7 +488,7 @@ body.phone .diag .slotw .cell.eq{width:8.75cqw;height:8.75cqw}
   <div class="mhead"><b class="ttl">参加者</b><span class="note" id="onlineSub"></span><button id="onlineClose" class="launch">閉じる</button></div>
   <div id="onlineBody" class="pbody"></div>
 </div>
-<div id="chat" class="hide" role="dialog" aria-label="チャット"><div class="chh"><span class="chtab" role="tablist"><button id="chPub" role="tab">公開</button><button id="chDm" role="tab">個人</button></span><small id="chSub">24時間分を残しています</small><button id="chatClose" aria-label="閉じる">✕</button></div><div id="chDmBar" class="hide"><select id="chTo" aria-label="話す相手"></select></div><div id="chatLog"></div><div class="chin"><input id="chatIn" maxlength="80" placeholder="メッセージ（Enterで送信）" autocomplete="off" enterkeyhint="send"><button id="chatSend" class="pri">送信</button></div></div>
+<div id="chat" class="hide" role="dialog" aria-label="チャット"><div class="chh"><span class="chtab" role="tablist"><button id="chPub" role="tab">公開</button><button id="chDm" role="tab">個人</button></span><small id="chSub">24時間分を残しています</small><button id="chatClose" aria-label="閉じる">✕</button></div><div id="chDmBar" class="hide"><select id="chTo" aria-label="話す相手"></select></div><div id="chatLog"></div><div id="chTyping" aria-live="polite"></div><div class="chin"><input id="chatIn" maxlength="80" placeholder="メッセージ（Enterで送信）" autocomplete="off" enterkeyhint="send"><button id="chatSend" class="pri">送信</button></div></div>
 
 <div id="menu" class="hide" role="dialog" aria-label="拠点">
   <div class="mhead">

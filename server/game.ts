@@ -34,7 +34,7 @@ export interface Player extends ShipState {
   hp: number; inv: number; alive: boolean; rs: number; wcd: Record<string, number>; chg?: Record<string, number>; flareCd: number; stun: number;
   cargo: Cargo; ammo: Cargo; safe: Cargo; equip: Equip; st: ShipStats; home: number; docked: boolean; fac: FacKind | ''; openBox: number; fuelLoad: number;
   inputs: Input[]; last: Input; ack: number; combat: number; conn: Conn | null; dcAt: number; ev: GameEvent[];
-  knownB: Set<number>; knownP: Set<number>; team: number; saveT: number; chatT: number; warnT: number; lastHitBy: number; credit: number; starve: number; owed?: number; idle?: number; rttMs?: number; bp?: number; /** 撃墜された時に残ったロストボックス（ドロップ品） */ lost?: { room: Room; id: number; x: number; y: number; exp: number; d: number }; pdCd?: number; autoT?: number; magT?: number; useCd?: Record<string, number>; openDrop?: number; /** 直してもらう必要がある名前・ID（あれば遊べない） */ fix?: { name?: string; id?: string }; renameT?: number; /** レベル・選んだスキン（輝く個体か）・出撃してからの撃墜数（ミシックの進化） */ lvl?: number; skin?: number; shiny?: boolean; streak?: number; /** 連れているペット（-1 なし）・その子につけた名前・付けているアクセサリー */ pet?: number; petNick?: string; petDeco?: Deco[]; /** 最後にペットのエモートをした時刻 */ emoT?: number; /** この1分で実際に操作していた秒（好感度は遊んでいる時だけ上がる） */ actSec?: number; /** この出撃で自己修復が直した量 */ regenUsed?: number; /** シールドの残り（undefined=満タン）・割れているか・最後に攻撃を受けた時刻 */ sh?: number; shBroke?: boolean; hitAt?: number; token?: string; lagMs?: number; /** セーフティに入った時刻・透明化しているか */ safeIn?: number; cloak?: boolean; /** ワープ: ためている残り秒・前にブーストを押していたか・次に使えるまで */ /** 戦闘中（攻撃した・受けた）の残り秒。この間は回復・燃料補給ができない */ fight?: number; /** 拠点の外で使った回数（修理キット・燃料缶）。拠点に戻ると0 */ uses?: { heal: number; fuel: number }; /** 過去の位置（弾の当たり判定の巻き戻し用） */ tr?: Float32Array; warpT?: number; warpEnd?: number; /** ワープの狙い（機体から）と、まわりに知らせた狙い */ wTx?: number; wTy?: number; wSent?: [number, number]; wSentT?: number; wbp?: number; warpCd?: number;
+  knownB: Set<number>; knownP: Set<number>; team: number; saveT: number; chatT: number; /** 最後に「入力中」を配った時刻 */ typT?: number; warnT: number; lastHitBy: number; credit: number; starve: number; owed?: number; idle?: number; rttMs?: number; bp?: number; /** 撃墜された時に残ったロストボックス（ドロップ品） */ lost?: { room: Room; id: number; x: number; y: number; exp: number; d: number }; pdCd?: number; autoT?: number; magT?: number; useCd?: Record<string, number>; openDrop?: number; /** 直してもらう必要がある名前・ID（あれば遊べない） */ fix?: { name?: string; id?: string }; renameT?: number; /** レベル・選んだスキン（輝く個体か）・出撃してからの撃墜数（ミシックの進化） */ lvl?: number; skin?: number; shiny?: boolean; streak?: number; /** 連れているペット（-1 なし）・その子につけた名前・付けているアクセサリー */ pet?: number; petNick?: string; petDeco?: Deco[]; /** 最後にペットのエモートをした時刻 */ emoT?: number; /** この1分で実際に操作していた秒（好感度は遊んでいる時だけ上がる） */ actSec?: number; /** この出撃で自己修復が直した量 */ regenUsed?: number; /** シールドの残り（undefined=満タン）・割れているか・最後に攻撃を受けた時刻 */ sh?: number; shBroke?: boolean; hitAt?: number; token?: string; lagMs?: number; /** セーフティに入った時刻・透明化しているか */ safeIn?: number; cloak?: boolean; /** ワープ: ためている残り秒・前にブーストを押していたか・次に使えるまで */ /** 戦闘中（攻撃した・受けた）の残り秒。この間は回復・燃料補給ができない */ fight?: number; /** 拠点の外で使った回数（修理キット・燃料缶）。拠点に戻ると0 */ uses?: { heal: number; fuel: number }; /** 過去の位置（弾の当たり判定の巻き戻し用） */ tr?: Float32Array; warpT?: number; warpEnd?: number; /** ワープの狙い（機体から）と、まわりに知らせた狙い */ wTx?: number; wTy?: number; wSent?: [number, number]; wSentT?: number; wbp?: number; warpCd?: number;
   /** 前回その人に送った中身（変わっていない物は送らない） */ sentE?: Map<number, string>; sentY?: Record<string, string>; snapN?: number;
 }
 /** lag = 撃った人の画面の遅れ（tick）。敵には、その人の画面に見えていた位置でも当たる（ラグの補正） */
@@ -197,6 +197,19 @@ export class World {
     const at = Date.now();
     this.store.addChat(p.acc, p.name, p.lvl ?? 1, mm, at, p.dev ?? 'PC');
     this.broadcast({ k: 'chat', n: p.name, lv: p.lvl ?? 1, m: mm, at, d: p.dev ?? 'PC', a: p.acc });
+  }
+  /**
+   * チャットの「入力中」: 公開チャットなら参加中の全員へ名前つきで、個人チャットなら相手にだけ配る（中身は送らない）。
+   * 入力中は画面が数秒ごとに送り直し、届かなくなると相手の画面で消える。配るのは1.5秒に1回まで
+   */
+  typing(p: Player, toRaw: unknown, onRaw: unknown) {
+    if (mustFix(p)) return;
+    const on: 0 | 1 = onRaw ? 1 : 0, now = Date.now();
+    if (on && now - (p.typT ?? 0) < 1500) return;
+    p.typT = on ? now : 0;
+    const to = Number(toRaw) || 0;
+    if (to) { if (!Number.isInteger(to) || to === p.acc) return; for (const q of this.players.values()) if (q.acc === to && q.conn) q.conn.send({ t: 'typ', f: p.acc, on }); }
+    else for (const q of this.players.values()) if (q !== p && q.acc !== p.acc && q.conn) q.conn.send({ t: 'typ', a: p.acc, n: p.name, on });
   }
   /** 個人チャット: 相手（アカウント）を指定して送る。相手がいなくても残しておき、次に来た時に読める */
   dm(p: Player, toRaw: unknown, raw: unknown) {

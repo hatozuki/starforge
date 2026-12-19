@@ -17,7 +17,7 @@ import { makePet, type PetInst } from './pets';
 import { killFx, makeSkinFx, skinGlow, skinKey, skinKeyShiny, warpFx, type SkinFxInst } from './skins';
 import { hasTracer, cleanDeco, decoFromStr, type Deco } from '../shared/progress';
 import { COLOR_HEX, KIND_COLOR, shape as dgShape, closeMap, coord, drawMap, mapOpen, openMap, setWaypoint, setupMap } from './map';
-import { alertLog, addChatLine, addDm, chatOnline, setChatLog, setDmLog, closeMenu, closeSheet, feed, markUnread, menuOpen, openChat, openMenu, renderMenu, renderNews, setupChat } from './ui';
+import { alertLog, addChatLine, onTyping, addDm, chatOnline, setChatLog, setDmLog, closeMenu, closeSheet, feed, markUnread, menuOpen, openChat, openMenu, renderMenu, renderNews, setupChat } from './ui';
 import { icon } from './icons';
 import { makeEnemyTextures } from './enemyArt';
 import { flareBurst } from './flare';
@@ -235,6 +235,7 @@ function onMsg(m: ServerMsg) {
     case 'chatlog': setChatLog(m.list); break;
     case 'dmlog': setDmLog(m.list); break;
     case 'alert': alertLog(m.list); sfx('warn'); vibrate([80, 60, 80]); break;   // 保管箱の危ない知らせ
+    case 'typ': onTyping(m); break;
     case 'dm': if (addDm(m.r)) { const r = m.r; feed(`[個人] ${r[2]}: ${r[5]}`, 'chat'); sfx('chat'); } break;
     case 'welcome':
       S.myId = m.id; S.name = m.name; S.color = m.color; S.myAcc = m.acc ?? 0; store.set('sf_token', m.token); store.set('sf_name', m.name); store.set('sf_color', m.color); myName = m.name; myColor = m.color; renderAccount(); $<HTMLInputElement>('#name').value = m.name;
