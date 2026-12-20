@@ -206,7 +206,7 @@ export function renderChest() {
   const chest = el('section', { class: 'hp grow' }, el('div', { class: 'phd' }, el('span', {}, others ? 'チェスト（持っていくだけ）' : isBox ? '保管箱（偽装中はほかの人には残骸に見える）' : '物資保管倉庫（少量だけ安全に保管）'),
       el('span', { class: 'kgbar' + (over ? ' over' : '') }, `${slotsUsed(store)}/${cap}マス`)),
     zone(loc, grid(store, cap, loc, 'big'),
-    others ? el('p', { class: 'note' }, '偽装が解けた保管箱です。中身を持っていけます（空になると消えます）。') : isBox ? el('p', { class: 'note' }, 'ほかのプレイヤーに撃たれると偽装が解けてチェストになり、5分後にだれでも開けられるようになります。サーバーから離れても残ります。') : el('p', { class: 'note' }, `たくさんの物は、ハザードエリアに置く保管箱（${BOX_SLOTS}マス・最大${MAX_BOXES}個）へ。持ち物欄から置けます。`)));
+    others ? el('p', { class: 'note' }, '偽装が解けた保管箱です。中身を持っていけます（空になると消えます）。') : isBox ? el('p', { class: 'note' }, 'ほかのプレイヤーに撃たれると偽装が解けてチェストになり、5分後にだれでも開けられるようになります。サーバーから離れても残ります。中身を全部出すと自動で片付きます。') : el('p', { class: 'note' }, `たくさんの物は、ハザードエリアに置く保管箱（${BOX_SLOTS}マス・最大${MAX_BOXES}個）へ。持ち物欄から置けます。`)));
   const { tank, bank, hold } = myHolds(y, P, s);
   const btns = others ? [] : isBox
     ? [el('button', { class: 'pri', onclick: () => { for (const [d, q] of Object.entries(y.cargo)) move(d, 'cargo', 'box', q); } }, '保管庫の中身を全部しまう'),

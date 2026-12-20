@@ -233,6 +233,18 @@ wipe(A);
   // 片付け
   place(A, bx + 2000, by); w.act(A, { t: 'act', k: 'placeBox' }); const b2 = [...w.boxes.values()].find(b => b.acc === A.acc)!;
   place(A, b2.x + 50, b2.y); w.act(A, { t: 'act', k: 'packBox', id: b2.id }); assert.ok(!w.boxes.has(b2.id)); ok('空の保管箱は片付けられる');
+  { place(A, bx + 2000, by); w.act(A, { t: 'act', k: 'placeBox' }); const b3 = [...w.boxes.values()].filter(b => b.acc === A.acc).at(-1)!;
+    assert.ok(b3, '置いたばかりの空の保管箱は残る');
+    (store as any).tx(() => (store as any).add(A.acc, 'circuit', 'cargo', 5, 'test')); A.cargo = store.get(A.acc, 'cargo'); (w as any).recalc(A);
+    place(A, b3.x + 50, b3.y); w.act(A, { t: 'act', k: 'openBox', id: b3.id });
+    w.act(A, { t: 'act', k: 'move', def: 'circuit', from: 'cargo', to: 'box', n: 5 }); assert.ok(w.boxes.has(b3.id));
+    w.act(A, { t: 'act', k: 'move', def: 'circuit', from: 'box', to: 'cargo', n: 5 });
+    assert.ok(!w.boxes.has(b3.id)); assert.equal(last('a', 'box').id, 0); assert.equal(A.cargo.circuit, 5); ok('持ち主が中身を全部出して空になった保管箱は自動で片付く');
+    A.cargo = {}; store.setLoc(A.acc, 'cargo', {}); (w as any).recalc(A); }
+  { const ids: number[] = []; for (let i = 0; i < 12; i++) { place(A, bx + 2000 + i * 600, by + 4000); w.act(A, { t: 'act', k: 'placeBox' }); }
+    const mine = [...w.boxes.values()].filter(b => b.acc === A.acc); assert.equal(mine.length, 10); ok('保管箱は10個まで置ける');
+    for (const b of mine) { place(A, b.x + 50, b.y); w.act(A, { t: 'act', k: 'packBox', id: b.id }); ids.push(b.id); }
+    assert.equal([...w.boxes.values()].filter(b => b.acc === A.acc).length, 0); }
   place(A, st.x + 500, st.y); w.act(A, { t: 'act', k: 'placeBox' }); assert.equal(last('a', 'toast').ok, false); ok('セーフティには置けない');
   wipe(A); (store as any).tx(() => (store as any).add(A.acc, 'laser_mk1', 'storage', 1, 'test')); }
 

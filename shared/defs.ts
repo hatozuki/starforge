@@ -519,7 +519,7 @@ export function canFit(c: Cargo, def: string, want: number, slotCap: number, kgC
 export const RENAMED: Record<string, string> = { chip_safe: 'chip_bank_slot', chip_cargo: 'chip_cargo_slot', chip_tank: 'chip_tank_kg' };
 export const CHEST_SLOTS = 20;    // 拠点の物資保管倉庫のマス（少量だけ。たくさんはハザードの保管箱へ）
 export const BOX_SLOTS = 15;      // ハザードに置く保管箱のマス
-export const MAX_BOXES = 3;       // 1人が置ける保管箱の数
+export const MAX_BOXES = 10;      // 1人が置ける保管箱の数
 export const BOX_REVEAL_MIN = 5;  // 攻撃されて偽装が解けてから、中身が誰でも回収できるようになるまで（分）
 /** トレーディングポストの日替わりショップ。日本時間の0時に入れ替わる。基本の品は毎日ある */
 export const SHOP_ALWAYS = ['ammo_missile', 'ammo_mine', 'ammo_torpedo', 'repair_kit', 'fuel_can', 'energy_cell', 'laser_mk1', 'engine_std', 'booster_std', 'flare'];

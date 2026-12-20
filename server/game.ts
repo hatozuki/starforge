@@ -470,15 +470,13 @@ export class World {
     p.cargo = this.store.get(p.acc, 'cargo'); p.safe = this.store.get(p.acc, 'safe'); p.ammo = this.store.get(p.acc, 'ammo');
     this.recalc(p);
     if (theBox) {
-      if (boxOwner !== p.acc) {
+      if (boxOwner !== p.acc) this.alertOwner(boxOwner, `保管箱（座標 ${Math.round(theBox.x / 100)}, ${Math.round(theBox.y / 100)}）から ${p.name} が ${itemName(def)}×${n} を持っていった`);
+      if (from === 'box' && !slotsUsed(this.store.get(boxOwner, boxLoc))) {   // 中身を全部出して空になった保管箱は、自動で片付ける（持ち主が出しても、ほかの人が持っていっても）
+        this.store.removeBox(boxOwner, theBox.id, 'box-emptied'); this.boxes.delete(theBox.id);
+        for (const q of this.players.values()) if (q.openBox === theBox.id) { q.openBox = 0; q.conn?.send({ t: 'box', id: 0, items: {} }); }
         const owner = this.byAccount.get(boxOwner);
-        this.alertOwner(boxOwner, `保管箱（座標 ${Math.round(theBox.x / 100)}, ${Math.round(theBox.y / 100)}）から ${p.name} が ${itemName(def)}×${n} を持っていった`);
-        if (!slotsUsed(this.store.get(boxOwner, boxLoc))) {            // 空になったチェストは消える
-          this.store.removeBox(boxOwner, theBox.id, 'box-emptied'); this.boxes.delete(theBox.id);
-          for (const q of this.players.values()) if (q.openBox === theBox.id) { q.openBox = 0; q.conn?.send({ t: 'box', id: 0, items: {} }); }
-          if (owner) this.sendProf(owner);
-          return n;
-        }
+        if (owner) { if (owner === p) this.toast(p, '保管箱が空になったので片付けた'); this.sendProf(owner); }
+        return n;
       }
       for (const q of this.players.values()) if (q.openBox === theBox.id) this.sendBox(q);   // 同じチェストを見ている人の画面も更新
     }
@@ -825,7 +823,7 @@ export class World {
     if (m.k === 'placeBox') {
       if (p.room !== this.space || safeAt(p.x, p.y)) throw new Refuse('保管箱はハザードエリアにだけ置けます');
       const mine = [...this.boxes.values()].filter(b => b.acc === p.acc);
-      if (mine.length >= MAX_BOXES) throw new Refuse(`保管箱は${MAX_BOXES}個までです（中身を空にすれば片付けられます）`);
+      if (mine.length >= MAX_BOXES) throw new Refuse(`保管箱は${MAX_BOXES}個までです（中身を全部出すと自動で片付きます）`);
       const c = Math.cos(p.a), s = Math.sin(p.a), x = p.x - c * 90, y = p.y - s * 90;
       if ([...this.boxes.values()].some(b => d2(b, { x, y }) < 400 ** 2)) throw new Refuse('近くに別の保管箱があります');
       if (DUNGEONS.some(d => d2(d, { x, y }) < 700 ** 2) || propHit(x, y, BOX_R + 30)) throw new Refuse('ここには置けません（少し動いてください）');
