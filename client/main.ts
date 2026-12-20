@@ -7,7 +7,7 @@ import '@fontsource/rajdhani/latin-500.css'; import '@fontsource/rajdhani/latin-
 import { COLORS, DT, PROTOCOL_VERSION, SHIP, SNAP_EVERY, TICK_HZ } from '../shared/constants';
 import { ADREN_MUL, WARP_MIN, angDiff, stepShip, warpAim, type Input, type MoveEnv, type ShipState } from '../shared/physics';
 import { cloakVis, DUNGEONS, DUNGEON_LABEL, FACILITIES, FAC_COLOR, FAC_DESC, FAC_LABEL, PCELL, STATIONS, propHit, propsInCell, propsNear, safeAt, type FacKind } from '../shared/world';
-import { FX_SERVER_ONLY, ITEMS, bulletFx, DIR_SLOT, baseOf, item, itemName, kg, shipStats, weaponGroups } from '../shared/defs';
+import { FX_SERVER_ONLY, ITEMS, bulletFx, baseOf, item, itemName, kg, shipStats, weaponGroups, barrierBits } from '../shared/defs';
 import type { Ent, GameEvent, SSnap, ServerMsg } from '../shared/protocol';
 import { appSize, viewSize } from './viewport';
 import { drawPin as _dp, loadMarks, marks, pinName, reachPins } from './marks';
@@ -29,7 +29,7 @@ import { Rail } from './railgun';
 import { accUrl } from './accs';
 import { closeEmotes, emoteLabel, emoteOpen, openEmotes, renderEmotes } from './emotes';
 import { WeaponFx, wpnCol } from './weaponfx';
-import { ENGINE_TINT, GearFx, ensureSaw } from './gearfx';
+import { ENGINE_TINT, GearFx, drawBarrierArc, ensureSaw } from './gearfx';
 import { comboOn, keyName, saveSettings, settings, onSettings } from './settings';
 import { engine as engineSnd, setCombat, setListener, setScene, sfx, unlockAudio, vibrate, wpnSound, type Sfx } from './audio';
 import { refreshGrowth, closeSettings, go as goSettings, openSettings, settingsOpen, setupSettings } from './setui';
@@ -879,14 +879,10 @@ function shape(g: Phaser.GameObjects.Graphics, key: string | number, draw: (g: P
 }
 function drawBarrier(g: Phaser.GameObjects.Graphics, x: number, y: number, a: number, bits: number) {
   shape(g, bits, g => {
-    for (let i = 0; i < 4; i++) if (bits & (1 << i)) {
-      const c = i * Math.PI / 2;
-      g.lineStyle(3, 0x7fd4ff, 0.75).beginPath().arc(0, 0, 40, c - 0.65, c + 0.65).strokePath();
-      g.lineStyle(8, 0x7fd4ff, 0.15).beginPath().arc(0, 0, 40, c - 0.65, c + 0.65).strokePath();
-    }
+    for (let i = 0; i < 4; i++) { const look = (bits >> (i * 3)) & 7; if (look) drawBarrierArc(g, i * Math.PI / 2, look); }
   }).setPosition(x, y).setRotation(a);
 }
-const myBarrier = () => DIR_SLOT.reduce((b, s, i) => b | (S.prof.equip[s] && baseOf(S.prof.equip[s]!) === 'barrier' ? 1 << i : 0), 0);
+const myBarrier = () => barrierBits(S.prof.equip);
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const rngLite = (seed: number) => { let t = seed; return () => { t = (t * 1103515245 + 12345) >>> 0; return t / 4294967296; }; };
 /** 文字の色を変える。Phaser は色を設定するたびに文字の絵を作り直すので、変わる時だけにする */

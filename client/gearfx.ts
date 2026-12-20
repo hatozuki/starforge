@@ -231,3 +231,14 @@ export class GearFx {
     this.ghosts.push({ img, t: 0, max });
   }
 }
+
+/** バリア系の弧（種類ごとに色・形を変える）。c = 向きの角度 */
+export function drawBarrierArc(g: Phaser.GameObjects.Graphics, c: number, look: number, r = 40) {
+  const col = [0, 0x7fd4ff, 0x5a8cff, 0xffd36a, 0x7fffb0, 0xd08cff, 0x9fe0ff][look] ?? 0x7fd4ff, w = look === 2 ? 0.8 : 0.65;
+  g.lineStyle(12, col, 0.1).beginPath().arc(0, 0, r, c - w, c + w).strokePath();
+  g.lineStyle(look === 2 ? 5 : 3, col, 0.8).beginPath().arc(0, 0, r, c - w, c + w).strokePath();
+  if (look === 2) g.lineStyle(2, col, 0.55).beginPath().arc(0, 0, r - 7, c - w * 0.85, c + w * 0.85).strokePath();   // 重バリア: 二重
+  if (look === 3) for (let k = -2; k <= 2; k++) { const t = c + k * w / 2.5; g.lineStyle(2, 0xfff2c0, 0.8).lineBetween(Math.cos(t) * r, Math.sin(t) * r, Math.cos(t) * (r + 6), Math.sin(t) * (r + 6)); }   // 反射: 外向きのとげ
+  if (look === 4) for (let k = -2; k <= 2; k++) { const t = c + k * w / 2.5; g.fillStyle(0xd0ffe4, 0.85).fillCircle(Math.cos(t) * (r - 5), Math.sin(t) * (r - 5), 1.8); }   // 吸収: 内側の粒
+  if (look === 5) { g.lineStyle(2, col, 0.6).beginPath().arc(0, 0, r + 6, c - w * 0.7, c + w * 0.7).strokePath(); }   // デフレクター: 外にもう一枚
+}

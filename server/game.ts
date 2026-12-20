@@ -2,7 +2,7 @@ import { NG_MSG, isNg, maskNg } from '../shared/ngwords';
 import { AOI, BULLET_RADIUS, COLORS, COMBAT_FLAG_SEC, DT, INTERACT_RADIUS, SECTOR, SHIP, SNAP_EVERY, TICK_HZ } from '../shared/constants';
 import { ADREN_MUL, GDRONE_R, bladeAng, gdroneAng, optionPos, WARP_COST, WARP_CD, warpAim, warpDest, angDiff, collide, inWall, stepShip, type Input, type MoveEnv, type ShipState } from '../shared/physics';
 import { DUNGEONS, DUNGEON_LABEL, FAC_LABEL, STATIONS, WRECK_VARIANTS, facilityAt, propHit, propsNear, safeAt, cloakVis, sectorOf, type Dungeon, type FacKind } from '../shared/world';
-import { REGEN_CAP, REGEN_POOL, bulletFx, SHIELD_REGEN_SEC, RARITY, rollRarity, item, rollKey, baseOf, RECIPES, BOX_REVEAL_MIN, BOX_SLOTS, CHEST_SLOTS, MAX_BOXES, dailyShop, shopDay, DIR_SLOT, ITEMS, KIND_JA, LOADOUT_SLOTS, SLOT_JA, canFit, fitsSlot, fuelKg, isAmmo, itemName, kg, shipStats, slotsUsed, weaponGroups, type Cargo, type Equip, type ShipStats, type Slot, SLOTS, EXTRA_PARENT, isExpander, slotOpen } from '../shared/defs';
+import { REGEN_CAP, REGEN_POOL, bulletFx, SHIELD_REGEN_SEC, RARITY, rollRarity, item, rollKey, baseOf, RECIPES, BOX_REVEAL_MIN, BOX_SLOTS, CHEST_SLOTS, MAX_BOXES, dailyShop, shopDay, ITEMS, KIND_JA, LOADOUT_SLOTS, SLOT_JA, canFit, fitsSlot, fuelKg, isAmmo, itemName, kg, shipStats, slotsUsed, weaponGroups, type Cargo, type Equip, type ShipStats, type Slot, SLOTS, EXTRA_PARENT, isExpander, slotOpen, barrierBits } from '../shared/defs';
 import { ARENA, ARENA_SPAWNS, SPACE, STYLE_JA, dungeonLayout, findDungeon, freeNear, type RoomLayout } from '../shared/rooms';
 import type { CAct, CStation, Ent, GameEvent, ServerMsg, YouState } from '../shared/protocol';
 import { Grid } from './grid';
@@ -76,7 +76,6 @@ const DROP_PARTS = Object.keys(ITEMS).filter(d => ITEMS[d].part && ITEMS[d].pric
 interface Match { mode: '1v1' | '2v2'; teams: Player[][]; score: [number, number]; endAt: number; goal: number; over: boolean; }
 
 /** バリアを付けている方向（1前 2右 4後ろ 8左）。ほかのプレイヤーにも見える */
-const barrierBits = (eq: Equip) => DIR_SLOT.reduce((b, s, i) => b | (eq[s] && baseOf(eq[s]!) === 'barrier' ? 1 << i : 0), 0);
 const IDLE: Input = { s: 0, mx: 0, my: 0, a: 0, w: 0, b: 0 };
 /** この秒数のあいだ動かない（移動・攻撃・ブーストをしない）と、放置中として無敵になる */
 export const AFK_SEC = 60;

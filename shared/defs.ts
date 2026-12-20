@@ -52,6 +52,14 @@ export function weaponGroups(eq: Equip): { def: string; slots: Slot[] }[] {
 }
 /** 方向（機体から見た被弾の向き）→ その方向を守る防御枠 */
 export const DIR_SLOT: Slot[] = ['defC', 'defR', 'defB', 'defL'];   // 0前 1右 2後ろ 3左
+/** バリア系（割れる盾）の見た目の番号: 1バリア 2重バリア 3反射 4吸収 5デフレクター 6そのほか */
+export const BARRIER_LOOK: Record<string, number> = { barrier: 1, barrier_hi: 2, reflect_shield: 3, absorb_shield: 4, deflector: 5 };
+/** 防御枠の向きごとに、付けているバリア系の見た目を3ビットずつ詰める（前=0〜2ビット, 右, 後ろ, 左） */
+export function barrierBits(eq: Partial<Record<Slot, string>>): number {
+  let b = 0;
+  DIR_SLOT.forEach((s, i) => { const d = eq[s]; if (!d) return; const id = baseOf(d); if (ITEMS[id]?.stats?.kind !== 'barrier') return; b |= (BARRIER_LOOK[id] ?? 6) << (i * 3); });
+  return b;
+}
 
 export interface ItemDef {
   id: string; name: string; weight: number; price: number;     // weight = 1個の重さ(kg)、price = 店に売るときの値段（0なら売れない）

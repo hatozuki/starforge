@@ -8,10 +8,10 @@
  * 1つのゲーム（Phaser）を使い回し、図鑑を閉じたら止める
  */
 import Phaser from 'phaser';
-import { GEAR, gearOf, ITEMS, bulletFx, type Equip, type PartStats, type Slot } from '../shared/defs';
+import { BARRIER_LOOK, GEAR, gearOf, ITEMS, bulletFx, type Equip, type PartStats, type Slot } from '../shared/defs';
 import { COLORS } from '../shared/constants';
 import { WeaponFx, wpnCol } from './weaponfx';
-import { ENGINE_TINT, GearFx, ensureSaw } from './gearfx';
+import { ENGINE_TINT, GearFx, drawBarrierArc, ensureSaw } from './gearfx';
 import { shotLook, styleShot } from './shots';
 
 const W = 400, H = 220, Z = 0.62;   // 画面の大きさと拡大率（ゲームより少し引いて見せる）
@@ -23,7 +23,7 @@ class Preview extends Phaser.Scene {
   wfx!: WeaponFx; gfx!: GearFx;
   id = ''; color = 'blue';
   private ship!: Phaser.GameObjects.Image; private flame!: Phaser.GameObjects.Image;
-  private foe!: Phaser.GameObjects.Graphics; private foeA = 1; private foeHp = 1; private foeFlash = 0; private foeX = 170; private foeY = 0; private foeVx = 0;
+  private bar!: Phaser.GameObjects.Graphics; private foe!: Phaser.GameObjects.Graphics; private foeA = 1; private foeHp = 1; private foeFlash = 0; private foeX = 170; private foeY = 0; private foeVx = 0;
   private stars: { x: number; y: number; z: number; img: Phaser.GameObjects.Image }[] = [];
   private shots: Shot[] = []; private zones: { x: number; y: number; t: number; z: 0 | 1; r: number; dps: number }[] = [];
   private t = 0; private cd = 0; private spin = 0; private phaseT = 0; private oshHits = 0; private boostT = 0; private dashT = 0; private nfire = 0;
@@ -46,6 +46,7 @@ class Preview extends Phaser.Scene {
     this.flame = this.add.image(0, 0, 'flame').setDepth(3.9).setBlendMode(Phaser.BlendModes.ADD).setOrigin(1, 0.5).setScale(0.5);
     this.ship = this.add.image(0, 0, `frame_${this.color}`).setDepth(4).setScale(0.5);
     this.foe = this.add.graphics().setDepth(4);   // 的（敵機）: 毎フレーム描く
+    this.bar = this.add.graphics().setDepth(4.5);   // バリア系の弧（機首の前）
     this.ready = true; scene = this; this.color = pending.color; this.setPart(pending.id);
     if (location.hostname === 'localhost') (window as any).__pv = this;   // 確認用
   }
@@ -101,6 +102,7 @@ class Preview extends Phaser.Scene {
     const sy = Math.sin(this.t * 1.3) * (part === 'engine' && st.turnMul ? 26 : 8), sa = part === 'engine' && st.turnMul ? Math.cos(this.t * 1.3) * 0.35 : 0;
     let sx = -200;
     if (this.dashT > 0) { this.dashT -= dt; sx += Math.sin((1 - this.dashT / 0.4) * Math.PI) * 60; }
+    this.bar.clear(); { const it = ITEMS[this.id]; if (it?.stats?.kind === 'barrier') { drawBarrierArc(this.bar, 0, BARRIER_LOOK[this.id] ?? 6); this.bar.setPosition(sx, sy).setRotation(sa); } }
     this.ship.setPosition(sx, sy).setRotation(sa).setAlpha(this.phaseT > 0 ? 0.5 + 0.3 * Math.sin(this.t * 60) : 1);
     const moving = part === 'engine' || part === 'booster' || this.boostT > 0;
     const look = (it?.look ?? 0) & 7;

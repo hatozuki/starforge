@@ -12,7 +12,7 @@ import { ENEMY_TYPES, ROSTER, rosterAll } from '../shared/enemies';
 import { dungeonLayout } from '../shared/rooms';
 import { isNg } from '../shared/ngwords';
 import { ACHIEVEMENTS, LEVEL_SKINS, RARITY_LV, SKINS, levelOf, skinItem, xpToNext } from '../shared/progress';
-import { sellPrice, shipStats, SHIELD_HP, ITEMS, dailyShop, shopPrice, weaponGroups, CHEST_SLOTS, slotsUsed, kg, item, rollKey, IV_BAND, baseOf } from '../shared/defs';
+import { sellPrice, shipStats, SHIELD_HP, ITEMS, dailyShop, shopPrice, weaponGroups, barrierBits, CHEST_SLOTS, slotsUsed, kg, item, rollKey, IV_BAND, baseOf } from '../shared/defs';
 
 const file = '/tmp/sf-test.db'; for (const s of ['', '-wal', '-shm']) rmSync(file + s, { force: true });
 const store = new Store(file), w = new World(store);
@@ -201,6 +201,13 @@ wipe(A);
   assert.equal(s.bst, 0); assert.ok(s.lk && s.en > 50); ok('回復中（満タン前）は押し続けてもブーストできない');
   for (let k = 0; k < 30 * 12 && s.lk; k++) stepShip(s, { s: 0, mx: 1, my: 0, a: 0, w: 0, b: 1 } as any, 1 / 30, env as any);
   assert.ok(!s.lk); stepShip(s, { s: 0, mx: 1, my: 0, a: 0, w: 0, b: 1 } as any, 1 / 30, env as any); assert.equal(s.bst, 1); ok('満タンに戻るとまたブーストできる'); }
+{ const stt = shipStats({ booster: 'booster_std' } as any, 1), env = { w: 1e7, h: 1e7, walls: [], st: stt, burnFuel: false, stunned: false }, I0 = { s: 0, mx: 0, my: 0, a: 0, w: 0, b: 0 } as any;
+  const a: any = { x: 5e6, y: 5e6, vx: 0, vy: 0, a: 0, en: 50, bst: 0, fuel: 100 }, b: any = { ...a, lk: 1 };
+  stepShip(a, I0, 1, env as any); stepShip(b, I0, 1, env as any);
+  assert.ok(Math.abs((a.en - 50) - (b.en - 50) * 1.5) < 1e-6, `${a.en} ${b.en}`); ok('使い切らずに止めた時は1.5倍の速さで回復、使い切った時はふつうの速さ'); }
+{ assert.equal(barrierBits({ defC: 'barrier', defR: 'barrier_hi', defB: 'reflect_shield', defL: 'armor_plate' } as any), 1 | 2 << 3 | 3 << 6);
+  assert.equal(barrierBits({ defL: 'deflector' } as any), 5 << 9); assert.equal(barrierBits({ defC: 'absorb_shield' } as any), 4);
+  ok('バリア系の部品はどれも向きごとの見た目がほかの人にも届く（重バリア・反射・吸収・デフレクター）'); }
 
 // --- ハザードの保管箱 ---
 { let bx = st.x + 9000, by = st.y + 3000; while (propsNear(bx - 90, by, 200).some(o => o.kind < 2 && Math.hypot(o.x - bx + 90, o.y - by) < o.r + 120) || propsNear(bx + 2000, by, 200).some(o => o.kind < 2 && Math.hypot(o.x - bx - 1910, o.y - by) < o.r + 120)) by += 150; place(A, bx, by); A.a = 0; A.combat = 0; w.space.enemies.clear();

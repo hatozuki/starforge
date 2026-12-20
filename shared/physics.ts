@@ -19,6 +19,8 @@ export const GDRONE_R = 46, gdroneAng = (t: number) => t * 2.6;
 export const ADREN_MUL = 1.3;
 /** ワープドライブ: 使うエネルギー・使ったあと次に使えるまでの秒 */
 export const WARP_COST = 60, WARP_CD = 3;
+/** ブーストを使い切らずに止めた時の回復の速さ（使い切った時は1倍） */
+export const EN_REGEN_SAVE = 1.5;
 /** ワープの一番近い距離（カーソルが機体の真上でも少しは飛ぶ） */
 export const WARP_MIN = 120;
 /** ワープの向きと距離: 狙い（wx, wy）があればその方向へ、その距離（最大 max）。なければ機首の向きへ最大まで */
@@ -75,7 +77,7 @@ export function stepShip(s: ShipState, i: Input, dt: number, env: MoveEnv): bool
   const moving = len > 0.05;
   const dash = env.st.dash ?? 0;
   const boosting = !dash && !env.st.warp && !!i.b && s.en > 0 && !s.lk && moving && !env.stunned && s.fuel > 0;
-  s.en = clamp(s.en + (boosting ? -env.st.drain : SHIP.energyRegen * (env.st.enRegen ?? 1)) * dt, 0, SHIP.energy);
+  s.en = clamp(s.en + (boosting ? -env.st.drain : SHIP.energyRegen * (env.st.enRegen ?? 1) * (s.lk ? 1 : EN_REGEN_SAVE)) * dt, 0, SHIP.energy);   // 使い切らずに止めた時は1.5倍の速さで回復
   // 使い切ったら、満タンに戻るまでブーストできない（オーバーヒート）
   if (boosting && s.en <= 0) s.lk = 1;
   if (s.lk && s.en >= SHIP.energy) s.lk = 0;
