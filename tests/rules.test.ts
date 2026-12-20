@@ -11,7 +11,7 @@ import { ENEMY_TYPES, ROSTER, rosterAll } from '../shared/enemies';
 import { dungeonLayout } from '../shared/rooms';
 import { isNg } from '../shared/ngwords';
 import { ACHIEVEMENTS, LEVEL_SKINS, RARITY_LV, SKINS, levelOf, skinItem, xpToNext } from '../shared/progress';
-import { sellPrice, shipStats, SHIELD_HP, ITEMS, dailyShop, shopPrice, weaponGroups, CHEST_SLOTS, slotsUsed, item, rollKey, IV_BAND, baseOf } from '../shared/defs';
+import { sellPrice, shipStats, SHIELD_HP, ITEMS, dailyShop, shopPrice, weaponGroups, CHEST_SLOTS, slotsUsed, kg, item, rollKey, IV_BAND, baseOf } from '../shared/defs';
 
 const file = '/tmp/sf-test.db'; for (const s of ['', '-wal', '-shm']) rmSync(file + s, { force: true });
 const store = new Store(file), w = new World(store);
@@ -350,7 +350,18 @@ assert.ok(B.x > bx + 50, '再接続後、番号1からの操作が受け付け�
   stn(A, { t: 'st', k: 'loadSet', n: 10 }); assert.equal(last('a', 'toast').ok, false); ok('セットは10個まで');
   // 拡張チップが無いセットに乗り換えると保管庫があふれる場合は断る
   (store as any).tx(() => (store as any).add(A.acc, 'flare', 'cargo', A.st.cargoSlots, 'test')); A.cargo = store.get(A.acc, 'cargo');
-  stn(A, { t: 'st', k: 'loadSet', n: 1 }); assert.equal(last('a', 'toast').ok, false); assert.equal(clean(A.equip), setA); ok('乗り換えると持ち物が入りきらなくなる場合は断る');
+  { const st0 = store.get(A.acc, 'storage').flare ?? 0;
+    stn(A, { t: 'st', k: 'loadSet', n: 1 }); assert.notEqual(last('a', 'toast').ok, false, '乗り換えられない: ' + last('a', 'toast').m);
+    assert.equal(A.equip.atkL, 'cannon'); assert.ok(slotsUsed(A.cargo) <= A.st.cargoSlots && kg(A.cargo) <= A.st.cargoCap + 1e-9, '乗り換えたあと保管庫があふれている');
+    assert.ok((store.get(A.acc, 'storage').flare ?? 0) > st0, 'あふれた分が倉庫へ移っていない');
+    ok('乗り換えると持ち物が入りきらない時は、あふれる分を物資保管倉庫へ移して乗り換える'); }
+  // 記録と実際に付いている部品がずれていても、乗り換えが止まらない（記録にだけある物は倉庫へ）
+  { (store as any).db.prepare("UPDATE items SET def='railgun' WHERE account_id=? AND loc='equip:atkL'").run(A.acc);
+    const r0 = store.get(A.acc, 'storage').railgun ?? 0;
+    stn(A, { t: 'st', k: 'loadSet', n: 0 }); assert.notEqual(last('a', 'toast').ok, false, 'ずれていると乗り換えられない: ' + last('a', 'toast').m);
+    assert.equal(clean(A.equip), setA); assert.equal(store.get(A.acc, 'set:1').cannon, 1, '付いていた部品がセットにしまわれていない');
+    assert.equal((store.get(A.acc, 'storage').railgun ?? 0), r0 + 1, '記録にだけあった部品がなくなった');
+    ok('記録と実際の部品がずれていても乗り換えられる（なくさない）'); }
   for (const s of ['atkL', 'defL', 'chip1']) w.act(A, { t: 'act', k: 'unequip', slot: s }); wipe(A); }
 
 // --- 古い拡張チップの移行 ---

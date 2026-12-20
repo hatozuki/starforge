@@ -538,11 +538,34 @@ export class World {
     if (to === this.store.activeSet(p.acc)) throw new Refuse('いま乗っているセットです');
     if (!p.alive) throw new Refuse('撃墜中は乗り換えられません');
     const target = this.store.sets(p.acc).find(x => x.i === to)?.equip ?? {};
-    this.checkHolds(p, shipStats(target), p.cargo);           // 拡張チップが変わって持ち物が入りきらなくなる場合は断る
+    // 拡張チップが変わって持ち物が入りきらなくなる時は、あふれる分を物資保管倉庫へ移してから乗り換える（倉庫も入らなければ断る）
+    const spilled = this.spillToStorage(p, shipStats(target, p.lvl ?? 1));
     const eq = this.store.swapSet(p.acc, to, p.equip);
     p.equip = { ...eq }; this.recalc(p);
     const name = this.store.sets(p.acc).find(x => x.i === to)?.name ?? `セット${to + 1}`;
-    this.toast(p, Object.keys(eq).length ? `「${name}」に乗り換えた` : `「${name}」（空の機体）に乗り換えた。部品を付けるとこのセットになります`);
+    this.toast(p, (Object.keys(eq).length ? `「${name}」に乗り換えた` : `「${name}」（空の機体）に乗り換えた。部品を付けるとこのセットになります`) + (spilled.length ? `。入りきらない ${spilled.join('・')} は物資保管倉庫へ移した` : ''));
+    this.sendProf(p);
+  }
+  /** 新しい機体の持ち物欄（戦利品・物資保管庫・メモリーバンク・貯蔵タンク）にあふれる分を、重い物から物資保管倉庫へ移す。移した物の名前を返す */
+  private spillToStorage(p: Player, ns: ShipStats) {
+    const out: string[] = [];
+    const over: Record<'cargo' | 'safe' | 'ammo', () => boolean> = {
+      cargo: () => slotsUsed(p.cargo) > ns.cargoSlots || kg(p.cargo) > ns.cargoCap + 1e-9,
+      safe: () => slotsUsed(p.safe) > ns.bankSlots || kg(p.safe) > ns.bankCap + 1e-9,
+      ammo: () => slotsUsed(p.ammo) > ns.tankSlots || kg(p.ammo) + fuelKg(p.fuelLoad) > ns.tankCap + 1e-9,
+    };
+    for (const loc of ['cargo', 'safe', 'ammo'] as const) {
+      for (let guard = 0; over[loc]() && guard < 100; guard++) {
+        const mem = loc === 'cargo' ? p.cargo : loc === 'safe' ? p.safe : p.ammo;
+        const def = Object.keys(mem).filter(d => mem[d] > 0).sort((a, b) => kg({ [b]: mem[b] }) - kg({ [a]: mem[a] }))[0]; if (!def) break;
+        const n = this.fitIn(p, 'storage', def, mem[def], '');
+        if (n <= 0) throw new Refuse(`乗り換えると${{ cargo: '戦利品・物資保管庫', safe: 'メモリーバンク', ammo: '貯蔵タンク' }[loc]}に入りきらず、物資保管倉庫もいっぱいです。先に持ち物を減らしてください`);
+        this.store.tx(() => { this.store.setLoc(p.acc, 'cargo', p.cargo); this.store.setLoc(p.acc, 'safe', p.safe); this.store.setLoc(p.acc, 'ammo', p.ammo); this.store.transfer(p.acc, def, loc, 'storage', n); });
+        p.cargo = this.store.get(p.acc, 'cargo'); p.safe = this.store.get(p.acc, 'safe'); p.ammo = this.store.get(p.acc, 'ammo');
+        out.push(`${itemName(def)}×${n}`);
+      }
+    }
+    return out;
   }
 
   /** 宇宙に捨てる（残骸コンテナになって、だれでも拾える） */

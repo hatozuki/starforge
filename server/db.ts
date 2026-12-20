@@ -397,12 +397,22 @@ export class Store {
     return this.tx(() => {
       const from = this.activeSet(acc);
       const target = this.sets(acc).find(x => x.i === to)?.equip ?? {};
-      for (const [slot, d] of Object.entries(cur)) if (d) this.move(acc, d, 'equip:' + slot, 'set:' + from, 1, 'set-store');
+      // 今付けている部品をしまう。記録（equip:枠）と実際に付いている物がずれていても止まらないよう、そろえながらしまう
+      //  - 合っている物 → セットへ　- 記録にだけある物 → 物資保管倉庫へ（なくさない）　- 付いているのに記録にない物 → セットへ記録し直す
+      const want = new Map(Object.entries(cur).filter(([, d]) => d).map(([s, d]) => ['equip:' + s, d as string]));
+      for (const r of this.db.prepare("SELECT def, qty, loc FROM items WHERE account_id=? AND loc LIKE 'equip:%'").all(acc) as { def: string; qty: number; loc: string }[]) {
+        if (want.get(r.loc) === r.def) { this.move(acc, r.def, r.loc, 'set:' + from, 1, 'set-store'); if (r.qty > 1) this.move(acc, r.def, r.loc, 'storage', r.qty - 1, 'set-fix'); want.delete(r.loc); }
+        else this.move(acc, r.def, r.loc, 'storage', r.qty, 'set-fix');
+      }
+      for (const [loc, d] of want) this.add(acc, d, 'set:' + from, 1, 'set-fix', loc);
       this.db.prepare(`INSERT INTO ship_sets(account_id,idx,name,equip) VALUES(?,?,?,?) ON CONFLICT(account_id,idx) DO UPDATE SET equip=excluded.equip`).run(acc, from, `セット${from + 1}`, JSON.stringify(cur));
-      for (const [slot, d] of Object.entries(target)) if (d) this.move(acc, d, 'set:' + to, 'equip:' + slot, 1, 'set-load');
+      // 乗り換え先: セットにしまってある物だけ付ける（記録にあるのに無い物は付けない・記録に無い残り物は倉庫へ）
+      const have = this.get(acc, 'set:' + to), eq: Equip = {};
+      for (const [slot, d] of Object.entries(target)) if (d && (have[d] ?? 0) > 0) { this.move(acc, d, 'set:' + to, 'equip:' + slot, 1, 'set-load'); have[d]--; (eq as Record<string, string>)[slot] = d; }
+      for (const [d, q] of Object.entries(have)) if (q > 0) this.move(acc, d, 'set:' + to, 'storage', q, 'set-fix');
       this.db.prepare(`INSERT INTO ship_sets(account_id,idx,name,equip) VALUES(?,?,?,'{}') ON CONFLICT(account_id,idx) DO UPDATE SET equip='{}'`).run(acc, to, `セット${to + 1}`);
       this.db.prepare('UPDATE accounts SET active_set=? WHERE id=?').run(to, acc);
-      return target;
+      return eq;
     });
   }
   /** 倉庫の中身を丸ごと書き換える（セットの呼び出しで部品を出し入れしたとき） */

@@ -46,7 +46,8 @@ class Preview extends Phaser.Scene {
     this.flame = this.add.image(0, 0, 'flame').setDepth(3.9).setBlendMode(Phaser.BlendModes.ADD).setOrigin(1, 0.5).setScale(0.5);
     this.ship = this.add.image(0, 0, `frame_${this.color}`).setDepth(4).setScale(0.5);
     this.foe = this.add.graphics().setDepth(4);   // 的（敵機）: 毎フレーム描く
-    this.ready = true; scene = this; if (location.hostname === 'localhost') (window as any).__pv = this;   // 確認用 this.color = pending.color; this.setPart(pending.id);
+    this.ready = true; scene = this; this.color = pending.color; this.setPart(pending.id);
+    if (location.hostname === 'localhost') (window as any).__pv = this;   // 確認用
   }
   /** 見せる部品を変える（最初からやり直し） */
   setPart(id: string) {
