@@ -36,7 +36,7 @@ export interface SDrop { t: 'drop'; id: number; items: Cargo; }
 export interface SBox { t: 'box'; id: number; items: Cargo; /** 自分の保管箱か（ほかの人のチェストは持っていくだけ） */ mine?: 0 | 1; }
 export interface YouState {
   /** 撃墜された時のロストボックス [x, y, 消えるまでの秒(-1=ダンジョンのリセットまで), ダンジョン番号] */ lost?: [number, number, number, number];
-  x: number; y: number; vx: number; vy: number; a: number; en: number; fuel: number; bp?: number; hp: number;
+  x: number; y: number; vx: number; vy: number; a: number; en: number; fuel: number; bp?: number; /** ブーストを使い切って回復待ち */ lk?: number; hp: number;
   alive: 0 | 1; rs: number; safe: 0 | 1; docked: 0 | 1; /** 放置中で無敵 */ afk?: 0 | 1; /** ミシックの進化段階 1〜3 */ stg?: number; /** シールド [残り, 最大, 割れている, 回復まで秒] */ sh?: [number, number, 0 | 1, number]; inv: number; cb: number; stun: number; /** 武器ボタンごとの残りの待ち時間(秒) */ wcd: number[];
   /** まとめて回収できる物が近くにある */ lt?: number;
   /** ワープをためている残り秒 */ wc?: number;

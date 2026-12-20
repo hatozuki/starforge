@@ -1,5 +1,6 @@
 // ゲームルールの自動テスト: npm test
-import { collide } from '../shared/physics';
+import { collide, stepShip } from '../shared/physics';
+import { SHIP } from '../shared/constants';
 import assert from 'node:assert/strict';
 import { rmSync } from 'node:fs';
 import { Store } from '../server/db';
@@ -188,6 +189,18 @@ wipe(A);
   const dropped = [...w.space.wrecks.values()].find(x => x.cargo.emp === 1); assert.ok(dropped && !A.cargo.emp); ok('いらない物は宇宙に捨てられる（残骸になり誰でも拾える）');
   assert.ok(dropped!.expire - Date.now() > 590_000); ok('プレイヤーが落とした物は10分で消える');
   w.space.wrecks.delete(dropped!.id); }
+
+// --- ブーストのオーバーヒート ---
+{ const stt = shipStats({ booster: 'booster_std' } as any, 1), env = { w: 1e7, h: 1e7, walls: [], st: stt, burnFuel: false, stunned: false };
+  const s: any = { x: 5e6, y: 5e6, vx: 0, vy: 0, a: 0, en: SHIP.energy, bst: 0, fuel: 100 };
+  assert.equal(SHIP.energy, 200); ok('ブーストのエネルギーの最大は200');
+  let t = 0; while (s.en > 0 && t < 30) { stepShip(s, { s: 0, mx: 1, my: 0, a: 0, w: 0, b: 1 } as any, 1 / 30, env as any); t += 1 / 30; }
+  assert.ok(s.lk, '使い切っても止まらない'); assert.ok(t > 4, `すぐ尽きる ${t}`);
+  stepShip(s, { s: 0, mx: 1, my: 0, a: 0, w: 0, b: 1 } as any, 1 / 30, env as any); assert.equal(s.bst, 0); ok('使い切ると、ブーストを押しても使えない');
+  for (let k = 0; k < 30 * 5; k++) stepShip(s, { s: 0, mx: 1, my: 0, a: 0, w: 0, b: 1 } as any, 1 / 30, env as any);
+  assert.equal(s.bst, 0); assert.ok(s.lk && s.en > 50); ok('回復中（満タン前）は押し続けてもブーストできない');
+  for (let k = 0; k < 30 * 12 && s.lk; k++) stepShip(s, { s: 0, mx: 1, my: 0, a: 0, w: 0, b: 1 } as any, 1 / 30, env as any);
+  assert.ok(!s.lk); stepShip(s, { s: 0, mx: 1, my: 0, a: 0, w: 0, b: 1 } as any, 1 / 30, env as any); assert.equal(s.bst, 1); ok('満タンに戻るとまたブーストできる'); }
 
 // --- ハザードの保管箱 ---
 { let bx = st.x + 9000, by = st.y + 3000; while (propsNear(bx - 90, by, 200).some(o => o.kind < 2 && Math.hypot(o.x - bx + 90, o.y - by) < o.r + 120) || propsNear(bx + 2000, by, 200).some(o => o.kind < 2 && Math.hypot(o.x - bx - 1910, o.y - by) < o.r + 120)) by += 150; place(A, bx, by); A.a = 0; A.combat = 0; w.space.enemies.clear();

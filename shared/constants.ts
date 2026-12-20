@@ -16,7 +16,7 @@ export const STAMPS = [['★', 'お気に入り'], ['◆', '資源'], ['☠', '�
 export const MAX_STAMPS = 100;
 /** p = 色ごとのピン [x, y]（なければ null）、s = スタンプ [種類, x, y] */
 export interface Marks { p: ([number, number] | null)[]; s: [number, number, number][] }
-export const SHIP = { radius: 18, energy: 100, energyRegen: 18, accel: 5, drag: 2.2 };
+export const SHIP = { radius: 18, energy: 200, energyRegen: 18, accel: 5, drag: 2.2 };
 export const BULLET_RADIUS = 4;
 export const INTERACT_RADIUS = 260;       // ダンジョン入口・出口・宝箱に触れる距離
 export const COMBAT_FLAG_SEC = 15;      // PvP後に倉庫・取引が使えない時間

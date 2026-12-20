@@ -359,7 +359,7 @@ function onSnap(s: SSnap) {
   lastFac = y.fac;
   if (chestIsBox() && !y.near.startsWith('box:')) closeChest();
   if (chestIsDrop() && y.near !== `drop:${S.drop?.id}`) closeChest();                           // ドロップ品から離れたら閉じる                              // 保管箱から離れたら閉じる
-  Object.assign(me, { x: y.x, y: y.y, vx: y.vx, vy: y.vy, en: y.en, fuel: y.fuel, a: y.a, bp: y.bp ?? 0 });
+  Object.assign(me, { x: y.x, y: y.y, vx: y.vx, vy: y.vy, en: y.en, fuel: y.fuel, a: y.a, bp: y.bp ?? 0, lk: y.lk ?? 0 });
   while (pending.length && pending[0].s <= s.ack) pending.shift();
   if (y.alive) { const env = moveEnv(); for (const i of pending) stepShip(me, i, DT, env); }
   if (havePred && y.alive && prevAlive) {
@@ -1437,7 +1437,7 @@ setInterval(() => {
       $('#shTxt').textContent = sh[2] ? `破損 あと${sh[3]}秒` : sh[0] < sh[1] && sh[3] ? `回復まで${sh[3]}秒` : '';
     }
   }
-  $('#en').style.width = `${me.en}%`; $('#fu').style.width = `${me.fuel}%`;
+  { const eb = $('#en'); eb.style.width = `${me.en / SHIP.energy * 100}%`; eb.classList.toggle('lock', !!me.lk); } $('#fu').style.width = `${me.fuel}%`;
   $('#fu').style.background = me.fuel < 20 ? '#ff5d5d' : '#ffb547';
   $('#cw').textContent = `${kg(y.cargo).toFixed(1)}/${st.cargoCap}kg`;
   $('#spd').textContent = `速度 ${Math.round(st.speed)}${me.fuel <= 0 ? '（燃料切れ）' : ''}`;

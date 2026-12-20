@@ -314,7 +314,7 @@ export class World {
     const st = STATIONS.find(s => s.id === p.home) ?? STATIONS[0];
     if (p.room !== this.space) this.moveTo(p, this.space, st.x, st.y);
     const a = R() * Math.PI * 2, r = 200 + R() * 200;
-    Object.assign(p, { x: st.x + Math.cos(a) * r, y: st.y + Math.sin(a) * r, vx: 0, vy: 0, hp: p.st.hp, en: SHIP.energy, alive: true, rs: 0, fuel: p.fuelLoad, stun: 0, inv: 3, sh: undefined, shBroke: false });
+    Object.assign(p, { x: st.x + Math.cos(a) * r, y: st.y + Math.sin(a) * r, vx: 0, vy: 0, hp: p.st.hp, en: SHIP.energy, lk: 0, alive: true, rs: 0, fuel: p.fuelLoad, stun: 0, inv: 3, sh: undefined, shBroke: false });
   }
 
   // ======================= その場の行動 =======================
@@ -1251,6 +1251,7 @@ export class World {
     const stop = () => { p.warpT = 0; this.near(room, p, { k: 'wch', id: p.id, t: 0 }); };
     if (press) {
       if (p.warpT) stop();
+      else if (p.lk) this.toast(p, 'ブーストを使い切ったので、満タンに戻るまでワープできません', false);
       else if (p.warpCd <= 0 && p.en >= WARP_COST && p.stun <= 0 && p.fuel > 0 && !p.docked) { p.warpT = p.st.warpCharge || 2; p.warpEnd = Date.now() + p.warpT * 1000; this.near(room, p, { k: 'wch', id: p.id, t: Math.round(p.warpT * 100) / 100, d: Math.round(p.st.warp) }); }
       else if (p.en < WARP_COST) this.toast(p, `ワープのエネルギーが足りません（${WARP_COST}必要）`, false);
     }
@@ -1268,7 +1269,7 @@ export class World {
     p.wSent = undefined; p.wTx = p.wTy = undefined;
     const d = warpDest(p.x, p.y, aim.a, dist, { w: L.w, h: L.h, walls: L.walls, rocks: room === this.space ? propsNear(mx, my, dist / 2 + 300).filter(o => o.kind === 0) : undefined });
     const x0 = Math.round(p.x), y0 = Math.round(p.y);
-    p.warpT = 0; p.warpCd = WARP_CD; p.en = Math.max(0, p.en - WARP_COST);
+    p.warpT = 0; p.warpCd = WARP_CD; p.en = Math.max(0, p.en - WARP_COST); if (p.en <= 0) p.lk = 1;
     p.x = d.x; p.y = d.y; p.vx *= 0.3; p.vy *= 0.3;
     const ev = { k: 'tp' as const, id: p.id, x: x0, y: y0, x2: Math.round(d.x), y2: Math.round(d.y) };
     for (const q of room.players) if (d2(q, { x: x0, y: y0 }) < (AOI + 300) ** 2 || d2(q, d) < (AOI + 300) ** 2) q.ev.push(ev);   // 出た所・着いた所の近くの人へ
@@ -2150,7 +2151,7 @@ export class World {
         p.knownP = seenP;
         const m = room.match;
         const you: YouState = {
-          x: +p.x.toFixed(2), y: +p.y.toFixed(2), vx: +p.vx.toFixed(2), vy: +p.vy.toFixed(2), a: +p.a.toFixed(3), en: +p.en.toFixed(2), fuel: +p.fuel.toFixed(2), bp: p.bp ? 1 : 0,
+          x: +p.x.toFixed(2), y: +p.y.toFixed(2), vx: +p.vx.toFixed(2), vy: +p.vy.toFixed(2), a: +p.a.toFixed(3), en: +p.en.toFixed(2), fuel: +p.fuel.toFixed(2), bp: p.bp ? 1 : 0, lk: p.lk ? 1 : 0,
           hp: Math.ceil(p.hp), alive: p.alive ? 1 : 0, rs: +p.rs.toFixed(1), safe: room === this.space && safeAt(p.x, p.y) ? 1 : 0,
           docked: p.docked ? 1 : 0, afk: afk(p) ? 1 : 0, stg: isMythic(p.skin) ? stageOf(p.streak ?? 0) : 1,
           sh: [Math.ceil(Math.min(p.sh ?? p.st.shield, p.st.shield)), p.st.shield, p.shBroke ? 1 : 0, p.sh === undefined ? 0 : Math.max(0, Math.ceil(SHIELD_REGEN_SEC - (Date.now() - (p.hitAt ?? 0)) / 1000))], inv: +p.inv.toFixed(1), cb: +fightLeft(p).toFixed(1), stun: +p.stun.toFixed(1), wcd: weaponGroups(p.equip).map(g => +Math.max(...g.slots.map(s => p.wcd[s] ?? 0)).toFixed(1)),

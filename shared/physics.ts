@@ -1,7 +1,7 @@
 import { SHIP } from './constants';
 import type { ShipStats } from './defs';
 
-export interface ShipState { x: number; y: number; vx: number; vy: number; a: number; en: number; bst: number; fuel: number; /** ブーストを押していたか（ブリンクは押した瞬間だけ） */ bp?: number; }
+export interface ShipState { x: number; y: number; vx: number; vy: number; a: number; en: number; bst: number; fuel: number; /** ブーストを押していたか（ブリンクは押した瞬間だけ） */ bp?: number; /** ブーストを使い切って、満タンに戻るまで使えない(1) */ lk?: number; }
 /** ブリンクドライブで1回飛び出すのに使うエネルギー */
 export const DASH_COST = 40;
 /** ロケットブースターの押した瞬間の加速に使うエネルギー */
@@ -74,8 +74,11 @@ export function stepShip(s: ShipState, i: Input, dt: number, env: MoveEnv): bool
   if (len > 1) { mx /= len; my /= len; }
   const moving = len > 0.05;
   const dash = env.st.dash ?? 0;
-  const boosting = !dash && !env.st.warp && !!i.b && s.en > 0 && moving && !env.stunned && s.fuel > 0;
+  const boosting = !dash && !env.st.warp && !!i.b && s.en > 0 && !s.lk && moving && !env.stunned && s.fuel > 0;
   s.en = clamp(s.en + (boosting ? -env.st.drain : SHIP.energyRegen * (env.st.enRegen ?? 1)) * dt, 0, SHIP.energy);
+  // 使い切ったら、満タンに戻るまでブーストできない（オーバーヒート）
+  if (boosting && s.en <= 0) s.lk = 1;
+  if (s.lk && s.en >= SHIP.energy) s.lk = 0;
   s.bst = boosting ? 1 : 0;
   // ブリンクドライブ: 押した瞬間だけ、進んでいる方向へ一気に飛び出す（あとは普通に減速する）
   let dashed = false;
@@ -83,9 +86,10 @@ export function stepShip(s: ShipState, i: Input, dt: number, env: MoveEnv): bool
   if (dash || kick) {
     const press = !!i.b && !s.bp; s.bp = i.b ? 1 : 0;
     const cost = dash ? env.st.dashCost ?? DASH_COST : KICK_COST;
-    if (press && moving && !env.stunned && s.fuel > 0 && s.en >= cost) {
+    if (press && moving && !env.stunned && s.fuel > 0 && !s.lk && s.en >= cost) {
       const l = Math.max(len, 1e-6), v = dash || Math.max(kick, Math.hypot(s.vx, s.vy));
       s.vx = (mx / l) * v; s.vy = (my / l) * v; s.en -= cost; s.bst = 1; dashed = true;
+      if (s.en < Math.min(cost, 1)) s.lk = 1;
     }
   }
   if (env.burnFuel && moving) s.fuel = clamp(s.fuel - (boosting ? 0.64 : 0.16) * dt / (env.st.fuelEff ?? 1), 0, 100);   // 移動で約10分・ブーストで約2分半もつ
