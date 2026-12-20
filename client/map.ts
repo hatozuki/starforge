@@ -183,7 +183,7 @@ function paint(m: Me) {
     } }
   // ほかのプレイヤー（1分ごとの位置。古いほど薄い線でたどれる）
   if (filters.players) for (const [acc, name, color, hist] of S.pings) {
-    if (acc === S.myAcc || acc === S.top?.acc || !hist.length) continue;   // 1位は王冠で今の位置だけ出す
+    if (acc === S.myAcc || acc === S.top?.acc || acc === S.coop?.acc || !hist.length) continue;   // 1位は王冠・協力者は今の位置だけ出す
     const col = COLOR_HEX[color] ?? '#7fd4ff', ageNow = hist[0][3] + Math.floor((Date.now() - S.pingsAt) / 60_000);
     g.strokeStyle = col; g.lineWidth = 1.5;
     for (let i = hist.length - 1; i > 0; i--) {
@@ -198,6 +198,17 @@ function paint(m: Me) {
     const t = `${name}　${ageNow <= 0 ? 'たった今' : ageNow + '分前'}${hist[0][2] === 'dungeon' ? '（ダンジョン内）' : ''}`;
     g.strokeText(t, x + 9, y + 4); g.fillStyle = '#e6eef8'; g.fillText(t, x + 9, y + 4); g.globalAlpha = 1;
   }
+  // 協力者（いつでも今の位置が見える。絞り込みに関係なく出す）
+  { const c = S.coop;
+    if (c && c.place !== 'arena' && (c.x || c.y)) {
+      const [x, y] = W2S(c.x, c.y), t = performance.now() / 260, col = '#7dffb0';
+      g.strokeStyle = `rgba(125,255,176,${0.45 + 0.4 * Math.sin(t)})`; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 12 + 4 * Math.sin(t), 0, 7); g.stroke();
+      g.globalAlpha = c.on ? 1 : 0.55; g.fillStyle = col; g.beginPath(); g.moveTo(x, y - 8); g.lineTo(x + 7, y); g.lineTo(x, y + 8); g.lineTo(x - 7, y); g.closePath(); g.fill(); g.strokeStyle = '#06210f'; g.lineWidth = 1.5; g.stroke();
+      const lb = `🤝 ${c.name}${c.place === 'dungeon' ? '（ダンジョンの中）' : c.place === 'down' ? '（撃墜中）' : c.on ? '' : '（ログアウト中・最後の位置）'}`;
+      g.font = 'bold 12px sans-serif'; g.textAlign = 'center'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.85)'; g.strokeText(lb, x, y - 18); g.fillStyle = col; g.fillText(lb, x, y - 18); g.globalAlpha = 1;
+      const m2 = getMe(), [ax, ay] = W2S(m2.x, m2.y);   // 自分から協力者への細い線
+      g.strokeStyle = 'rgba(125,255,176,.35)'; g.lineWidth = 1; g.setLineDash([3, 5]); g.beginPath(); g.moveTo(ax, ay); g.lineTo(x, y); g.stroke(); g.setLineDash([]);
+    } }
   // ランキング1位（いつでも今の位置が見える）
   if (S.top && S.top.acc !== S.myAcc) {
     const [x, y] = W2S(S.top.x, S.top.y), t = performance.now() / 300;
@@ -274,8 +285,9 @@ function pickAt(px: number, py: number): Sel {
   if (filters.dungeon) for (const d of DUNGEONS) { const f = S.found.get(d.id); if (!f || (!filters.cleared && f.c)) continue; const q = (d.x - x) ** 2 + (d.y - y) ** 2; if (q < bd) { bd = q; best = { x: d.x, y: d.y, title: `${DUNGEON_LABEL[d.kind]} Lv${d.level}`, sub: (clearedText(d.id) ? `✓ ${clearedText(d.id)}。` : '') + (f.c ? `自分の攻略 ${f.c}回` : f.e ? '入ったことがある' : '発見済み（まだ入っていない）'), color: KIND_COLOR[d.kind], kind: d.kind, lv: d.level }; } }
   if (filters.station) for (const f of FACILITIES) { const q = (f.x - x) ** 2 + (f.y - y) ** 2; if (q < Math.max(bd, (f.r * 1.1) ** 2) && f.r * cam.sc > 2.5) { bd = q; best = { x: f.x, y: f.y, title: FAC_LABEL[f.kind], sub: `${FAC_DESC[f.kind]}。円の中に入ると使えます`, color: '#' + FAC_COLOR[f.kind].toString(16).padStart(6, '0'), kind: 'point' }; } }
   if (S.top && S.top.acc !== S.myAcc) { const q = (S.top.x - x) ** 2 + (S.top.y - y) ** 2; if (q < bd) { bd = q; best = { x: S.top.x, y: S.top.y, title: `👑 ランキング1位 ${S.top.name}`, sub: `強さ ${S.top.rating}pt。1位の位置はいつでも全員に見えます。倒すと多くのポイントがもらえます`, color: '#ffd36a', kind: 'point' }; } }
+  if (S.coop && S.coop.place !== 'arena' && (S.coop.x || S.coop.y)) { const c = S.coop, q = (c.x - x) ** 2 + (c.y - y) ** 2; if (q < bd) { bd = q; best = { x: c.x, y: c.y, title: `🤝 協力中 ${c.name}`, sub: c.on ? `いまの位置（${c.place === 'dungeon' ? 'ダンジョンの中' : c.place === 'safe' ? 'セーフティエリア' : c.place === 'down' ? '撃墜中' : 'ハザードエリア'}）` : 'ログアウト中（最後の位置）', color: '#7dffb0', kind: 'point' }; } }
   if (filters.players) for (const [acc, name, color, hist] of S.pings) {
-    if (acc === S.myAcc || !hist.length) continue;
+    if (acc === S.myAcc || acc === S.coop?.acc || !hist.length) continue;
     const [px2, py2, place, age] = hist[0], q = (px2 - x) ** 2 + (py2 - y) ** 2;
     if (q < bd) { bd = q; best = { x: px2, y: py2, title: name, sub: `${age <= 0 ? 'たった今' : age + '分前'}の位置${place === 'dungeon' ? '（ダンジョンの中）' : place === 'safe' ? '（セーフティエリア）' : '（ハザードエリア）'}。位置は1分ごとに更新`, color: COLOR_HEX[color] ?? '#7fd4ff', kind: 'point' }; }
   }

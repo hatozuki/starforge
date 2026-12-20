@@ -11,7 +11,7 @@ export interface CAcct { t: 'acct'; k: 'status' | 'register' | 'passwd' | 'logou
 export interface CInput { t: 'in'; s: number; mx: number; my: number; a: number; w: number; b: 0 | 1; }
 /** その場での行動: ダンジョンに入る/出る、宝箱を開ける、積荷を安全保持欄へ出し入れ */
 /** その場での行動。equip/unequip/move/drop は持ち物欄の操作（どこでも。倉庫が関わる move は拠点の中だけ） */
-export interface CAct { t: 'act'; k: 'enter' | 'exit' | 'open' | 'protect' | 'unprotect' | 'equip' | 'unequip' | 'move' | 'drop' | 'placeBox' | 'openBox' | 'packBox' | 'openDrop' | 'takeAll' | 'lootAll' | 'use' | 'marks' | 'skin' | 'pet' | 'petName' | 'petDeco' | 'pemote' | 'rename'; /** petDeco: 飾り */ deco?: unknown; id?: number; /** petName: ペットの名前 */ name?: string; marks?: Marks; def?: string; slot?: string; from?: string; to?: string; n?: number; }
+export interface CAct { t: 'act'; k: 'enter' | 'exit' | 'open' | 'protect' | 'unprotect' | 'equip' | 'unequip' | 'move' | 'drop' | 'placeBox' | 'openBox' | 'packBox' | 'openDrop' | 'takeAll' | 'lootAll' | 'use' | 'marks' | 'skin' | 'pet' | 'petName' | 'petDeco' | 'pemote' | 'rename' | 'coopReq' | 'coopAns' | 'coopEnd'; /** 協力: 相手のアカウント・承認するか */ acc?: number; yes?: boolean; /** petDeco: 飾り */ deco?: unknown; id?: number; /** petName: ペットの名前 */ name?: string; marks?: Marks; def?: string; slot?: string; from?: string; to?: string; n?: number; }
 /** 拠点での操作（入庫できる場所にいるときだけ） */
 export interface CStation {
   t: 'st'; k: 'equip' | 'unequip' | 'craft' | 'sell' | 'buy' | 'list' | 'buyl' | 'cancel' | 'market' | 'queue' | 'unqueue' | 'code' | 'move' | 'fuel' | 'depositAll' | 'restock' | 'loadSet' | 'nameSet' | 'buyCos';
@@ -111,6 +111,11 @@ export interface SRank { t: 'rank'; week: string; endsAt: number; list: RankRow[
 export interface SPings { t: 'pings'; list: [number, string, string, [number, number, string, number][]][] }
 /** いまサーバーにいるプレイヤー。[アカウント, 名前, 色, 場所(safe/hazard/dungeon/arena/down), 今週の強さ] */
 /** [アカウント, 名前, 色, 場所, レート, レベル] */
+/** 協力の申請が届いた */
+export interface SCoopAsk { t: 'coopAsk'; acc: number; name: string; lv: number; color: string }
+/** 協力の状態（相手・終わる時刻・今の位置。place: space/safe/hazard/dungeon/arena/down/off）。id = 同じ部屋にいる時の機体の番号 */
+export interface CoopState { acc: number; name: string; color: string; lv: number; until: number; on: boolean; x: number; y: number; place: string; id: number }
+export interface SCoop { t: 'coop'; c: CoopState | null }
 export interface SOnline { t: 'online'; list: [number, string, string, string, number, number, string?][] }
 /** 口座の状態。loginId が無ければID・パスワード未登録。sessions = ログインしている端末の数 */
 export interface SAcct { t: 'acct'; loginId: string | null; sessions: number; ok?: boolean; m?: string; k?: string }
@@ -139,4 +144,4 @@ export interface SAlert { t: 'alert'; list: { at: number; m: string }[] }
 export interface SDmLog { t: 'dmlog'; list: DmRow[] }
 export interface SPong { t: 'pong'; c: number; s: number; }
 export interface SErr { t: 'err'; m: string; }
-export type ServerMsg = SWelcome | SRoom | SProf | SBox | SDrop | SFix | SFixErr | SRenamed | SSnap | SMarket | SToast | SMade | SRank | SPings | STop | SOnline | SAcct | SCode | SMap | SPong | SChatLog | SDm | SDmLog | SAlert | STyping | SErr;
+export type ServerMsg = SWelcome | SRoom | SProf | SBox | SDrop | SFix | SFixErr | SRenamed | SSnap | SMarket | SToast | SMade | SRank | SPings | STop | SOnline | SAcct | SCode | SMap | SPong | SChatLog | SDm | SDmLog | SAlert | STyping | SCoopAsk | SCoop | SErr;

@@ -36,7 +36,8 @@ import { refreshGrowth, closeSettings, go as goSettings, openSettings, settingsO
 import { showMade } from './reveal';
 import { checkUpdate, setupUpdate, show as showUpdate } from './update';
 import { onAcct, renderAccount, setOpenAcct, setupAccount, takeLogin, takeReg } from './account';
-import { closeOnline, onlineOpen, renderOnline, setupOnline } from './online';
+import { closeOnline, coopAsk, onCoop, onlineOpen, renderOnline, setupOnline } from './online';
+setInterval(() => { if (S.coop) onCoop(); }, 1000);
 import { closeRank, openRank, rankOpen, renderRank, setupRank } from './rankui';
 import { setupTouchScroll } from './scroll';
 import { applyLayout, layoutEditing, setupLayout, stickRest } from './layout';
@@ -290,6 +291,8 @@ function onMsg(m: ServerMsg) {
     case 'pings': S.pings = m.list; S.pingsAt = Date.now(); drawMap(); break;
     case 'top': S.top = m.p; break;
     case 'online': S.online = m.list; renderOnline(); chatOnline(); break;
+    case 'coopAsk': coopAsk(m.acc, m.name, m.lv, m.color); break;
+    case 'coop': { const was = S.coop?.acc; S.coop = m.c; if (was !== m.c?.acc) renderOnline(); onCoop(); drawMap(); break; }
     case 'acct': if (m.k === 'changeId') fixAcct(m.ok !== false, m.m ?? ''); onAcct(m, () => { store.set('sf_token', ''); try { localStorage.removeItem('sf_lid'); } catch { /* なし */ } setTimeout(() => location.reload(), 900); }); break;
     case 'rank': S.rank = m; renderRank(); break;
     case 'toast': feed(m.m, m.ok ? 'ok' : 'bad'); if (!m.m.startsWith('製作')) sfx(m.ok ? (m.m.includes('クレジット') ? 'coin' : 'ui_ok') : 'ui_error');   // 製作は演出の方で鳴らす
@@ -1215,7 +1218,7 @@ class Space extends Phaser.Scene {
         const fl = Number(eb[6]) | 0, boost = !!(fl & 1), idle = !!(fl & 2), stage = ((fl >> 2) & 3) || 1, vis = fl & 32 ? cloakVis(x, yy) : 1;   // ビット: 1=ブースト 2=放置中 4・8=ミシックの進化段階 32=透明化中（拠点の中心から離れるほど薄く）
         if (mv && vis > 0.3) this.fx.trail(x - Math.cos(v.spr.rotation) * 26, yy - Math.sin(v.spr.rotation) * 26, HEX[pmeta.get(id)?.color ?? 'blue'] ?? 0x7fd4ff, 1, boost);
         v.spr.setAlpha(idle ? 0.55 : 1); v.label!.setAlpha(vis); v.ring!.setAlpha(vis); v.bar?.setAlpha(vis);
-        { const pm = pmeta.get(id); v.label!.setText(`${pm?.dev ?? 'PC'}｜Lv${pm?.lv ?? 1} ${pm?.name ?? ''}` + (idle ? '  [放置中・無敵]' : '')); if (pm) { const tk = pm.shiny && pm.skin >= 0 ? skinKeyShiny(this, pm.skin) : skinKey(this, pm.skin, pm.color); if (v.spr.texture.key !== tk) v.spr.setTexture(tk); const fk = pm.skin + (pm.shiny ? 1000 : 0); if (v.fxSkin !== fk) { v.fx?.destroy(); v.fx = makeSkinFx(this, pm.skin, pm.shiny); v.fxSkin = fk; v.spr.clearTint(); } if (vis >= 0.5) v.fx?.update(x, yy, v.spr.rotation, mv, dt, v.spr, stage);
+        { const pm = pmeta.get(id); v.label!.setText((S.coop?.id === id ? '🤝 ' : '') + `${pm?.dev ?? 'PC'}｜Lv${pm?.lv ?? 1} ${pm?.name ?? ''}` + (idle ? '  [放置中・無敵]' : '')); if (pm) { const tk = pm.shiny && pm.skin >= 0 ? skinKeyShiny(this, pm.skin) : skinKey(this, pm.skin, pm.color); if (v.spr.texture.key !== tk) v.spr.setTexture(tk); const fk = pm.skin + (pm.shiny ? 1000 : 0); if (v.fxSkin !== fk) { v.fx?.destroy(); v.fx = makeSkinFx(this, pm.skin, pm.shiny); v.fxSkin = fk; v.spr.clearTint(); } if (vis >= 0.5) v.fx?.update(x, yy, v.spr.rotation, mv, dt, v.spr, stage);
           if ((v.pet?.id ?? -1) !== pm.pet) { v.pet?.destroy(); v.pet = pm.pet >= 0 ? makePet(this, pm.pet) : null; }
           v.pet?.setName(pm.petNick ?? ''); v.pet?.setDeco(pm.petDeco ?? []);
           v.pet?.update(dt, x, yy, v.spr.rotation, mv, vis * (idle ? 0.55 : 1)); } }
@@ -1225,7 +1228,7 @@ class Space extends Phaser.Scene {
           if (gear || fl & (64 | 128 | 256 | 512)) this.gfx.draw({ id, x, y: yy, a: v.spr.rotation, gear, flags: fl, moving: mv, boost, alpha: vis * (idle ? 0.55 : 1), tex: v.spr.texture.key }, dt);
           if (fl & 256) v.spr.setAlpha(v.spr.alpha * (0.4 + 0.4 * ((performance.now() / 60 | 0) % 2))); }   // フェイズダッシュの無敵: 点滅
         const team = eb[8] as number;
-        tcol(v.label!.setPosition(x, yy - 46).setScale(RES / cam.zoom), team ? (team === S.team ? '#7fd4ff' : '#ff8a8a') : '#ffffff');
+        tcol(v.label!.setPosition(x, yy - 46).setScale(RES / cam.zoom), team ? (team === S.team ? '#7fd4ff' : '#ff8a8a') : S.coop?.id === id ? '#7dffb0' : '#ffffff');
         drawBarrier(v.ring!, x, yy, v.spr.rotation, Number(eb[7]) || 0);
       }
       if (v.bar) {
@@ -1591,6 +1594,17 @@ setInterval(() => {
       rc.save(); rc.translate(x, yy); rc.globalAlpha = blink;
       if (out) { rc.rotate(ang); rc.fillStyle = '#ff5d5d'; rc.beginPath(); rc.moveTo(9, 0); rc.lineTo(-5, -7); rc.lineTo(-2, 0); rc.lineTo(-5, 7); rc.closePath(); rc.fill(); }
       else { rc.fillStyle = '#ff5d5d'; rc.fillRect(-5, -5, 10, 10); rc.strokeStyle = '#2a0808'; rc.lineWidth = 1.5; rc.strokeRect(-5, -5, 10, 10); rc.beginPath(); rc.moveTo(-5, -5); rc.lineTo(5, 5); rc.moveTo(5, -5); rc.lineTo(-5, 5); rc.stroke(); }
+      rc.restore();
+    }
+    // 協力者: 範囲内なら緑のひし形、範囲外なら端に緑の矢印（0.5秒ごとの位置。同じ場所にいれば画面の機体の位置）
+    if (S.coop && S.coop.place !== 'arena' && (S.coop.x || S.coop.y)) {
+      const live = S.coop.id ? snaps[snaps.length - 1]?.ents.get(S.coop.id) : undefined;
+      const wx = live ? live[2] as number : S.coop.x, wy = live ? live[3] as number : S.coop.y;
+      let [x, yy] = pt(wx, wy); const out = !inR(x, yy), ang = Math.atan2(yy - R, x - R);
+      if (out) { x = R + Math.cos(ang) * (R - 12); yy = R + Math.sin(ang) * (R - 12); }
+      rc.save(); rc.translate(x, yy); rc.globalAlpha = S.coop.on ? 1 : 0.55; rc.fillStyle = '#7dffb0'; rc.strokeStyle = '#06210f'; rc.lineWidth = 1.2;
+      if (out) { rc.rotate(ang); rc.beginPath(); rc.moveTo(10, 0); rc.lineTo(-5, -7); rc.lineTo(-2, 0); rc.lineTo(-5, 7); rc.closePath(); rc.fill(); rc.stroke(); }
+      else { rc.beginPath(); rc.moveTo(0, -6); rc.lineTo(5.5, 0); rc.lineTo(0, 6); rc.lineTo(-5.5, 0); rc.closePath(); rc.fill(); rc.stroke(); rc.strokeStyle = 'rgba(125,255,176,.6)'; rc.beginPath(); rc.arc(0, 0, 9 + 2 * Math.sin(performance.now() / 250), 0, 7); rc.stroke(); }
       rc.restore();
     }
     // ランキング1位: 範囲内なら王冠、範囲外ならミニマップの端に方向を出す（1秒ごとに最新の位置）

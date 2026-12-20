@@ -111,6 +111,8 @@ export class Store {
     try { this.db.exec('ALTER TABLE pets ADD COLUMN nick TEXT'); } catch { /* 追加済み */ }
     try { this.db.exec('ALTER TABLE pets ADD COLUMN deco TEXT'); } catch { /* 追加済み */ }
     try { this.db.exec('ALTER TABLE pets ADD COLUMN aff REAL NOT NULL DEFAULT 0'); } catch { /* 追加済み */ }
+    // 協力関係（1対1）。片方ずつ1行（a=自分 b=相手）。until を過ぎたら終わり。ログアウト・再起動しても続く
+    this.db.exec('CREATE TABLE IF NOT EXISTS coop(a INTEGER PRIMARY KEY, b INTEGER NOT NULL, until INTEGER NOT NULL)');
     this.db.exec('CREATE TABLE IF NOT EXISTS alerts(id INTEGER PRIMARY KEY, account_id INTEGER NOT NULL, at INTEGER NOT NULL, m TEXT NOT NULL)');
     this.db.exec('CREATE TABLE IF NOT EXISTS pemotes(account_id INTEGER NOT NULL, emote INTEGER NOT NULL, got_at INTEGER NOT NULL, PRIMARY KEY(account_id, emote))');
     this.db.exec('CREATE TABLE IF NOT EXISTS accs(account_id INTEGER NOT NULL, acc INTEGER NOT NULL, got_at INTEGER NOT NULL, PRIMARY KEY(account_id, acc))');
@@ -255,6 +257,9 @@ export class Store {
     const th = Store.hash(token); this.db.prepare('DELETE FROM sessions WHERE token_hash=?').run(th);
     this.db.prepare('UPDATE accounts SET token_hash=? WHERE token_hash=?').run('revoked:' + randomBytes(12).toString('hex'), th);
   }
+  coopAll(now = Date.now()): { a: number; b: number; until: number }[] { this.db.prepare('DELETE FROM coop WHERE until<=?').run(now); return this.db.prepare('SELECT a, b, until FROM coop').all() as any[]; }
+  setCoop(a: number, b: number, until: number) { this.tx(() => { this.endCoop(a); this.endCoop(b); const q = this.db.prepare('INSERT INTO coop(a, b, until) VALUES(?,?,?)'); q.run(a, b, until); q.run(b, a, until); }); }
+  endCoop(a: number) { this.db.prepare('DELETE FROM coop WHERE a=? OR b=?').run(a, a); }
   account(id: number) { return this.db.prepare('SELECT * FROM accounts WHERE id=?').get(id) as any; }
   makeTransferCode(acc: number) {
     const code = Array.from(randomBytes(8), b => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join('');
