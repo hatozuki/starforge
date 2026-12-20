@@ -101,10 +101,28 @@ function applyOrientation() {
   document.body.classList.toggle('phone', TOUCH && H <= 520 && !settings.hud.pcui);   // 小さい画面はスマホ用の見た目（設定で PC版の見た目にもできる）
   document.body.classList.toggle('pcui', TOUCH && settings.hud.pcui);
   RES = renderRes();
-  if (game) { game.scale.setZoom(1 / RES); game.scale.resize(Math.round(W * RES), Math.round(H * RES)); scene?.fitZoom(); }
+  if (game) {
+    game.scale.setZoom(1 / RES); game.scale.resize(Math.round(W * RES), Math.round(H * RES));
+    // Phaser は倍率が1倍の時、resize で表示の大きさ（style）を直さず、前の大きさのまま残すことがある。
+    // そうなると絵が画面の一部にしか出ない（下や右が描かれない）ので、ここで必ず画面の大きさに合わせる
+    const cs = game.canvas.style; cs.width = W + 'px'; cs.height = H + 'px';
+    scene?.fitZoom();
+  }
 }
 onSettings(() => { if (renderRes() !== RES) applyOrientation(); });
 addEventListener('resize', () => applyOrientation());
+// 画面の大きさの知らせが遅れたり来なかったりする時（全画面の切り替え中・重い処理の直後など）に、
+// ゲームの絵が古い大きさのまま残って、画面の一部しか描かれないことがある。いくつかの知らせを拾い、さらに定期的に見直す
+visualViewport?.addEventListener('resize', () => applyOrientation());
+document.addEventListener('fullscreenchange', () => { applyOrientation(); setTimeout(applyOrientation, 250); setTimeout(applyOrientation, 800); });
+addEventListener('focus', () => applyOrientation());
+setInterval(() => {
+  if (!game) return;
+  const [w, h] = appSize(), cv = game.canvas;
+  const want = [Math.round(w * RES), Math.round(h * RES)];
+  const cssOff = !!cv && (cv.style.width !== w + 'px' || cv.style.height !== h + 'px');
+  if (game.scale.width !== want[0] || game.scale.height !== want[1] || cssOff) applyOrientation();
+}, 600);
 { let trim = settings.hud.trim, pcui = settings.hud.pcui; onSettings(() => { if (settings.hud.trim !== trim || settings.hud.pcui !== pcui) { trim = settings.hud.trim; pcui = settings.hud.pcui; applyOrientation(); dispatchEvent(new Event('resize')); } }); }   // 端の補正を変えたらすぐ反映
 addEventListener('orientationchange', () => setTimeout(applyOrientation, 200));
 applyOrientation();
