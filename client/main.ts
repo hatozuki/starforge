@@ -63,7 +63,7 @@ export function toApp(x: number, y: number) { return rotated ? { x: y, y: viewSi
  * 描く細かさ（1 = 画面の点1つに1ピクセル）。スマホの細かい画面でぼやけ・ギザギザにならないよう、端末の細かさに合わせて上げる。
  * 重くならないよう、画質の設定で上限を決め（低1・中1.5・高2）、遅くなったら自動で下げる
  */
-let resDrop = 0;
+let resDrop = 0, resizedAt = 0, perfLow = 0, perfHigh = 0, recoverAt = 0, noRecover = false;
 function renderRes() {
   const dpr = Math.max(1, window.devicePixelRatio || 1), cap = { low: 1, mid: 1.5, high: 2, custom: settings.gfx.particles >= 3 ? 2 : 1.5 }[settings.gfx.preset] ?? 1.5;
   return Math.max(1, Math.min(dpr, cap) - resDrop * 0.25);
@@ -103,22 +103,26 @@ function applyOrientation() {
   document.body.classList.toggle('pcui', TOUCH && settings.hud.pcui);
   RES = renderRes();
   if (game) {
-    game.scale.setZoom(1 / RES); game.scale.resize(Math.round(W * RES), Math.round(H * RES));
+    const gw = Math.round(W * RES), gh = Math.round(H * RES), cs = game.canvas.style;
+    if (game.scale.width !== gw || game.scale.height !== gh || game.scale.zoom !== 1 / RES) {   // 大きさ・細かさが同じなら作り直さない（作り直すと一瞬乱れる）
+      game.scale.setZoom(1 / RES); game.scale.resize(gw, gh); scene?.fitZoom(); resizedAt = performance.now();
+    }
     // Phaser は倍率が1倍の時、resize で表示の大きさ（style）を直さず、前の大きさのまま残すことがある。
     // そうなると絵が画面の一部にしか出ない（下や右が描かれない）ので、ここで必ず画面の大きさに合わせる
-    const cs = game.canvas.style; cs.width = W + 'px'; cs.height = H + 'px';
-    scene?.fitZoom();
+    if (cs.width !== W + 'px') cs.width = W + 'px'; if (cs.height !== H + 'px') cs.height = H + 'px';
   }
 }
 onSettings(() => { if (renderRes() !== RES) applyOrientation(); });
 addEventListener('resize', () => applyOrientation());
 // 画面の大きさの知らせが遅れたり来なかったりする時（全画面の切り替え中・重い処理の直後など）に、
 // ゲームの絵が古い大きさのまま残って、画面の一部しか描かれないことがある。いくつかの知らせを拾い、さらに定期的に見直す
-visualViewport?.addEventListener('resize', () => applyOrientation());
-document.addEventListener('fullscreenchange', () => { applyOrientation(); setTimeout(applyOrientation, 250); setTimeout(applyOrientation, 800); });
-addEventListener('focus', () => applyOrientation());
+// スマホは見直さない（文字入力のキーボードやアドレスバーの出し入れで見える範囲が細かく変わり、そのたびに作り直すと絵が乱れ・重くなって画質が下がる）
+if (!TOUCH) {
+  document.addEventListener('fullscreenchange', () => { applyOrientation(); setTimeout(applyOrientation, 250); setTimeout(applyOrientation, 800); });
+  addEventListener('focus', () => applyOrientation());
+}
 setInterval(() => {
-  if (!game) return;
+  if (!game || TOUCH) return;
   const [w, h] = appSize(), cv = game.canvas;
   const want = [Math.round(w * RES), Math.round(h * RES)];
   const cssOff = !!cv && (cv.style.width !== w + 'px' || cv.style.height !== h + 'px');
@@ -1086,7 +1090,14 @@ class Space extends Phaser.Scene {
     this.gfx.begin(dt);
     // 遅い端末: 4秒の平均が目標より遅ければ、描く細かさを1段下げる（ラグを避ける）
     this.perfT += dt; this.perfN++;
-    if (this.perfT >= 4) { const fps = this.perfN / this.perfT, goal = settings.gfx.fps === 30 ? 26 : 45; this.perfT = 0; this.perfN = 0; if (fps < goal && RES > 1 && resDrop < 4) { resDrop++; applyOrientation(); } }
+    if (this.perfT >= 4) {
+      const fps = this.perfN / this.perfT, goal = settings.gfx.fps === 30 ? 26 : 45; this.perfT = 0; this.perfN = 0;
+      // 画面を作り直した直後・裏に回っていた時は数えない。2回続けて遅い時だけ下げ、ずっと余裕があれば少しずつ戻す（一時的な重さで画質が下がったままにならない）
+      if (performance.now() - resizedAt < 3000 || document.hidden) { perfLow = perfHigh = 0; }
+      else if (fps < goal) { perfHigh = 0; if (++perfLow >= 2 && RES > 1 && resDrop < 4) { if (performance.now() - recoverAt < 30_000) noRecover = true; resDrop++; perfLow = 0; applyOrientation(); } }   // 戻してすぐ重くなったら、もう戻さない
+      else if (fps > goal + 10 && resDrop > 0 && !noRecover) { perfLow = 0; if (++perfHigh >= 4) { resDrop--; perfHigh = 0; recoverAt = performance.now(); applyOrientation(); } }
+      else perfLow = perfHigh = 0;
+    }
     pumpInput();   // 描画のたびにも入力を作る（タイマーが遅れても自機がカクつかない）
     corr.x *= Math.pow(0.004, dt); corr.y *= Math.pow(0.004, dt);   // ずれは一瞬で戻さず、約0.2秒かけてなめらかに吸収（ロールバック感をなくす）
     const mx = me.x + corr.x, my = me.y + corr.y, y = S.you;
