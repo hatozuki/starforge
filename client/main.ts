@@ -249,9 +249,12 @@ function connect() {
     if (!wantOnline) return;
     const wait = Math.min(5000, 500 * 2 ** retry++);
     // 無料サーバーは誰もいないと眠っている。/health を開いて起こしながら、つながるまで待つ
-    try { fetch(SERVER_URL.replace(/^ws/, 'http').replace(/\/ws$/, '/health'), { mode: 'no-cors', cache: 'no-store' }).catch(() => {}); } catch { /* 起こせなくても再接続は続ける */ }
+    // 起きているのにデータベースにつながらず始められない時は、その理由を出す
+    try { fetch(SERVER_URL.replace(/^ws/, 'http').replace(/\/ws$/, '/health'), { cache: 'no-store' }).then(r => r.json()).then((h: { booting?: boolean; db?: string; why?: string }) => {
+      if (h?.booting && h.db === 'error' && !game) $('#lstatus').textContent = `サーバーは起きていますが、データを保存しているデータベースにつながらず始められません。自動でつなぎ直しています…（${retry}回目）${h.why ? `\n理由: ${h.why}` : ''}`;
+    }).catch(() => {}); } catch { /* 起こせなくても再接続は続ける */ }
     const msg = game ? `接続が切れました。再接続しています…` : `サーバーを起こしています。しばらく誰もいなかったときは1分ほどかかります…（${retry}回目）`;
-    $('#netmsg').textContent = msg; if (!game) $('#lstatus').textContent = msg;
+    if (game) $('#netmsg').textContent = msg; else $('#lstatus').textContent = msg;   // タイトル画面ではタイトルの文だけ（下にもう1つ薄く重ねない）
     setTimeout(connect, wait);
   };
 }

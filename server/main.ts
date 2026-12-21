@@ -18,9 +18,28 @@ const PUBLIC = resolve(process.env.PUBLIC_DIR ?? join(here, 'public'));   // ビ
 const DATABASE_URL = process.env.DATABASE_URL;
 let persist: Persist | null = null, store: Store;
 if (DATABASE_URL) {
-  persist = new Persist(DATABASE_URL);
-  await persist.init();
-  const snap = await persist.load();
+  // データベース（Neon）につながるまでは、仮の受付だけ開いて「いま何で待っているか」を画面に返す。
+  // つながらなくても落ちずに、間をあけてつなぎ直し続ける（落ちて再起動をくり返すと、画面では原因がわからない）
+  let bootErr = '';
+  const boot = http.createServer((_req, res) => {
+    res.writeHead(503, { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'cache-control': 'no-store' });
+    res.end(JSON.stringify({ booting: true, db: bootErr ? 'error' : 'connecting', why: bootErr }));
+  });
+  boot.on('upgrade', (_req, sock) => sock.destroy());
+  await new Promise<void>(r => boot.listen(PORT, r));
+  let snap: Buffer | null = null;
+  for (let i = 0; ; i++) {
+    try { persist = new Persist(DATABASE_URL); await persist.init(); snap = await persist.load(); break; }
+    catch (e) {
+      const m = String((e as Error)?.message ?? e), code = String((e as { code?: string })?.code ?? '');
+      // 画面に出す理由（パスワードやアドレスは出さない。Neon の「使える時間を使い切った」などはそのまま伝える）
+      bootErr = /quota|exceed|suspend|limit|disabled|billing/i.test(m) ? m.slice(0, 160) : `データベースに接続できません（${code || 'error'}）`;
+      console.error(`データベースに接続できません（${i + 1}回目）`, m);
+      await persist?.close().catch(() => {}); persist = null;
+      await new Promise(r => setTimeout(r, Math.min(60_000, 5000 * 2 ** Math.min(i, 4))));
+    }
+  }
+  boot.closeAllConnections?.(); await new Promise<void>(r => boot.close(() => r()));
   store = new Store(snap ?? ':memory:');
   console.log(snap ? `PostgreSQL から復元しました（${(snap.length / 1024).toFixed(0)}KB）` : 'PostgreSQL に保存データがないので新しく始めます');
 } else store = new Store(DB_FILE);

@@ -19,11 +19,16 @@ export class Persist {
     const r = await this.pool.query(`SELECT data FROM starforge_snapshots WHERE name='latest'`);
     return r.rows[0]?.data ?? null;
   }
+  private backupAt = 0;
   async save(data: Buffer) {
-    const day = 'day-' + new Date().toISOString().slice(0, 10);
-    await this.pool.query(`INSERT INTO starforge_snapshots(name,data,saved_at) VALUES('latest',$1,now()), ($2,$1,now())
-      ON CONFLICT(name) DO UPDATE SET data=excluded.data, saved_at=now()`, [data, day]);
-    await this.pool.query(`DELETE FROM starforge_snapshots WHERE name LIKE 'day-%' AND saved_at < now() - interval '8 days'`);
+    await this.pool.query(`INSERT INTO starforge_snapshots(name,data,saved_at) VALUES('latest',$1,now()) ON CONFLICT(name) DO UPDATE SET data=excluded.data, saved_at=now()`, [data]);
+    // 日ごとの控え（8日分）は1時間に1回だけ書く（毎回書くとデータベースの負担が倍になる）
+    if (Date.now() - this.backupAt >= 3600_000) {
+      const day = 'day-' + new Date().toISOString().slice(0, 10);
+      await this.pool.query(`INSERT INTO starforge_snapshots(name,data,saved_at) VALUES($1,$2,now()) ON CONFLICT(name) DO UPDATE SET data=excluded.data, saved_at=now()`, [day, data]);
+      await this.pool.query(`DELETE FROM starforge_snapshots WHERE name LIKE 'day-%' AND saved_at < now() - interval '8 days'`);
+      this.backupAt = Date.now();
+    }
   }
   close() { return this.pool.end(); }
 }
