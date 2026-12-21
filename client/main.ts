@@ -9,7 +9,7 @@ import { ADREN_MUL, WARP_MIN, angDiff, stepShip, warpAim, type Input, type MoveE
 import { cloakVis, DUNGEONS, DUNGEON_LABEL, FACILITIES, FAC_COLOR, FAC_DESC, FAC_LABEL, PCELL, STATIONS, propHit, propsInCell, propsNear, safeAt, type FacKind } from '../shared/world';
 import { FX_SERVER_ONLY, ITEMS, bulletFx, baseOf, item, itemName, kg, shipStats, weaponGroups, barrierBits } from '../shared/defs';
 import type { Ent, GameEvent, SSnap, ServerMsg } from '../shared/protocol';
-import { appSize, viewSize } from './viewport';
+import { appSize, RENDER, viewSize } from './viewport';
 import { drawPin as _dp, loadMarks, marks, pinName, reachPins } from './marks';
 import { PIN_COLORS, STAMPS } from '../shared/constants';
 import { $, COLOR_HEX as HEX, S, clearedLeftMin, clearedText, el, lostLeft, minSec } from './state';
@@ -64,10 +64,23 @@ export function toApp(x: number, y: number) { return rotated ? { x: y, y: viewSi
  * 重くならないよう、画質の設定で上限を決め（低1・中1.5・高2）、遅くなったら自動で下げる
  */
 let resDrop = 0, resizedAt = 0, perfLow = 0, perfHigh = 0, recoverAt = 0, noRecover = false;
+/** 端末が描画用に用意できた大きさが、頼んだ大きさより小さかった時の上限（iPhone などで記憶が足りない時に起きる。合わないまま描くと絵が引き伸ばされて粗くなる） */
+let bufCap = 9;
 function renderRes() {
   const dpr = Math.max(1, window.devicePixelRatio || 1), cap = { low: 1, mid: 1.5, high: 2, custom: settings.gfx.particles >= 3 ? 2 : 1.5 }[settings.gfx.preset] ?? 1.5;
-  return Math.max(1, Math.min(dpr, cap) - resDrop * 0.25);
+  return Math.max(1, Math.min(dpr, cap, bufCap) - (settings.gfx.autoRes ? resDrop : 0) * 0.25);
 }
+/** 描画の大きさが頼んだ通りに取れているかを確かめ、取れていなければ取れる大きさまで下げる */
+function checkBuffer() {
+  const gl = (game?.renderer as Phaser.Renderer.WebGL.WebGLRenderer | undefined)?.gl, cv = game?.canvas;
+  if (gl && cv) {
+    const dw = gl.drawingBufferWidth, dh = gl.drawingBufferHeight;
+    RENDER.buf = `${cv.width}×${cv.height}${dw < cv.width - 1 || dh < cv.height - 1 ? `（実際 ${dw}×${dh}）` : ''} 細かさ${RES}倍`;
+    if ((dw < cv.width - 1 || dh < cv.height - 1) && RES > 1) { bufCap = Math.max(1, Math.floor(RES * Math.min(dw / cv.width, dh / cv.height) * 4) / 4); applyOrientation(); }
+  }
+  RENDER.res = RES; RENDER.dpr = window.devicePixelRatio || 1; RENDER.drop = resDrop;
+}
+setInterval(checkBuffer, 2000);
 let RES = renderRes();
 /** 上のボタンの列を、右上のレーダーに重ならない所に置く（画面の大きさ・HUDの大きさ・PC版の画面の時も） */
 function placeTopIcons() {
@@ -105,7 +118,7 @@ function applyOrientation() {
   if (game) {
     const gw = Math.round(W * RES), gh = Math.round(H * RES), cs = game.canvas.style;
     if (game.scale.width !== gw || game.scale.height !== gh || game.scale.zoom !== 1 / RES) {   // 大きさ・細かさが同じなら作り直さない（作り直すと一瞬乱れる）
-      game.scale.setZoom(1 / RES); game.scale.resize(gw, gh); scene?.fitZoom(); resizedAt = performance.now();
+      game.scale.setZoom(1 / RES); game.scale.resize(gw, gh); scene?.fitZoom(); resizedAt = performance.now(); setTimeout(checkBuffer, 300);
     }
     // Phaser は倍率が1倍の時、resize で表示の大きさ（style）を直さず、前の大きさのまま残すことがある。
     // そうなると絵が画面の一部にしか出ない（下や右が描かれない）ので、ここで必ず画面の大きさに合わせる
@@ -113,6 +126,7 @@ function applyOrientation() {
   }
 }
 onSettings(() => { if (renderRes() !== RES) applyOrientation(); });
+if (location.hostname === 'localhost') (window as any).__res = (n: number) => { resDrop = n; applyOrientation(); return RES; };   // 確認用
 addEventListener('resize', () => applyOrientation());
 // 画面の大きさの知らせが遅れたり来なかったりする時（全画面の切り替え中・重い処理の直後など）に、
 // ゲームの絵が古い大きさのまま残って、画面の一部しか描かれないことがある。いくつかの知らせを拾い、さらに定期的に見直す
@@ -1094,7 +1108,7 @@ class Space extends Phaser.Scene {
       const fps = this.perfN / this.perfT, goal = settings.gfx.fps === 30 ? 26 : 45; this.perfT = 0; this.perfN = 0;
       // 画面を作り直した直後・裏に回っていた時は数えない。2回続けて遅い時だけ下げ、ずっと余裕があれば少しずつ戻す（一時的な重さで画質が下がったままにならない）
       if (performance.now() - resizedAt < 3000 || document.hidden) { perfLow = perfHigh = 0; }
-      else if (fps < goal) { perfHigh = 0; if (++perfLow >= 2 && RES > 1 && resDrop < 4) { if (performance.now() - recoverAt < 30_000) noRecover = true; resDrop++; perfLow = 0; applyOrientation(); } }   // 戻してすぐ重くなったら、もう戻さない
+      else if (fps < goal && settings.gfx.autoRes) { perfHigh = 0; if (++perfLow >= 2 && RES > 1 && resDrop < 4) { if (performance.now() - recoverAt < 30_000) noRecover = true; resDrop++; perfLow = 0; applyOrientation(); } }   // 戻してすぐ重くなったら、もう戻さない
       else if (fps > goal + 10 && resDrop > 0 && !noRecover) { perfLow = 0; if (++perfHigh >= 4) { resDrop--; perfHigh = 0; recoverAt = performance.now(); applyOrientation(); } }
       else perfLow = perfHigh = 0;
     }

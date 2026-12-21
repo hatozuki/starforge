@@ -271,8 +271,8 @@ const pending = { id: '', color: 'blue' };
 export function mountPreview(parent: HTMLElement, id: string, color: string) {
   pending.id = id; pending.color = color;
   if (!game) game = new Phaser.Game({ type: Phaser.AUTO, parent, width: W, height: H, backgroundColor: '#070b18', scene: [Preview], render: { antialias: true }, input: { keyboard: false, mouse: false, touch: false }, audio: { noAudio: true }, banner: false, fps: { target: 60 } });
-  else { parent.append(game.canvas); game.loop.wake(); }
+  else if (game.canvas.parentElement !== parent) parent.append(game.canvas);
   if (scene) { scene.color = color; scene.setPart(id); }   // 場面ができていなければ、できた時に pending を読む
 }
 /** 図鑑を閉じた・部品のタブを離れた: 止める（電池を使わない） */
-export function sleepPreview() { game?.loop.sleep(); }
+export function sleepPreview() { if (!game) return; game.destroy(true); game = null; scene = null; }   // 閉じたら作り直す（描画用の記憶を手放す。スマホで本編の画質が落ちないように）

@@ -3,7 +3,7 @@ export type Action = 'up' | 'down' | 'left' | 'right' | 'weapon2' | 'weapon3' | 
 export type Ctl = 'stick' | 'atk0' | 'atk1' | 'atk2' | 'cmb0' | 'cmb1' | 'boost' | 'act' | 'use';
 export interface Place { x: number; y: number; s: number }
 export interface Settings {
-  gfx: { preset: 'high' | 'mid' | 'low' | 'custom'; particles: number; bg: 'full' | 'simple'; shake: boolean; fps: 30 | 60; vignette: boolean; names: boolean };
+  gfx: { preset: 'high' | 'mid' | 'low' | 'custom'; particles: number; bg: 'full' | 'simple'; shake: boolean; fps: 30 | 60; vignette: boolean; names: boolean; /** 重い時に自動で画質を下げる */ autoRes: boolean };
   snd: { master: number; bgm: number; sfx: number; ui: number; mute: boolean; bgPause: boolean; music: boolean; vibrate: boolean };
   keys: Record<Action, string>;
   touch: { layout: Record<Ctl, Place>; opacity: number; autoAim: boolean; stickFloat: boolean; /** 統合ボタン（武器の組み合わせ。bit0=武器1…、0=使わない） */ combos: number[]; /** 統合した武器の元のボタンを隠す */ hideMerged: boolean };
@@ -47,7 +47,7 @@ export const PRESETS = {
 const touchDev = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 function defaults(): Settings {
   return {
-    gfx: { preset: touchDev ? 'mid' : 'high', ...PRESETS[touchDev ? 'mid' : 'high'], vignette: true, names: true } as Settings['gfx'],
+    gfx: { preset: touchDev ? 'mid' : 'high', ...PRESETS[touchDev ? 'mid' : 'high'], vignette: true, names: true, autoRes: true } as Settings['gfx'],
     snd: { master: 80, bgm: 60, sfx: 80, ui: 60, mute: false, bgPause: true, music: true, vibrate: true },
     keys: { ...DEFAULT_KEYS },
     touch: { layout: JSON.parse(JSON.stringify(DEFAULT_LAYOUT)), opacity: 0.9, autoAim: true, stickFloat: true, combos: [0, 0], hideMerged: true },

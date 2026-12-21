@@ -5,7 +5,7 @@
 import { comboOn } from './settings';
 import { growthPage, skinsPage } from './growth';
 import { $, el } from './state';
-import { diagText } from './viewport';
+import { diagText, RENDER } from './viewport';
 import { ACTION_JA, DEFAULT_FIRE, FIRE_JA, DEFAULT_KEYS, PRESETS, keyName, resetSettings, saveSettings, settings, type Action } from './settings';
 import { sfx, unlockAudio } from './audio';
 import { openLayoutEditor } from './layout';
@@ -124,6 +124,8 @@ function render(dir = 0) {
         row('画面の揺れ', '近くの爆発で画面が揺れる', toggle(() => G.shake, v => { G.shake = v; custom(); })),
         row('画面の縁を暗くする', '映画のような周辺の陰り', toggle(() => G.vignette, v => { G.vignette = v; })),
         row('プレイヤー名の表示', '他の機体の上に名前を出す', toggle(() => G.names, v => { G.names = v; })),
+        row('重い時に自動で画質を下げる', 'オンだと、動きが重い時だけ描く細かさを少し下げてカクつきを防ぐ（軽くなれば戻す）。オフだと、いつも選んだ画質のまま', toggle(() => G.autoRes, v => { G.autoRes = v; })),
+        el('p', { class: 'note' }, `いまの描く細かさ: ${RENDER.res}倍（端末の細かさ ${Math.round(RENDER.dpr * 100) / 100}倍・画質「高」は最大2倍、「中」は1.5倍${RENDER.drop && G.autoRes ? `・重いので ${RENDER.drop * 0.25} 下げ中` : ''}）`),
       );
     },
     snd: () => {
