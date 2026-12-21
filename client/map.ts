@@ -331,13 +331,15 @@ export function setupMap() {
   try { const w = JSON.parse(localStorage.getItem('sf_wp') || 'null'); if (w && Number.isFinite(w.x)) S.waypoint = w; } catch { /* 無視 */ }
   const c = cv();
   const local = (e: PointerEvent | WheelEvent | MouseEvent) => {
-    // 「PC版の画面で表示」の時は画面全体を縮めているので、指の位置（見た目の点）を縮める前の点に直してから比べる
-    const z = Number(document.body.style.zoom) || 1;
-    const p = toAppFn(e.clientX, e.clientY); let ox = 0, oy = 0; for (let n: HTMLElement | null = c; n; n = n.offsetParent as HTMLElement | null) { ox += n.offsetLeft; oy += n.offsetTop; }
-    return { x: p.x / z - ox, y: p.y / z - oy };
+    // 星図が画面に出ている四角（指の位置と同じ測り方）と、星図の中の大きさの比で直す。
+    // 「PC版の画面で表示」の縮め方や、スマホを回している時も、ブラウザの違いに関係なく合う
+    const r = c.getBoundingClientRect(), a = toAppFn(r.left, r.top), b = toAppFn(r.right, r.bottom), p = toAppFn(e.clientX, e.clientY);
+    const L = Math.min(a.x, b.x), T = Math.min(a.y, b.y), RW = Math.abs(b.x - a.x) || 1, RH = Math.abs(b.y - a.y) || 1;
+    return { x: (p.x - L) * (c.clientWidth || RW) / RW, y: (p.y - T) * (c.clientHeight || RH) / RH };
   };
   const pts = new Map<number, { x: number; y: number }>();
   let moved = 0, pinch = 0, lastTap = 0;
+  if (location.hostname === 'localhost') (window as any).__map = { cam: () => ({ ...cam }), local: (x: number, y: number) => local({ clientX: x, clientY: y } as MouseEvent) };   // 確認用
   c.onpointerdown = e => { c.setPointerCapture(e.pointerId); pts.set(e.pointerId, local(e)); moved = 0; if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); } };
   c.onpointermove = e => {
     const prev = pts.get(e.pointerId); if (!prev) return;

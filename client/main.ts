@@ -9,7 +9,7 @@ import { ADREN_MUL, WARP_MIN, angDiff, stepShip, warpAim, type Input, type MoveE
 import { cloakVis, DUNGEONS, DUNGEON_LABEL, FACILITIES, FAC_COLOR, FAC_DESC, FAC_LABEL, PCELL, STATIONS, propHit, propsInCell, propsNear, safeAt, type FacKind } from '../shared/world';
 import { FX_SERVER_ONLY, ITEMS, bulletFx, baseOf, item, itemName, kg, shipStats, weaponGroups, barrierBits, pvpLvMul } from '../shared/defs';
 import type { Ent, GameEvent, SSnap, ServerMsg } from '../shared/protocol';
-import { appSize, RENDER, viewSize } from './viewport';
+import { appSize, evZoom, RENDER, viewSize } from './viewport';
 import { drawPin as _dp, loadMarks, marks, pinName, reachPins } from './marks';
 import { PIN_COLORS, STAMPS } from '../shared/constants';
 import { $, COLOR_HEX as HEX, S, clearedLeftMin, clearedText, el, lostLeft, minSec } from './state';
@@ -86,7 +86,7 @@ let RES = renderRes();
 function placeTopIcons() {
   const icons = document.getElementById('menuIcons'), radar = document.getElementById('radar'); if (!icons || !radar) return;
   const r = radar.getBoundingClientRect(); if (!r.width) return;
-  const z = (Number(document.body.style.zoom) || 1) * (parseFloat(getComputedStyle(icons).zoom) || 1);
+  const z = evZoom() * (parseFloat(getComputedStyle(icons).zoom) || 1);
   const [vw, vh] = viewSize(), W = document.documentElement.classList.contains('rot') ? vh : vw;
   const left = document.documentElement.classList.contains('rot') ? r.top : r.left;   // 縦持ちで回している時は、画面の上下が左右
   icons.style.right = `${Math.max(8, (W - left + 10) / z)}px`;

@@ -3,7 +3,7 @@
  * ボタンをドラッグで動かし、タップで選んで大きさを変える。保存すると端末に残る
  */
 import { $, el } from './state';
-import { appSize, viewSize } from './viewport';
+import { appSize, viewSize, evZoom } from './viewport';
 import { CTL_JA, DEFAULT_LAYOUT, comboOn, saveSettings, settings, type Ctl, type Place } from './settings';
 import { sfx } from './audio';
 
@@ -19,7 +19,7 @@ const base = () => (document.body.classList.contains('phone') ? 0.86 : 1);
  * 実際の大きさのままだが、メニューのボタン（#hudB）・アイテムの棚（#useBar）は縮んだまま。
  * その分だけ位置を割り戻さないと、画面の左上の一部にしか置けず、指より遅く動いてしまう
  */
-const shrink = (e: HTMLElement) => (e.closest('#tact,#stickL,#touch') ? 1 : Number(document.body.style.zoom) || 1);
+const shrink = (e: HTMLElement) => (e.closest('#tact,#stickL,#touch') ? 1 : evZoom());
 /** ボタンを設定どおりの位置・大きさに置く（スティックは「休んでいる位置」） */
 export function applyLayout(L: Record<Ctl, Place> = settings.touch.layout) {
   document.body.style.setProperty('--ctlop', String(settings.touch.opacity));

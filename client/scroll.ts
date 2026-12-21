@@ -1,3 +1,4 @@
+import { evZoom } from './viewport';
 /**
  * スマホのスクロール（ファブリケーター・ショップ・設定など）
  * 縦持ちで画面を90度回している時でも、指の動き（画面の向きに合わせて変換）どおりに滑らかに動かす。
@@ -42,7 +43,7 @@ export function setupTouchScroll(toApp: ToApp) {
       s.t.dispatchEvent(new PointerEvent('pointercancel', { pointerId: e.pointerId, bubbles: true }));   // 長押しの判定を止める
     }
     if (!s.el) return;
-    const d = (s.axis === 'y' ? dy : dx) / (Number(document.body.style.zoom) || 1), now = performance.now(), dt = Math.max(1, now - s.last);
+    const d = (s.axis === 'y' ? dy : dx) / evZoom(), now = performance.now(), dt = Math.max(1, now - s.last);
     if (s.axis === 'y') s.el.scrollTop -= d; else s.el.scrollLeft -= d;
     s.v = s.v * 0.4 + (-d / dt) * 0.6; s.last = now; s.x = p.x; s.y = p.y;
   }, { capture: true, passive: true });

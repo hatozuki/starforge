@@ -22,6 +22,16 @@ export const isRotated = () => { const [w, h] = viewSize(); return TOUCH && h > 
 /** ゲーム画面としての幅・高さ（回した後） */
 export function appSize(): [number, number] { const [w, h] = viewSize(); return isRotated() ? [h, w] : [w, h]; }
 /** 画面の診断（設定に表示して、見切れる時の原因を調べる） */
+/**
+ * 指の位置（clientX/Y）の1点が、縮めた画面（「PC版の画面で表示」の zoom）の何点にあたるか。
+ * ブラウザによって zoom の扱いが違う（Chrome は縮めた後の点、iPhone の Safari は縮める前の点で指の位置を出すことがある）ので、
+ * 実際に画面に出ている大きさを測って決める
+ */
+export function evZoom() {
+  const b = document.body; if (!b.style.zoom) return 1;
+  const r = b.getBoundingClientRect(), ow = Math.max(b.offsetWidth, b.offsetHeight), rw = Math.max(r.width, r.height);
+  return ow > 0 && rw > 0 ? rw / ow : 1;
+}
 /** いま描いている細かさ（main.ts が入れる。設定の画面に出す） */
 export const RENDER = { res: 1, dpr: 1, drop: 0, buf: '' };
 export function diagText() {

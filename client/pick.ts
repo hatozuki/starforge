@@ -9,7 +9,7 @@
 import { item, itemName, isAmmo, fitsSlot, slotOpen, RARITY, RARITY_COLOR, SLOT_JA, type Slot } from '../shared/defs';
 import { icon } from './icons';
 import { S, act, el, moveItem as move } from './state';
-import { viewSize } from './viewport';
+import { viewSize, evZoom } from './viewport';
 import { closeSheet, itemInfo, sheet } from './ui';
 import { confirmEquip, slotFor } from './iteminfo';
 import { sfx } from './audio';
@@ -257,7 +257,7 @@ let lastPickKey = '';
 /* ---------- 詳細カードは好きな場所へ動かせる（動かした場所をずっと使う） ---------- */
 const POS_KEY = 'sf_pickinfo';
 /** 画面（UI）を縮めている倍率（PC版の見た目の時。指の位置を画面の中の位置に直すのに使う） */
-const uz = () => Number(document.body.style.zoom) || 1;
+const uz = () => evZoom();
 const rotated = () => document.documentElement.classList.contains('rot');
 const toApp = (x: number, y: number) => (rotated() ? { x: y, y: viewSize()[0] - x } : { x, y });
 function savedPos(): { x: number; y: number } | null { try { return JSON.parse(localStorage.getItem(POS_KEY) || 'null'); } catch { return null; } }
