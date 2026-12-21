@@ -12,7 +12,7 @@ import { ENEMY_TYPES, ROSTER, rosterAll } from '../shared/enemies';
 import { dungeonLayout } from '../shared/rooms';
 import { isNg } from '../shared/ngwords';
 import { ACHIEVEMENTS, LEVEL_SKINS, RARITY_LV, SKINS, levelOf, skinItem, xpToNext } from '../shared/progress';
-import { sellPrice, shipStats, SHIELD_HP, ITEMS, dailyShop, shopPrice, weaponGroups, barrierBits, CHEST_SLOTS, slotsUsed, kg, item, rollKey, IV_BAND, baseOf } from '../shared/defs';
+import { sellPrice, shipStats, SHIELD_HP, ITEMS, dailyShop, shopPrice, weaponGroups, barrierBits, pvpLvMul, CHEST_SLOTS, slotsUsed, kg, item, rollKey, IV_BAND, baseOf } from '../shared/defs';
 
 const file = '/tmp/sf-test.db'; for (const s of ['', '-wal', '-shm']) rmSync(file + s, { force: true });
 const store = new Store(file), w = new World(store);
@@ -1070,4 +1070,16 @@ assert.equal((await import('../server/rules.json', { with: { type: 'json' } })).
   w.act(Z, { t: 'act', k: 'coopReq', acc: Y.acc }); w.act(Y, { t: 'act', k: 'coopAns', acc: Z.acc, yes: true }); assert.ok(W.ally(Y, Z));
   W.coop.get(Y.acc).until = W.coop.get(Z.acc).until = Date.now() - 1; W.coopTick(Date.now()); assert.ok(!W.coop.has(Y.acc) && !W.coop.has(Z.acc)); assert.match(last('z', 'toast').m, /終わりました/); ok('30分たつと協力は終わる');
   for (const p of [X, Y, Z]) { p.alive = false; w.leave?.(p); } }
+// --- レベル差ハンデ ---
+{ assert.equal(pvpLvMul(10, 12), 1); assert.equal(pvpLvMul(12, 10), 1);
+  assert.ok(Math.abs(pvpLvMul(1, 21) - (1 + 18 * 0.03)) < 1e-9); assert.ok(Math.abs(pvpLvMul(21, 1) - (1 - 18 * 0.025)) < 1e-9);
+  assert.equal(pvpLvMul(1, 200), 1.75); assert.equal(pvpLvMul(200, 1), 0.4); ok('レベル差ハンデの倍率（差2まではなし・下から上は強く・上から下は弱く・上限と下限あり）');
+  const W = w as any, L = w.join(conn('l'), undefined, undefined, 'ヒクイ', 'green', 'arrow'), Hh = w.join(conn('h'), undefined, undefined, 'タカイ', 'red', 'arrow');
+  const sx = st.x + 12000, sy = st.y + 12000;
+  for (const [p, dx, lv] of [[L, 0, 1], [Hh, 150, 21]] as const) { p.alive = true; p.idle = 0; place(p, sx + dx, sy); p.lvl = lv; p.hp = 999; p.sh = undefined; p.inv = 0; }
+  let h = Hh.hp; W.hurtPlayer(w.space, Hh, 10, L); const up = h - Hh.hp;
+  h = L.hp; W.hurtPlayer(w.space, L, 10, Hh); const down = h - L.hp;
+  assert.ok(Math.abs(up - 10 * pvpLvMul(1, 21)) < 0.01 && Math.abs(down - 10 * pvpLvMul(21, 1)) < 0.01, `${up} ${down}`);
+  ok('プレイヤーどうしの攻撃に、レベル差ハンデがかかる');
+  for (const p of [L, Hh]) p.alive = false; }
 store.close(); console.log('すべて合格');

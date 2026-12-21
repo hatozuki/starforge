@@ -2,7 +2,7 @@ import { NG_MSG, isNg, maskNg } from '../shared/ngwords';
 import { AOI, BULLET_RADIUS, COLORS, COMBAT_FLAG_SEC, DT, INTERACT_RADIUS, SECTOR, SHIP, SNAP_EVERY, TICK_HZ } from '../shared/constants';
 import { ADREN_MUL, GDRONE_R, bladeAng, gdroneAng, optionPos, WARP_COST, WARP_CD, warpAim, warpDest, angDiff, collide, inWall, stepShip, type Input, type MoveEnv, type ShipState } from '../shared/physics';
 import { DUNGEONS, DUNGEON_LABEL, FAC_LABEL, STATIONS, WRECK_VARIANTS, facilityAt, propHit, propsNear, safeAt, cloakVis, sectorOf, type Dungeon, type FacKind } from '../shared/world';
-import { REGEN_CAP, REGEN_POOL, bulletFx, SHIELD_REGEN_SEC, RARITY, rollRarity, item, rollKey, baseOf, RECIPES, BOX_REVEAL_MIN, BOX_SLOTS, CHEST_SLOTS, MAX_BOXES, dailyShop, shopDay, ITEMS, KIND_JA, LOADOUT_SLOTS, SLOT_JA, canFit, fitsSlot, fuelKg, isAmmo, itemName, kg, shipStats, slotsUsed, weaponGroups, type Cargo, type Equip, type ShipStats, type Slot, SLOTS, EXTRA_PARENT, isExpander, slotOpen, barrierBits, COOP_MIN, COOP_FF, COOP_ASK_SEC } from '../shared/defs';
+import { REGEN_CAP, REGEN_POOL, bulletFx, SHIELD_REGEN_SEC, RARITY, rollRarity, item, rollKey, baseOf, RECIPES, BOX_REVEAL_MIN, BOX_SLOTS, CHEST_SLOTS, MAX_BOXES, dailyShop, shopDay, ITEMS, KIND_JA, LOADOUT_SLOTS, SLOT_JA, canFit, fitsSlot, fuelKg, isAmmo, itemName, kg, shipStats, slotsUsed, weaponGroups, type Cargo, type Equip, type ShipStats, type Slot, SLOTS, EXTRA_PARENT, isExpander, slotOpen, barrierBits, COOP_MIN, COOP_FF, COOP_ASK_SEC, pvpLvMul } from '../shared/defs';
 import { ARENA, ARENA_SPAWNS, SPACE, STYLE_JA, dungeonLayout, findDungeon, freeNear, type RoomLayout } from '../shared/rooms';
 import type { CAct, CStation, Ent, GameEvent, ServerMsg, YouState } from '../shared/protocol';
 import { Grid } from './grid';
@@ -1647,7 +1647,7 @@ export class World {
   /** src = 攻撃が飛んできた位置。その方向のバリアがダメージを減らす */
   private hurtPlayer(room: Room, v: Player, dmg: number, by: Player | Enemy | null, src?: { x: number; y: number }) {
     if (!v.alive || v.inv > 0 || afk(v) || mustFix(v)) return;   // 放置中・名前の直し待ちは無敵
-    if (by && by.kind === 1) { if (!this.canHurt(room, by, v)) return; if (this.ally(by, v)) dmg *= COOP_FF; this.mark(by, v); v.lastHitBy = by.id; }   // 協力者どうしの攻撃は半分だけ届く
+    if (by && by.kind === 1) { if (!this.canHurt(room, by, v)) return; if (this.ally(by, v)) dmg *= COOP_FF; dmg *= pvpLvMul(by.lvl ?? 1, v.lvl ?? 1); this.mark(by, v); v.lastHitBy = by.id; }   // 協力者どうしの攻撃は半分だけ届く
     else if (room === this.space && safeAt(v.x, v.y)) return;
     v.hitAt = Date.now(); v.fight = FIGHT_SEC; if (by && by.kind === 1) by.fight = FIGHT_SEC;
     // 位相シールド: 数秒に1回、その攻撃を丸ごと消す

@@ -51,6 +51,15 @@ export function weaponGroups(eq: Equip): { def: string; slots: Slot[] }[] {
   return out;
 }
 /** 方向（機体から見た被弾の向き）→ その方向を守る防御枠 */
+/**
+ * プレイヤーどうしの戦い（ハザード・コロシアム）のレベル差ハンデ。攻撃する側と受ける側のレベル差で、届くダメージを変える。
+ * 差が2までは変わらない。それより下から上へは +3%/Lv（最大 +75%）、上から下へは -2.5%/Lv（最低 40%まで）
+ */
+export const PVP_LV_FREE = 2, PVP_UP = 0.03, PVP_UP_MAX = 1.75, PVP_DOWN = 0.025, PVP_DOWN_MIN = 0.4;
+export function pvpLvMul(atk: number, def: number) {
+  const d = Math.abs(atk - def) - PVP_LV_FREE; if (d <= 0) return 1;
+  return atk < def ? Math.min(PVP_UP_MAX, 1 + d * PVP_UP) : Math.max(PVP_DOWN_MIN, 1 - d * PVP_DOWN);
+}
 /** 協力: 続く分数・協力者どうしの攻撃が届く割合・申請の返事を待つ秒 */
 export const COOP_MIN = 30, COOP_FF = 0.5, COOP_ASK_SEC = 60;
 export const DIR_SLOT: Slot[] = ['defC', 'defR', 'defB', 'defL'];   // 0前 1右 2後ろ 3左

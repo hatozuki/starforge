@@ -7,7 +7,7 @@ import '@fontsource/rajdhani/latin-500.css'; import '@fontsource/rajdhani/latin-
 import { COLORS, DT, PROTOCOL_VERSION, SHIP, SNAP_EVERY, TICK_HZ } from '../shared/constants';
 import { ADREN_MUL, WARP_MIN, angDiff, stepShip, warpAim, type Input, type MoveEnv, type ShipState } from '../shared/physics';
 import { cloakVis, DUNGEONS, DUNGEON_LABEL, FACILITIES, FAC_COLOR, FAC_DESC, FAC_LABEL, PCELL, STATIONS, propHit, propsInCell, propsNear, safeAt, type FacKind } from '../shared/world';
-import { FX_SERVER_ONLY, ITEMS, bulletFx, baseOf, item, itemName, kg, shipStats, weaponGroups, barrierBits } from '../shared/defs';
+import { FX_SERVER_ONLY, ITEMS, bulletFx, baseOf, item, itemName, kg, shipStats, weaponGroups, barrierBits, pvpLvMul } from '../shared/defs';
 import type { Ent, GameEvent, SSnap, ServerMsg } from '../shared/protocol';
 import { appSize, RENDER, viewSize } from './viewport';
 import { drawPin as _dp, loadMarks, marks, pinName, reachPins } from './marks';
@@ -1243,7 +1243,8 @@ class Space extends Phaser.Scene {
         const fl = Number(eb[6]) | 0, boost = !!(fl & 1), idle = !!(fl & 2), stage = ((fl >> 2) & 3) || 1, vis = fl & 32 ? cloakVis(x, yy) : 1;   // ビット: 1=ブースト 2=放置中 4・8=ミシックの進化段階 32=透明化中（拠点の中心から離れるほど薄く）
         if (mv && vis > 0.3) this.fx.trail(x - Math.cos(v.spr.rotation) * 26, yy - Math.sin(v.spr.rotation) * 26, HEX[pmeta.get(id)?.color ?? 'blue'] ?? 0x7fd4ff, 1, boost);
         v.spr.setAlpha(idle ? 0.55 : 1); v.label!.setAlpha(vis); v.ring!.setAlpha(vis); v.bar?.setAlpha(vis);
-        { const pm = pmeta.get(id); v.label!.setText((S.coop?.id === id ? '🤝 ' : '') + `${pm?.dev ?? 'PC'}｜Lv${pm?.lv ?? 1} ${pm?.name ?? ''}` + (idle ? '  [放置中・無敵]' : '')); if (pm) { const tk = pm.shiny && pm.skin >= 0 ? skinKeyShiny(this, pm.skin) : skinKey(this, pm.skin, pm.color); if (v.spr.texture.key !== tk) v.spr.setTexture(tk); const fk = pm.skin + (pm.shiny ? 1000 : 0); if (v.fxSkin !== fk) { v.fx?.destroy(); v.fx = makeSkinFx(this, pm.skin, pm.shiny); v.fxSkin = fk; v.spr.clearTint(); } if (vis >= 0.5) v.fx?.update(x, yy, v.spr.rotation, mv, dt, v.spr, stage);
+        { const pm = pmeta.get(id); const hm = S.layout.kind === 'space' && safeAt(x, yy) ? 1 : pvpLvMul(S.prof.lv ?? 1, pm?.lv ?? 1);   // レベル差ハンデ（自分の攻撃がこの人にどれだけ届くか）
+          v.label!.setText((S.coop?.id === id ? '🤝 ' : '') + `${pm?.dev ?? 'PC'}｜Lv${pm?.lv ?? 1} ${pm?.name ?? ''}` + (hm > 1 ? `  ▲与ダメ+${Math.round((hm - 1) * 100)}%` : hm < 1 ? `  ▼与ダメ-${Math.round((1 - hm) * 100)}%` : '') + (idle ? '  [放置中・無敵]' : '')); if (pm) { const tk = pm.shiny && pm.skin >= 0 ? skinKeyShiny(this, pm.skin) : skinKey(this, pm.skin, pm.color); if (v.spr.texture.key !== tk) v.spr.setTexture(tk); const fk = pm.skin + (pm.shiny ? 1000 : 0); if (v.fxSkin !== fk) { v.fx?.destroy(); v.fx = makeSkinFx(this, pm.skin, pm.shiny); v.fxSkin = fk; v.spr.clearTint(); } if (vis >= 0.5) v.fx?.update(x, yy, v.spr.rotation, mv, dt, v.spr, stage);
           if ((v.pet?.id ?? -1) !== pm.pet) { v.pet?.destroy(); v.pet = pm.pet >= 0 ? makePet(this, pm.pet) : null; }
           v.pet?.setName(pm.petNick ?? ''); v.pet?.setDeco(pm.petDeco ?? []);
           v.pet?.update(dt, x, yy, v.spr.rotation, mv, vis * (idle ? 0.55 : 1)); } }
