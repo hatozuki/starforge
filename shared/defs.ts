@@ -61,7 +61,7 @@ export function pvpLvMul(atk: number, def: number) {
   return atk < def ? Math.min(PVP_UP_MAX, 1 + d * PVP_UP) : Math.max(PVP_DOWN_MIN, 1 - d * PVP_DOWN);
 }
 /** 協力: 続く分数・協力者どうしの攻撃が届く割合・申請の返事を待つ秒 */
-export const COOP_MIN = 30, COOP_FF = 0.5, COOP_ASK_SEC = 60;
+export const COOP_MIN = 30, COOP_FF = 0.5, COOP_ASK_SEC = 60, COOP_MAX = 4;
 export const DIR_SLOT: Slot[] = ['defC', 'defR', 'defB', 'defL'];   // 0前 1右 2後ろ 3左
 /** バリア系（割れる盾）の見た目の番号: 1バリア 2重バリア 3反射 4吸収 5デフレクター 6そのほか */
 export const BARRIER_LOOK: Record<string, number> = { barrier: 1, barrier_hi: 2, reflect_shield: 3, absorb_shield: 4, deflector: 5 };

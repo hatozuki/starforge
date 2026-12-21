@@ -1044,32 +1044,36 @@ assert.equal((await import('../server/rules.json', { with: { type: 'json' } })).
   assert.equal(P.st.gear & 7, 1); assert.equal((P.st.gear >> 3) & 7, 2); assert.ok(P.st.gear & (1 << 6) && P.st.gear & (1 << 9) && P.st.gear & (1 << 12), '見た目の印が足りない');
   ok('装備の見た目の印（噴射・刃・泡）を、ほかの人の画面に送る');
   P.alive = false; w.leave?.(P); }
-// --- 協力（1対1・30分） ---
+// --- 協力（最大4人・30分） ---
 { const W = w as any, now = Date.now();
-  const X = w.join(conn('x'), undefined, undefined, 'キョウリョク', 'green', 'arrow'), Y = w.join(conn('y'), undefined, undefined, 'アイボウ', 'blue', 'arrow'), Z = w.join(conn('z'), undefined, undefined, 'タニン', 'red', 'arrow');
-  for (const p of [X, Y, Z]) { p.alive = true; p.idle = 0; }
+  const mk = (n: string, nm: string) => { const p = w.join(conn(n), undefined, undefined, nm, 'green', 'arrow'); p.alive = true; p.idle = 0; return p; };
+  const X = mk('x', 'キョウリョク'), Y = mk('y', 'アイボウ'), Z = mk('z', 'タニン'), Q = mk('q', 'ヨニンメ'), V = mk('v', 'ゴニンメ');
+  const join = (a: any, b: any, yes = true) => { w.act(a, { t: 'act', k: 'coopReq', acc: b.acc }); w.act(b, { t: 'act', k: 'coopAns', acc: a.acc, yes }); };
   w.act(X, { t: 'act', k: 'coopReq', acc: Y.acc });
   const ask = last('y', 'coopAsk'); assert.equal(ask.acc, X.acc); ok('参加者一覧から協力を申請すると、相手に申請が届く');
   w.act(Y, { t: 'act', k: 'coopAns', acc: X.acc, yes: true });
-  assert.ok(W.ally(X, Y) && W.ally(Y, X)); const until = W.mateOf(X.acc).until; assert.ok(Math.abs(until - now - 30 * 60_000) < 5000); ok('承認すると30分間の協力が始まる');
-  w.act(Z, { t: 'act', k: 'coopReq', acc: X.acc }); assert.ok(!last('x', 'coopAsk') || last('x', 'coopAsk').acc !== Z.acc); assert.match(last('z', 'toast').m, /ほかの人と協力中/);
-  w.act(X, { t: 'act', k: 'coopReq', acc: Z.acc }); assert.match(last('x', 'toast').m, /1人とだけ/); ok('協力は1対1（協力中の人には申請できない・協力中は申請できない）');
+  assert.ok(W.ally(X, Y) && W.ally(Y, X)); assert.ok(Math.abs(W.groupOf(X.acc).until - now - 30 * 60_000) < 5000); ok('承認すると30分間の協力が始まる');
+  w.act(Z, { t: 'act', k: 'coopReq', acc: X.acc }); assert.match(last('z', 'toast').m, /ほかの人たちと協力中/); ok('協力中の人を、外から自分の協力に誘うことはできない');
+  join(X, Z); join(Y, Q);
+  assert.ok(W.ally(Y, Z) && W.ally(Z, Y) && W.ally(X, Q) && W.ally(Z, Q)); assert.equal(W.groupOf(X.acc).members.size, 4);
+  ok('2人で協力中にそれぞれが1人ずつ誘うと、4人全員が協力関係になる（自分が呼んでいない人とも）');
+  w.act(Z, { t: 'act', k: 'coopReq', acc: V.acc }); assert.match(last('z', 'toast').m, /4人まで/); ok('協力は4人まで');
   // 攻撃は半分
   const sx = st.x + 9000, sy = st.y + 9000;
-  for (const [p, dx] of [[X, 0], [Y, 150], [Z, 300]] as const) { place(p, sx + dx, sy); p.hp = p.st.hp; p.sh = undefined; p.shBroke = false; p.inv = 0; }
-  for (const p of [X, Y, Z]) { (w.space as any).players?.add?.(p); }
+  for (const [p, dx] of [[X, 0], [Y, 150], [V, 300]] as const) { place(p, sx + dx, sy); p.hp = p.st.hp; p.sh = undefined; p.shBroke = false; p.inv = 0; p.lvl = 1; }
   const h0 = Y.hp; W.hurtPlayer(w.space, Y, 20, X); const dX = h0 - Y.hp;
-  const h1 = Y.hp; W.hurtPlayer(w.space, Y, 20, Z); const dZ = h1 - Y.hp;
-  assert.ok(dZ > 0 && Math.abs(dX - dZ * 0.5) < 0.01, `${dX} ${dZ}`); ok('協力者どうしの攻撃は当たるが、ダメージは半分');
-  assert.equal(W.autoHurt(w.space, X, Y), false); assert.equal(W.autoHurt(w.space, X, Z), true); ok('自動で攻撃する部品は協力者を狙わない（ほかの人は狙う）');
-  inbox.x.length = 0; w.step(); for (let i = 0; i < 15; i++) w.step();
-  const cs = last('x', 'coop'); assert.equal(cs.c.acc, Y.acc); assert.equal(cs.c.x, Math.round(Y.x)); assert.equal(cs.c.on, true); ok('協力中はおたがいの今の位置が届く（地図に出す）');
-  { const w2 = new World(store) as any; assert.equal(w2.mateOf(X.acc)?.mate, Y.acc); ok('アップデート（サーバーの再起動）・ログアウトしても協力は続く'); }
-  w.act(X, { t: 'act', k: 'coopEnd' }); assert.ok(!W.ally(X, Y)); assert.equal(last('x', 'coop').c, null);
-  { const w2 = new World(store) as any; assert.equal(w2.mateOf(X.acc), undefined); } ok('参加者一覧から協力を解除できる');
-  w.act(Z, { t: 'act', k: 'coopReq', acc: Y.acc }); w.act(Y, { t: 'act', k: 'coopAns', acc: Z.acc, yes: true }); assert.ok(W.ally(Y, Z));
-  W.coop.get(Y.acc).until = W.coop.get(Z.acc).until = Date.now() - 1; W.coopTick(Date.now()); assert.ok(!W.coop.has(Y.acc) && !W.coop.has(Z.acc)); assert.match(last('z', 'toast').m, /終わりました/); ok('30分たつと協力は終わる');
-  for (const p of [X, Y, Z]) { p.alive = false; w.leave?.(p); } }
+  const h1 = Y.hp; W.hurtPlayer(w.space, Y, 20, V); const dV = h1 - Y.hp;
+  assert.ok(dV > 0 && Math.abs(dX - dV * 0.5) < 0.01, `${dX} ${dV}`); ok('協力者どうしの攻撃は当たるが、ダメージは半分');
+  assert.equal(W.autoHurt(w.space, X, Y), false); assert.equal(W.autoHurt(w.space, X, V), true); ok('自動で攻撃する部品は協力者を狙わない（ほかの人は狙う）');
+  inbox.x.length = 0; for (let i = 0; i < 16; i++) w.step();
+  const cs = last('x', 'coop'); assert.equal(cs.c.m.length, 3); const yy = cs.c.m.find((c: any) => c.acc === Y.acc); assert.equal(yy.x, Math.round(Y.x)); assert.equal(yy.on, true); ok('協力中は仲間全員の今の位置が届く（地図に出す）');
+  { const w2 = new World(store) as any; assert.equal(w2.groupOf(X.acc)?.members.size, 4); ok('アップデート（サーバーの再起動）・ログアウトしても協力は続く'); }
+  w.act(X, { t: 'act', k: 'coopEnd' }); assert.ok(!W.ally(X, Y) && W.ally(Y, Z) && W.ally(Z, Q)); assert.equal(last('x', 'coop').c, null); assert.equal(last('y', 'coop').c.m.length, 2);
+  { const w2 = new World(store) as any; assert.equal(w2.groupOf(X.acc), undefined); assert.equal(w2.groupOf(Y.acc)?.members.size, 3); } ok('参加者一覧から協力を抜けられる（残りの仲間の協力は続く）');
+  w.act(Y, { t: 'act', k: 'coopEnd' }); w.act(Z, { t: 'act', k: 'coopEnd' }); assert.equal(W.groupOf(Q.acc), undefined); assert.match(last('q', 'toast').m, /終わりました/); ok('残りが1人になると協力は終わる');
+  join(Z, Y); assert.ok(W.ally(Y, Z));
+  W.groupOf(Y.acc).until = Date.now() - 1; W.coopTick(Date.now()); assert.ok(!W.coopOf.has(Y.acc) && !W.coopOf.has(Z.acc)); assert.match(last('z', 'toast').m, /終わりました/); ok('30分たつと協力は終わる');
+  for (const p of [X, Y, Z, Q, V]) p.alive = false; }
 // --- レベル差ハンデ ---
 { assert.equal(pvpLvMul(10, 12), 1); assert.equal(pvpLvMul(12, 10), 1);
   assert.ok(Math.abs(pvpLvMul(1, 21) - (1 + 18 * 0.03)) < 1e-9); assert.ok(Math.abs(pvpLvMul(21, 1) - (1 - 18 * 0.025)) < 1e-9);

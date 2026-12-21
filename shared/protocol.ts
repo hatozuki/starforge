@@ -112,9 +112,12 @@ export interface SPings { t: 'pings'; list: [number, string, string, [number, nu
 /** いまサーバーにいるプレイヤー。[アカウント, 名前, 色, 場所(safe/hazard/dungeon/arena/down), 今週の強さ] */
 /** [アカウント, 名前, 色, 場所, レート, レベル] */
 /** 協力の申請が届いた */
-export interface SCoopAsk { t: 'coopAsk'; acc: number; name: string; lv: number; color: string }
+/** 協力の申請が届いた（n = 申請した人のグループの人数） */
+export interface SCoopAsk { t: 'coopAsk'; acc: number; name: string; lv: number; color: string; n: number }
 /** 協力の状態（相手・終わる時刻・今の位置。place: space/safe/hazard/dungeon/arena/down/off）。id = 同じ部屋にいる時の機体の番号 */
-export interface CoopState { acc: number; name: string; color: string; lv: number; until: number; on: boolean; x: number; y: number; place: string; id: number }
+export interface CoopMate { acc: number; name: string; color: string; lv: number; on: boolean; x: number; y: number; place: string; id: number }
+/** 協力グループ（最大4人）: 終わる時刻と、自分以外の仲間 */
+export interface CoopState { until: number; m: CoopMate[] }
 export interface SCoop { t: 'coop'; c: CoopState | null }
 export interface SOnline { t: 'online'; list: [number, string, string, string, number, number, string?][] }
 /** 口座の状態。loginId が無ければID・パスワード未登録。sessions = ログインしている端末の数 */

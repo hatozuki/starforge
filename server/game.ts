@@ -2,9 +2,9 @@ import { NG_MSG, isNg, maskNg } from '../shared/ngwords';
 import { AOI, BULLET_RADIUS, COLORS, COMBAT_FLAG_SEC, DT, INTERACT_RADIUS, SECTOR, SHIP, SNAP_EVERY, TICK_HZ } from '../shared/constants';
 import { ADREN_MUL, GDRONE_R, bladeAng, gdroneAng, optionPos, WARP_COST, WARP_CD, warpAim, warpDest, angDiff, collide, inWall, stepShip, type Input, type MoveEnv, type ShipState } from '../shared/physics';
 import { DUNGEONS, DUNGEON_LABEL, FAC_LABEL, STATIONS, WRECK_VARIANTS, facilityAt, propHit, propsNear, safeAt, cloakVis, sectorOf, type Dungeon, type FacKind } from '../shared/world';
-import { REGEN_CAP, REGEN_POOL, bulletFx, SHIELD_REGEN_SEC, RARITY, rollRarity, item, rollKey, baseOf, RECIPES, BOX_REVEAL_MIN, BOX_SLOTS, CHEST_SLOTS, MAX_BOXES, dailyShop, shopDay, ITEMS, KIND_JA, LOADOUT_SLOTS, SLOT_JA, canFit, fitsSlot, fuelKg, isAmmo, itemName, kg, shipStats, slotsUsed, weaponGroups, type Cargo, type Equip, type ShipStats, type Slot, SLOTS, EXTRA_PARENT, isExpander, slotOpen, barrierBits, COOP_MIN, COOP_FF, COOP_ASK_SEC, pvpLvMul } from '../shared/defs';
+import { REGEN_CAP, REGEN_POOL, bulletFx, SHIELD_REGEN_SEC, RARITY, rollRarity, item, rollKey, baseOf, RECIPES, BOX_REVEAL_MIN, BOX_SLOTS, CHEST_SLOTS, MAX_BOXES, dailyShop, shopDay, ITEMS, KIND_JA, LOADOUT_SLOTS, SLOT_JA, canFit, fitsSlot, fuelKg, isAmmo, itemName, kg, shipStats, slotsUsed, weaponGroups, type Cargo, type Equip, type ShipStats, type Slot, SLOTS, EXTRA_PARENT, isExpander, slotOpen, barrierBits, COOP_MIN, COOP_FF, COOP_ASK_SEC, COOP_MAX, pvpLvMul } from '../shared/defs';
 import { ARENA, ARENA_SPAWNS, SPACE, STYLE_JA, dungeonLayout, findDungeon, freeNear, type RoomLayout } from '../shared/rooms';
-import type { CAct, CStation, Ent, GameEvent, ServerMsg, YouState } from '../shared/protocol';
+import type { CAct, CoopMate, CStation, Ent, GameEvent, ServerMsg, YouState } from '../shared/protocol';
 import { Grid } from './grid';
 import { ENEMY_TYPES, ENEMY_INDEX, ROSTER, SPACE_ROSTER, GEAR, LEVEL, squadsFor, type Attack } from '../shared/enemies';
 import { Nav } from './nav';
@@ -120,8 +120,8 @@ export class World {
   tick = 0; nextId = 1;
   players = new Map<number, Player>();
   byAccount = new Map<number, Player>();
-  /** 協力関係（アカウント → 相手と終わる時刻）。両方向に入れる */
-  coop = new Map<number, { mate: number; until: number }>();
+  /** 協力グループ（番号 → メンバーと終わる時刻）と、アカウント → グループの番号 */
+  coopG = new Map<number, { members: Set<number>; until: number }>(); coopOf = new Map<number, number>(); nextGid = 1;
   /** 届いている協力申請（申請された人 → 申請した人 → 期限） */
   coopAsk = new Map<number, Map<number, number>>();
   rooms = new Map<string, Room>();
@@ -137,7 +137,10 @@ export class World {
     { const n = this.store.scrubNames(); if (n) console.log(`使えない言葉の名前を ${n} 件、預かりの名前にしました`); }
     this.weekCheck(); this.refreshTop();
     this.loadWorld();
-    for (const r of store.coopAll()) this.coop.set(r.a, { mate: r.b, until: r.until });
+    for (const r of store.coopAll()) {
+      let g = this.coopG.get(r.gid); if (!g) this.coopG.set(r.gid, g = { members: new Set(), until: r.until });
+      g.members.add(r.acc); g.until = Math.max(g.until, r.until); this.coopOf.set(r.acc, r.gid); this.nextGid = Math.max(this.nextGid, r.gid + 1);
+    }
     for (const b of store.boxes()) this.boxes.set(b.id, { kind: 8, id: b.id, acc: b.account_id, x: b.x, y: b.y, v: b.v, rot: b.rot, exposedAt: b.exposed_at, n: slotsUsed(store.get(b.account_id, 'box:' + b.id)) });
   }
   private id() { return this.nextId++; }
@@ -857,29 +860,34 @@ export class World {
     p.conn?.send({ t: 'box', id: b.id, items, mine: b.acc === p.acc ? 1 : 0 });
   }
   /** 保管箱の持ち主に、危ないことを知らせる（いればすぐ。いなければ次に入った時に） */
-  // ======================= 協力（1対1・30分） =======================
-  mateOf(acc: number, now = Date.now()) { const c = this.coop.get(acc); return c && c.until > now ? c : undefined; }
-  /** 2人が協力中か（コロシアムの試合中は関係なし） */
-  ally(a: Player, b: Player) { return a !== b && !a.room.match && this.mateOf(a.acc)?.mate === b.acc; }
+  // ======================= 協力（最大4人・30分） =======================
+  /** acc が入っている協力グループ（時間切れなら無し） */
+  groupOf(acc: number, now = Date.now()) { const g = this.coopG.get(this.coopOf.get(acc) ?? -1); return g && g.until > now ? g : undefined; }
+  /** 2人が同じ協力グループか（コロシアムの試合中は関係なし） */
+  ally(a: Player, b: Player) { if (a === b || a.room.match) return false; const g = this.groupOf(a.acc); return !!g && g.members.has(b.acc); }
   allyId(p: Player, id: number) { const o = this.players.get(id); return !!o && this.ally(p, o); }
   private coopName(acc: number) { const q = this.byAccount.get(acc); return q?.name ?? this.store.account(acc)?.name ?? '？'; }
+  private saveGroup(gid: number) { const g = this.coopG.get(gid); this.store.setCoopGroup(gid, g ? [...g.members] : [], g?.until ?? 0); }
+  /** グループの全員（とその場の人）に知らせる */
+  private tellGroup(g: { members: Set<number> }, m: string, skip?: number) { for (const a of g.members) if (a !== skip) { const q = this.byAccount.get(a); if (q?.conn) { this.toast(q, m); this.sendCoop(q); } else this.store.addAlert(a, m); } }
   coopAct(p: Player, k: string, raw: unknown, yes?: unknown) {
     const acc = Number(raw), now = Date.now();
     if (k === 'coopEnd') {
-      const c = this.mateOf(p.acc); if (!c) return this.toast(p, '協力中ではありません', false);
-      this.endCoop(p.acc, `${p.name} が協力を解除しました`, 'あなたが協力を解除しました');
+      if (!this.groupOf(p.acc, now)) return this.toast(p, '協力中ではありません', false);
+      this.leaveCoop(p.acc, `${p.name} が協力から抜けました`, 'あなたは協力から抜けました');
       return;
     }
     if (!Number.isInteger(acc) || acc === p.acc) return;
-    const q = this.byAccount.get(acc);
+    const q = this.byAccount.get(acc), mine = this.groupOf(p.acc, now);
     if (k === 'coopReq') {
       if (!q?.conn) return this.toast(p, 'その人はいま参加していません', false);
-      if (this.mateOf(p.acc)) return this.toast(p, '協力は1人とだけできます。いまの協力を解除してから申請してください', false);
-      if (this.mateOf(acc)) return this.toast(p, `${q.name} はほかの人と協力中です`, false);
+      if (mine?.members.has(acc)) return this.toast(p, `${q.name} とはもう協力中です`, false);
+      if (mine && mine.members.size >= COOP_MAX) return this.toast(p, `協力は${COOP_MAX}人までです`, false);
+      if (this.groupOf(acc, now)) return this.toast(p, `${q.name} はほかの人たちと協力中です`, false);
       const box = this.coopAsk.get(acc) ?? new Map<number, number>();
       if ((box.get(p.acc) ?? 0) > now) return this.toast(p, `${q.name} の返事を待っています`, false);
       box.set(p.acc, now + COOP_ASK_SEC * 1000); this.coopAsk.set(acc, box);
-      q.conn.send({ t: 'coopAsk', acc: p.acc, name: p.name, lv: p.lvl ?? 1, color: p.color });
+      q.conn.send({ t: 'coopAsk', acc: p.acc, name: p.name, lv: p.lvl ?? 1, color: p.color, n: mine ? mine.members.size : 1 });
       this.toast(p, `${q.name} に協力を申請しました（${COOP_ASK_SEC}秒以内に返事がなければ取り消し）`);
       return;
     }
@@ -887,41 +895,50 @@ export class World {
       const box = this.coopAsk.get(p.acc), exp = box?.get(acc) ?? 0; box?.delete(acc);
       if (exp <= now) return this.toast(p, 'この申請は期限が切れています', false);
       if (!yes) { if (q) this.toast(q, `${p.name} は協力の申請を断りました`, false); return; }
-      if (this.mateOf(p.acc)) return this.toast(p, 'いまの協力を解除してから承認してください', false);
-      if (this.mateOf(acc)) return this.toast(p, `${this.coopName(acc)} はほかの人と協力を始めました`, false);
-      const until = now + COOP_MIN * 60_000;
-      this.store.setCoop(p.acc, acc, until);
-      this.coop.set(p.acc, { mate: acc, until }); this.coop.set(acc, { mate: p.acc, until });
-      this.coopAsk.delete(p.acc); this.coopAsk.delete(acc);   // ほかの申請は取り消す
-      for (const [a, b] of [[p.acc, acc], [acc, p.acc]]) {
-        const me = this.byAccount.get(a); if (me) { this.toast(me, `🤝 ${this.coopName(b)} と協力を始めました（${COOP_MIN}分間）`); this.sendCoop(me, now); }
-      }
+      if (this.groupOf(p.acc, now)) return this.toast(p, 'いまの協力から抜けてから承認してください', false);
+      // 申請した人のグループに入る（いなければ2人で新しく作る）。入ると全員の残り時間が30分に戻る
+      let gid = this.coopOf.get(acc), g = gid != null ? this.groupOf(acc, now) : undefined;
+      if (g && g.members.size >= COOP_MAX) return this.toast(p, `${this.coopName(acc)} たちはもう${COOP_MAX}人で協力中です`, false);
+      if (!g) { gid = this.nextGid++; g = { members: new Set([acc]), until: 0 }; this.coopG.set(gid, g); this.coopOf.set(acc, gid); }
+      g.members.add(p.acc); this.coopOf.set(p.acc, gid!); g.until = now + COOP_MIN * 60_000; this.saveGroup(gid!);
+      this.coopAsk.delete(p.acc); if (g.members.size >= COOP_MAX) for (const a of g.members) this.coopAsk.delete(a);
+      for (const a of g.members) { const me = this.byAccount.get(a); if (!me) continue;
+        this.toast(me, a === p.acc ? `🤝 ${[...g.members].filter(x => x !== a).map(x => this.coopName(x)).join('・')} と協力を始めました（${COOP_MIN}分間）` : `🤝 ${p.name} が協力に加わりました（${g.members.size}人・残り時間は${COOP_MIN}分に戻りました）`);
+        this.sendCoop(me, now); }
     }
   }
-  /** 協力を終える（解除・時間切れ）。相手がいなければ通知に残す */
-  endCoop(acc: number, toMate: string, toMe: string) {
-    const c = this.coop.get(acc); if (!c) return;
-    this.coop.delete(acc); this.coop.delete(c.mate); this.store.endCoop(acc);
-    const me = this.byAccount.get(acc), mate = this.byAccount.get(c.mate);
-    if (me?.conn) { this.toast(me, toMe); this.sendCoop(me); } else this.store.addAlert(acc, toMe);
-    this.alertOwner(c.mate, toMate); if (mate) { if (mate.conn) this.toast(mate, toMate); this.sendCoop(mate); }
+  /** 協力から抜ける（解除）。残りが1人になったらグループはなくなる */
+  leaveCoop(acc: number, toOthers: string, toMe: string) {
+    const gid = this.coopOf.get(acc), g = gid != null ? this.coopG.get(gid) : undefined; if (!g) return;
+    g.members.delete(acc); this.coopOf.delete(acc);
+    const me = this.byAccount.get(acc); if (me?.conn) { this.toast(me, toMe); this.sendCoop(me); } else this.store.addAlert(acc, toMe);
+    if (g.members.size <= 1) { this.coopG.delete(gid!); for (const a of g.members) this.coopOf.delete(a); this.tellGroup(g, toOthers + '（協力は終わりました）'); }
+    else this.tellGroup(g, toOthers);
+    this.saveGroup(gid!);
   }
-  /** 協力の状態（相手の名前・残り時間・今の位置）を本人へ */
+  /** 協力の状態（仲間の名前・残り時間・今の位置）を本人へ */
   sendCoop(p: Player, now = Date.now()) {
-    const c = this.mateOf(p.acc, now);
-    if (!c) { if (p.coopSent) { p.coopSent = false; p.conn?.send({ t: 'coop', c: null }); } return; }
-    const q = this.byAccount.get(c.mate), on = !!q?.conn, acc = on ? null : this.store.account(c.mate);
-    let x = 0, y = 0, place = 'off';
-    if (q && on) {   // 協力者には本当の位置（セーフティの中も）。ダンジョンの中は入口
-      place = !q.alive ? 'down' : q.room.match ? 'arena' : q.room.dungeon ? 'dungeon' : safeAt(q.x, q.y) ? 'safe' : 'hazard';
-      const at = q.room.dungeon ?? q; x = Math.round(at.x); y = Math.round(at.y);
+    const g = this.groupOf(p.acc, now);
+    if (!g) { if (p.coopSent) { p.coopSent = false; p.conn?.send({ t: 'coop', c: null }); } return; }
+    const m: CoopMate[] = [];
+    for (const a of g.members) {
+      if (a === p.acc) continue;
+      const q = this.byAccount.get(a), on = !!q?.conn, row = on ? null : this.store.account(a);
+      let x = 0, y = 0, place = 'off';
+      if (q && on) {   // 協力者には本当の位置（セーフティの中も）。ダンジョンの中は入口
+        place = !q.alive ? 'down' : q.room.match ? 'arena' : q.room.dungeon ? 'dungeon' : safeAt(q.x, q.y) ? 'safe' : 'hazard';
+        const at = q.room.dungeon ?? q; x = Math.round(at.x); y = Math.round(at.y);
+      } else if (row && row.x != null) { x = Math.round(row.x); y = Math.round(row.y); }
+      m.push({ acc: a, name: q?.name ?? row?.name ?? '？', color: q?.color ?? row?.color ?? 'cyan', lv: q?.lvl ?? 1, on, x, y, place, id: q && on && q.room === p.room ? q.id : 0 });
     }
-    else if (acc && acc.x != null) { x = Math.round(acc.x); y = Math.round(acc.y); }
     p.coopSent = true;
-    p.conn?.send({ t: 'coop', c: { acc: c.mate, name: q?.name ?? acc?.name ?? '？', color: q?.color ?? acc?.color ?? 'cyan', lv: q?.lvl ?? 1, until: c.until, on, x, y, place, id: q && on && q.room === p.room ? q.id : 0 } });
+    p.conn?.send({ t: 'coop', c: { until: g.until, m } });
   }
   private coopTick(now: number) {
-    for (const [a, c] of [...this.coop]) if (c.until <= now && this.coop.has(a)) this.endCoop(a, `🤝 ${this.coopName(a)} との協力の時間（${COOP_MIN}分）が終わりました`, `🤝 ${this.coopName(c.mate)} との協力の時間（${COOP_MIN}分）が終わりました`);
+    for (const [gid, g] of [...this.coopG]) if (g.until <= now) {
+      this.coopG.delete(gid); for (const a of g.members) this.coopOf.delete(a); this.saveGroup(gid);
+      this.tellGroup(g, `🤝 協力の時間（${COOP_MIN}分）が終わりました`);
+    }
     for (const [to, box] of this.coopAsk) { for (const [f, exp] of box) if (exp <= now) box.delete(f); if (!box.size) this.coopAsk.delete(to); }
   }
   alertOwner(acc: number, m: string) {
