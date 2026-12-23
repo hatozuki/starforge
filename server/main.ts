@@ -45,15 +45,20 @@ if (DATABASE_URL) {
 } else store = new Store(DB_FILE);
 if (!dmEncrypted()) console.warn('CHAT_KEY が設定されていないため、個人チャットは暗号化せずに保存します');
 const world = new World(store);
-let savedAt = -1, saving = false;
+// データベースへの保存の間隔（秒）。送る量（Render の通信量）を減らすため長めに。サーバーを止める時（更新など）は必ず保存する
+const SAVE_SEC = Number(process.env.SAVE_SEC ?? 60);
+let savedAt = -1, saving = false, sentBytes = 0, sentSince = Date.now();
 async function saveSnapshot(force = false) {
   if (!persist || saving) return;
   const n = store.changeCount();
   if (!force && n === savedAt) return;
   saving = true;
-  try { await persist.save(store.serialize()); savedAt = n; } catch (e) { console.error('保存に失敗', e); } finally { saving = false; }
+  try {
+    sentBytes += await persist.save(store.serialize()); savedAt = n;
+    if (Date.now() - sentSince > 3600_000) { console.log(`データベースへの保存: この1時間で ${(sentBytes / 1048576).toFixed(1)}MB 送信`); sentBytes = 0; sentSince = Date.now(); }
+  } catch (e) { console.error('保存に失敗', e); } finally { saving = false; }
 }
-if (persist) { await saveSnapshot(true); setInterval(() => saveSnapshot(), 20_000); }
+if (persist) { await saveSnapshot(true); setInterval(() => saveSnapshot(), SAVE_SEC * 1000); }
 
 // ---------- 画面ファイルの配信（Caddyの後ろで動かす） ----------
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png',
@@ -112,7 +117,7 @@ const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 2048,
 wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
   const ip = ipOf(req); perIp.set(ip, (perIp.get(ip) ?? 0) + 1);
   (ws as any)._socket?.setNoDelay?.(true);            // 小さい入力をすぐ送る（まとめて待たない）
-  const conn: Conn = { send: (m: ServerMsg) => { if (ws.readyState === ws.OPEN && ws.bufferedAmount < 512 * 1024) ws.send(JSON.stringify(m)); }, close: () => ws.close(), busy: () => ws.bufferedAmount > 24 * 1024 };
+  const conn: Conn = { send: (m: ServerMsg) => { if (ws.readyState === ws.OPEN && ws.bufferedAmount < 512 * 1024) { const t = JSON.stringify(m); gameBytes += t.length; ws.send(t); } }, close: () => ws.close(), busy: () => ws.bufferedAmount > 24 * 1024 };
   let player: ReturnType<World['join']> | null = null, token = '', busy = false;
   const sendAcct = (extra: { ok?: boolean; m?: string; k?: string } = {}) => { if (player) conn.send({ t: 'acct', ...store.acctInfo(player.acc), ...extra }); };
   /** ログインID・パスワードの登録・変更・ほかの端末からのログアウト（パスワードの計算は重いので1つずつ） */
@@ -217,6 +222,9 @@ wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
   ws.on('error', () => {});
 });
 
+// 遊んでいる人へ送った量（圧縮前）を1時間ごとに記録する（Render の通信量の目安）
+let gameBytes = 0;
+setInterval(() => { if (gameBytes) console.log(`ゲームの通信: この1時間で ${(gameBytes / 1048576).toFixed(1)}MB（圧縮前）送信・いま${world.stats().players ?? '?'}人`); gameBytes = 0; }, Number(process.env.NET_LOG_SEC ?? 3600) * 1000);
 // ---------- ゲームループ（30回/秒、ずれを補正） ----------
 let last = performance.now(), acc = 0;
 const loop = setInterval(() => {
