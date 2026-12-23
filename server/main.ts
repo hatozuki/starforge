@@ -29,11 +29,16 @@ if (DATABASE_URL) {
   await new Promise<void>(r => boot.listen(PORT, r));
   let snap: Buffer | null = null;
   for (let i = 0; ; i++) {
-    try { persist = new Persist(DATABASE_URL); await persist.init(); snap = await persist.load(); break; }
+    try {
+      persist = new Persist(DATABASE_URL); await persist.init();
+      const other = await persist.lock();   // ほかのサーバーが動いている間は始めない（同じデータを2台で書き合わない）
+      if (other) { const e = new Error(`ほかのサーバー（${other.split('-')[0]}）がまだ動いています。止まると自動で始まります`); throw e; }
+      snap = await persist.load(); break;
+    }
     catch (e) {
       const m = String((e as Error)?.message ?? e), code = String((e as { code?: string })?.code ?? '');
       // 画面に出す理由（パスワードやアドレスは出さない。Neon の「使える時間を使い切った」などはそのまま伝える）
-      bootErr = /quota|exceed|suspend|limit|disabled|billing/i.test(m) ? m.slice(0, 160) : `データベースに接続できません（${code || 'error'}）`;
+      bootErr = /quota|exceed|suspend|limit|disabled|billing|ほかのサーバー/i.test(m) ? m.slice(0, 160) : `データベースに接続できません（${code || 'error'}）`;
       console.error(`データベースに接続できません（${i + 1}回目）`, m);
       await persist?.close().catch(() => {}); persist = null;
       await new Promise(r => setTimeout(r, Math.min(60_000, 5000 * 2 ** Math.min(i, 4))));
@@ -51,7 +56,7 @@ let savedAt = -1, saving = false, sentBytes = 0, sentSince = Date.now();
 async function saveSnapshot(force = false) {
   if (!persist || saving) return;
   const n = store.changeCount();
-  if (!force && n === savedAt) return;
+  if (!force && n === savedAt) { try { const o = await persist.lock(); if (o) console.error(`保存の鍵をほかのサーバー（${o}）に取られています`); } catch { /* 次に試す */ } return; }   // 変わっていなくても鍵は延ばす
   saving = true;
   try {
     sentBytes += await persist.save(store.serialize()); savedAt = n;
@@ -233,7 +238,7 @@ const loop = setInterval(() => {
 }, 1000 / 60);
 
 server.listen(PORT, () => console.log(`STARFORGE server on :${PORT}  (保存先=${DATABASE_URL ? 'PostgreSQL' : DB_FILE}, public=${PUBLIC})`));
-const stop = async () => { clearInterval(loop); wss.close(); server.close(); world.saveAll(); await saveSnapshot(true); await persist?.close(); store.close(); process.exit(0); };
+const stop = async () => { clearInterval(loop); wss.close(); server.close(); world.saveAll(); await saveSnapshot(true); await persist?.unlock(); await persist?.close(); store.close(); process.exit(0); };
 process.on('SIGTERM', stop); process.on('SIGINT', stop);
 // 想定外のエラーでもゲームを止めずに記録だけ残す（保存は20秒ごとに続く）
 process.on('uncaughtException', e => console.error('uncaught', e)); process.on('unhandledRejection', e => console.error('unhandled', e));
